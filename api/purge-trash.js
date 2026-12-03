@@ -1,10 +1,13 @@
 // Vercel Cron endpoint: deletes items that have remained in Trash for 30 days.
-// Requires SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, and CRON_SECRET in Vercel env vars.
+// Server-only environment: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, CRON_SECRET,
+// and Tigris credentials when Tigris objects are present.
+import { deleteTigrisObject } from './_lib/tigris.js';
+
 const json = (res, status, body) => res.status(status).json(body);
 
 async function supabaseRequest(path, options = {}) {
-  const url = `${process.env.SUPABASE_URL.replace(/\/$/, '')}/rest/v1/${path}`;
-  const response = await fetch(url, {
+  const base = process.env.SUPABASE_URL.replace(/\/$/, '');
+  const response = await fetch(`${base}/rest/v1/${path}`, {
     ...options,
     headers: {
       apikey: process.env.SUPABASE_SERVICE_ROLE_KEY,
@@ -12,15 +15,16 @@ async function supabaseRequest(path, options = {}) {
       'Content-Type': 'application/json',
       Prefer: 'return=minimal',
       ...(options.headers || {})
-    }
+    },
+    cache: 'no-store'
   });
-  if (!response.ok) throw new Error(`Supabase REST ${response.status}: ${(await response.text()).slice(0, 300)}`);
+  if (!response.ok) throw new Error(`Supabase REST ${response.status}`);
   if (response.status === 204 || response.headers.get('content-length') === '0') return null;
   const text = await response.text();
   return text ? JSON.parse(text) : null;
 }
 
-async function removeObjects(bucket, paths) {
+async function removeSupabaseObjects(bucket, paths) {
   if (!paths.length) return 0;
   const base = process.env.SUPABASE_URL.replace(/\/$/, '');
   const response = await fetch(`${base}/storage/v1/object/${encodeURIComponent(bucket)}`, {
@@ -30,10 +34,29 @@ async function removeObjects(bucket, paths) {
       Authorization: `Bearer ${process.env.SUPABASE_SERVICE_ROLE_KEY}`,
       'Content-Type': 'application/json'
     },
-    body: JSON.stringify({ prefixes: paths })
+    body: JSON.stringify({ prefixes: paths }),
+    cache: 'no-store'
   });
-  if (!response.ok) throw new Error(`Storage delete ${bucket} ${response.status}: ${(await response.text()).slice(0, 300)}`);
+  if (!response.ok) throw new Error(`Supabase Storage delete failed (${response.status}).`);
   return paths.length;
+}
+
+async function removeMediaObjects(rows) {
+  const groups = new Map();
+  for (const item of rows) {
+    const bucket = item.bucket_id || 'cloud-photos';
+    if (!groups.has(bucket)) groups.set(bucket, []);
+    groups.get(bucket).push(item.object_path);
+  }
+  let removed = 0;
+  for (const [bucket, paths] of groups) {
+    for (const path of paths) {
+      if (bucket === 'tigris') await deleteTigrisObject(path);
+      else await removeSupabaseObjects(bucket, [path]);
+      removed += 1;
+    }
+  }
+  return removed;
 }
 
 export default async function handler(req, res) {
@@ -58,15 +81,9 @@ export default async function handler(req, res) {
       attachments = (await supabaseRequest(`note_attachments?note_id=${filter}&select=id,object_path&limit=500`)) || [];
     }
 
-    const groups = new Map();
-    for (const item of media) {
-      const bucket = item.bucket_id || 'cloud-photos';
-      if (!groups.has(bucket)) groups.set(bucket, []);
-      groups.get(bucket).push(item.object_path);
-    }
-    let objectsRemoved = 0;
-    for (const [bucket, paths] of groups) objectsRemoved += await removeObjects(bucket, paths);
-    if (attachments.length) objectsRemoved += await removeObjects('note-attachments', attachments.map((item) => item.object_path));
+    const mediaObjectsRemoved = await removeMediaObjects(media);
+    let attachmentObjectsRemoved = 0;
+    if (attachments.length) attachmentObjectsRemoved = await removeSupabaseObjects('note-attachments', attachments.map((item) => item.object_path));
 
     if (media.length) {
       const ids = encodeURIComponent(`in.(${media.map((item) => item.id).join(',')})`);
@@ -88,10 +105,10 @@ export default async function handler(req, res) {
       mediaDeleted: media.length,
       notesDeleted: notes.length,
       albumsDeleted: expiredAlbums?.length || 0,
-      objectsRemoved
+      objectsRemoved: mediaObjectsRemoved + attachmentObjectsRemoved
     });
   } catch (error) {
-    console.error('Cloud-in trash purge failed:', error);
+    console.error('Cloud-in trash purge failed:', error?.message || 'unknown error');
     return json(res, 500, { error: 'Trash cleanup failed.' });
   }
 }

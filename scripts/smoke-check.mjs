@@ -18,7 +18,7 @@ const requiredFiles = [
   'assets/css/app.css','assets/js/app.js','assets/js/config.js',
   'assets/icons/cloudin-mark.svg','assets/icons/cloudin-192.png','assets/icons/cloudin-512.png',
   'api/config.js','api/purge-trash.js','supabase/schema.sql',
-  'docs/DEPLOYMENT.md','docs/SECURITY.md','docs/USER-GUIDE.md'
+  'docs/DEPLOYMENT.md','docs/SECURITY.md','docs/USER-GUIDE.md','docs/HYBRID-STORAGE.md'
 ];
 for (const file of requiredFiles) check(`required file: ${file}`, exists(file));
 

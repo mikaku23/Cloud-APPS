@@ -1,6 +1,6 @@
 # Cloud-in — Personal Cloud
 
-Cloud-in adalah personal cloud berbasis web yang dapat dipasang dari Chrome (PWA). Versi ini berfokus pada dua ruang utama: **Catatan** dan **Foto & Video**, dengan Supabase sebagai layanan autentikasi, database, dan object storage.
+Cloud-in adalah personal cloud berbasis web yang dapat dipasang dari Chrome (PWA). Versi ini berfokus pada dua ruang utama: **Catatan** dan **Foto & Video**, dengan Supabase sebagai layanan autentikasi dan database. Penyimpanan hybrid dapat menggunakan Supabase Storage sebagai fallback, Tigris untuk Aura Storage (opt-in), Google Drive pribadi, dan Google Photos Picker.
 
 ## Fitur utama
 
@@ -8,6 +8,7 @@ Cloud-in adalah personal cloud berbasis web yang dapat dipasang dari Chrome (PWA
 - Catatan: auto-save, draf, pinned, lampiran, arsip, sampah, pencarian, dan tampilan grid/daftar.
 - Media: album Foto dan Video dibuat otomatis, album tambahan, unggah banyak file, kelompok per tanggal, sampul tumpuk maksimal tiga media terbaru, detail, pinned, arsip, dan sampah.
 - Unduh satu file atau pilihan banyak foto/video sebagai ZIP dengan indikator progres.
+- Hybrid Storage: Tigris (opt-in), koneksi Google Drive pribadi, upload Drive, Google Picker, dan import foto/video terpilih dari Google Photos.
 - Menu tahan/geser pada sidebar dan dock mobile; tahan kartu untuk menu konteks.
 - Ruang Pribadi: album yang dienkripsi di browser memakai Web Crypto AES-GCM. PIN/password/pola hanya digunakan untuk membuka kunci lokal.
 - Dashboard penyimpanan, saran file terbesar, pengaturan tema/perangkat, tes koneksi, dan Danger Zone.
@@ -17,8 +18,9 @@ Cloud-in adalah personal cloud berbasis web yang dapat dipasang dari Chrome (PWA
 ## Stack
 
 - Frontend: HTML, CSS, JavaScript ES Modules.
-- Auth / database / storage: Supabase.
-- Hosting: Vercel.
+- Auth / database / metadata: Supabase.
+- Object storage: Supabase Storage (file lama dan Private Vault), Tigris (opsional), serta Google Drive/Photos melalui OAuth.
+- Hosting dan API backend: Vercel Serverless Functions.
 - ZIP: JSZip dimuat saat diperlukan.
 - Enkripsi ruang pribadi: Web Crypto API (AES-GCM + PBKDF2).
 
@@ -26,7 +28,10 @@ Cloud-in adalah personal cloud berbasis web yang dapat dipasang dari Chrome (PWA
 
 ```text
 api/
-  config.js                # hanya mengirim Supabase URL + publishable key ke browser
+  config.js                # hanya mengirim konfigurasi publik ke browser
+  google/                  # OAuth Drive dan Google Photos Picker API
+  storage/tigris/          # API presigned URL dan penghapusan Tigris
+  _lib/                    # autentikasi server, OAuth, enkripsi token, SigV4
   purge-trash.js           # Cron; memakai service-role key di server saja
 assets/
   css/app.css
@@ -34,7 +39,8 @@ assets/
   js/config.js
   icons/cloudin-*.png
 supabase/
-  schema.sql               # skema + migrasi untuk project Cloud-in
+  schema.sql               # skema inti Cloud-in
+  hybrid-storage.sql       # migrasi tambahan untuk Google dan metadata hybrid
 index.html
 manifest.webmanifest
 sw.js
@@ -56,13 +62,21 @@ vercel.json
 | `SUPABASE_URL` | API config dan Cron | URL project |
 | `SUPABASE_PUBLISHABLE_KEY` | API config | Public/publishable; dilindungi RLS |
 | `SUPABASE_SERVICE_ROLE_KEY` | Hanya `/api/purge-trash` | **Secret key `sb_secret_...` (disarankan) atau legacy `service_role`; server-only** |
-| `CRON_SECRET` | Hanya `/api/purge-trash` | **Rahasia server-only** |
+| `CRON_SECRET` | Cron dan penandatanganan OAuth state | **Rahasia server-only** |
+| `GOOGLE_DRIVE_CLIENT_ID` | OAuth Google | Client ID |
+| `GOOGLE_DRIVE_CLIENT_SECRET` | OAuth backend | **Server-only** |
+| `GOOGLE_TOKEN_ENCRYPTION_KEY` | Enkripsi refresh token Google | **Server-only; jangan diubah setelah digunakan** |
+| `GOOGLE_PICKER_API_KEY` | Google Picker | API key publik yang harus dibatasi |
+| `GOOGLE_CLOUD_PROJECT_NUMBER` | Google Picker | Project Number |
+| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | Tigris backend | **Server-only** |
+| `AWS_ENDPOINT_URL_S3`, `AWS_REGION`, `TIGRIS_BUCKET` | Tigris backend | Konfigurasi storage |
+| `TIGRIS_ENABLED` | Memilih upload Tigris atau fallback Supabase | `false` sampai tes/CORS/ketentuan layanan siap |
 
 Jangan membuat variabel `SUPABASE_SERVICE_ROLE_KEY` tersedia pada client bundle, jangan menaruh nilainya pada file JavaScript, dan jangan commit `.env` atau `assets/js/config.local.js`.
 
 ## Deploy
 
-Ikuti langkah terperinci pada [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md). Setelah deployment HTTPS, buka domain melalui Chrome → menu ⋮ → **Install app / Tambahkan ke layar utama**.
+Ikuti langkah terperinci pada [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md). Untuk aktivasi Google/Tigris, ikuti juga [`docs/HYBRID-STORAGE.md`](docs/HYBRID-STORAGE.md). Setelah deployment HTTPS, buka domain melalui Chrome → menu ⋮ → **Install app / Tambahkan ke layar utama**.
 
 ## Keamanan dan batasan penting
 
@@ -81,4 +95,4 @@ Ikuti langkah terperinci pada [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md). Setela
 npm run check
 ```
 
-Lihat [`TEST-REPORT.md`](TEST-REPORT.md) untuk daftar pemeriksaan dan hal yang tetap perlu diuji terhadap project Supabase milikmu.
+Lihat [`TEST-REPORT.md`](TEST-REPORT.md) untuk daftar pemeriksaan lokal dan hal yang tetap perlu diuji terhadap project Supabase, Google, Tigris, dan Vercel milikmu.

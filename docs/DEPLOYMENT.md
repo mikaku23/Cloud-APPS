@@ -2,10 +2,12 @@
 
 ## Jika Supabase dan Vercel sudah pernah disiapkan
 
-Tidak perlu membuat project Supabase atau project Vercel baru. Untuk memperbarui deployment AURA Cloud/Cloud-in yang sudah ada:
+Tidak perlu membuat project Supabase atau project Vercel baru. Untuk memperbarui deployment Cloud-in yang sudah ada, **jangan mengulang setup awal dari nol**. Backup database terlebih dahulu. Untuk penambahan Hybrid Storage saja, jalankan hanya `supabase/hybrid-storage.sql` seperti panduan [`HYBRID-STORAGE.md`](HYBRID-STORAGE.md); jangan menjalankan ulang `schema.sql` kecuali memang sedang menyiapkan instalasi dasar atau mengikuti migrasi versi dasar secara sengaja.
+
+Untuk pembaruan aplikasi yang sudah ada:
 
 1. **Backup dulu:** di Supabase, buat backup database jika project berisi data penting. Jangan hapus tabel atau bucket lama.
-2. **Migrasikan database:** buka `supabase/schema.sql` dari ZIP revisi, salin seluruh isinya ke SQL Editor pada project Supabase lama, lalu klik Run. Skrip ini memakai `create ... if not exists`, `alter ... add column if not exists`, dan policy yang di-recreate; tujuannya mempertahankan catatan/foto lama sambil menambahkan album, dukungan video, dan Private Vault. Tetap lakukan backup sebelum menjalankan migrasi.
+2. **Migrasikan bila diperlukan:** untuk memasang hanya fitur Hybrid Storage, ikuti [`HYBRID-STORAGE.md`](HYBRID-STORAGE.md) dan jalankan `supabase/hybrid-storage.sql`. `schema.sql` adalah skema dasar proyek; jangan jalankan ulang tanpa alasan pada project produksi yang sudah memiliki data.
 3. **Perbarui source:** ekstrak ZIP, salin seluruh isi folder `cloud-in` ke folder repository yang terhubung ke Vercel, timpa file versi lama, lalu commit dan push ke branch repository. Jangan commit `.env` atau `assets/js/config.local.js`.
 4. **Periksa Environment Variables di Vercel:** pastikan `SUPABASE_URL` dan `SUPABASE_PUBLISHABLE_KEY` sudah benar. Tambahkan `SUPABASE_SERVICE_ROLE_KEY` dan `CRON_SECRET` bila belum ada.
 5. **Redeploy:** setelah push, tunggu deployment otomatis Vercel selesai atau pilih Redeploy dari dashboard.
@@ -76,6 +78,11 @@ Jika URL deployment sebelumnya masih `https://cloud-apps.vercel.app`, kamu dapat
 - Jangan menambahkan kedua nilai ini ke file frontend.
 - Kamu dapat memeriksa hasil Cron dari **Vercel → Project → Logs / Cron Jobs**.
 - Jika variabel server belum diisi, website tetap dapat dipakai, tetapi endpoint pembersihan akan merespons 503 dan pembersihan otomatis tidak aktif.
+
+
+## Hybrid Storage (Tigris + Google Drive + Google Photos)
+
+Untuk menambahkan integrasi penyimpanan hybrid pada project yang sudah berjalan, gunakan panduan terpisah [`HYBRID-STORAGE.md`](HYBRID-STORAGE.md). Panduan tersebut menjelaskan migrasi SQL tambahan, environment variables Google/Tigris, CORS bucket, dan uji penerimaan. Jangan mengaktifkan `TIGRIS_ENABLED=true` sebelum CORS dan ketentuan layanan provider dipastikan.
 
 ## 7. Pasang sebagai aplikasi Chrome
 
