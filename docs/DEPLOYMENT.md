@@ -114,3 +114,8 @@ Gunakan akun Admin dan tes setidaknya:
 10. Hapus item uji dan pastikan pemulihan/retensi sampah berjalan.
 
 Tes cloud nyata harus dilakukan pada project Supabase dan domain Vercel milik pemilik aplikasi; pemeriksaan lokal tidak dapat menggantikan pengujian akun dan Storage produksi.
+
+
+### Vercel Hobby: API function consolidation
+
+This project uses a single deployable function at `api/router.js`. `vercel.json` rewrites all `/api/:path*` requests to that function and passes the original route in `__route`. Individual handlers and shared server-only helpers live in `api/_routes/` and `api/_lib/`. Every support JavaScript filename starts with `_`, which Vercel ignores as a Function entrypoint; only `api/router.js` is deployed as a Function. Do not move handler `.js` files back into the root `api/` directory: standalone Vercel projects detect each such file as a separate Function, and Hobby has a 12-Function deployment limit. Existing public endpoints and the `/api/purge-trash` Cron URL are preserved.

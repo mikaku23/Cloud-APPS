@@ -14,11 +14,12 @@ Chrome / PWA
 
 Vercel
   ├─ Static site + service worker
-  ├─ /api/config                    public URL/key and Picker browser config only
-  ├─ /api/google/drive/*            OAuth, status, short-lived access token, Drive metadata
-  ├─ /api/google/photos/*           Picker session lifecycle and selected-media retrieval
-  ├─ /api/storage/tigris/*          owner-checked presigned upload/read/delete
-  └─ /api/purge-trash               server-only cleanup guarded by CRON_SECRET
+  └─ /api/* → api/router.js       one Hobby-compatible function; dispatches to api/_routes/*
+       ├─ config                      public URL/key and Picker browser config only
+       ├─ google/drive/*              OAuth, status, short-lived access token, Drive metadata
+       ├─ google/photos/*             Picker session lifecycle and selected-media retrieval
+       ├─ storage/tigris/*            owner-checked presigned upload/read/delete
+       └─ purge-trash                 server-only cleanup guarded by CRON_SECRET
 
 Storage providers
   ├─ Supabase Storage               existing objects and Private Vault
