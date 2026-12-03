@@ -48,3 +48,33 @@
 - Saran file terbesar menampilkan kandidat yang dapat dipindahkan ke sampah. Periksa terlebih dahulu sebelum menghapus.
 - Pengaturan menyediakan tema, pratinjau perangkat, keamanan pribadi, kapasitas tampilan, tes koneksi database, logout, dan Danger Zone.
 - Logout tidak menghapus data cloud. Penghapusan seluruh data memerlukan konfirmasi dua kali.
+
+## Ruang Pribadi (Vault) dan pemindahan media
+
+- Unggahan dari album Foto/Video biasa tetap berupa file normal dan tidak dienkripsi Vault.
+- Untuk unggah pribadi, buka Foto & Video → tahan menu → Pribadi, masukkan PIN/password/pola, lalu gunakan tombol **Tambah pribadi** di bagian Ruang Pribadi.
+- Untuk memindahkan foto/video normal, tahan kartu media atau tumpukan hari dan pilih **Tambahkan ke enkripsi / jadikan pribadi**. Setelah pemindahan berhasil, file tidak tampil lagi pada album, tumpukan, pinned, arsip, atau sampah biasa.
+- Album pribadi hanya dapat dibuat dari Ruang Pribadi. Saat seluruh album normal dienkripsi, media dan metadata nama/MIME dipindahkan dengan enkripsi AES-GCM.
+- Pemilihan massal tersedia pada Catatan, Foto & Video, Arsip, dan Sampah. Arsip/Sampah menyediakan tindakan semua-item dengan dialog konfirmasi.
+
+## Pemilihan massal
+
+1. Tekan **Pilih** pada halaman Catatan atau Foto & Video, atau pilih **Pilih** pada halaman Arsip/Sampah.
+2. Ketuk kartu untuk menandai atau membatalkan tanda. Tombol **Pilih semua** menandai semua item yang terlihat pada halaman tersebut.
+3. Gunakan Arsipkan, Pindahkan ke sampah, Pulihkan, atau Hapus permanen. Tindakan selalu meminta konfirmasi sebelum dikirim.
+4. Pada Arsip tersedia **Kembalikan semua**; pada Sampah tersedia **Hapus semua permanen**.
+
+
+## Memilih dan mengelola banyak item
+
+- Pada Catatan, tekan **Pilih** untuk menandai beberapa catatan, lalu pilih Arsipkan atau Pindahkan ke sampah.
+- Pada Foto & Video, buka album atau tumpukan tanggal, tekan **Pilih**, lalu tandai media yang ingin dikelola. Di tampilan album, kamu juga dapat memilih album.
+- Pada Arsip, gunakan Pilih untuk mengembalikan atau memindahkan item ke Sampah. Tombol **Kembalikan semua** menjalankan pemulihan seluruh arsip setelah konfirmasi.
+- Pada Sampah, gunakan Pilih untuk mengembalikan atau menghapus item terpilih secara permanen. Tombol **Hapus semua permanen** mengosongkan seluruh Sampah setelah konfirmasi.
+- Tekan **Pilih semua** untuk memilih semua item yang sedang terlihat pada halaman. Semua tindakan massal menampilkan konfirmasi sebelum diproses.
+
+## Ruang Pribadi dan enkripsi
+
+Upload dari album Foto/Video biasa tetap menjadi file biasa. Upload dari tombol **Tambah pribadi** di Ruang Pribadi langsung dienkripsi di browser. Untuk memindahkan media biasa, tahan kartu foto/video atau tumpukan tanggal lalu pilih **Tambahkan ke enkripsi / jadikan pribadi**. File akan dienkripsi dan dilepas dari album biasa; sesudah itu file hanya muncul setelah Ruang Pribadi dibuka.
+
+Item terenkripsi tidak masuk ke Arsip/Sampah biasa dan tidak diproses oleh pembersihan otomatis 30 hari. Keluar dari Ruang Pribadi mengunci kembali kunci lokal dan membersihkan URL sementara serta metadata terdekripsi dari state tampilan.

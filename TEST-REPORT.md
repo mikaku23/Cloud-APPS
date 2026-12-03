@@ -1,6 +1,6 @@
 # Cloud-in — Test Report
 
-**Build:** Cloud-in 1.5.1 (revision)
+**Build:** Cloud-in 1.6.0 (Unified long-press menus, Private Vault separation, and bulk Archive/Trash actions)
 
 ## Checks included in the project
 
@@ -8,13 +8,14 @@ Run `npm run check` from the project root. The script verifies required files, J
 
 ## Checks performed while assembling this revision
 
-- `npm run check` completed successfully: **46 assertions passed**, including six JavaScript syntax checks.
+- `npm run check` completed successfully: **78 assertions passed**, including six JavaScript syntax checks.
 - ZIP archive integrity was checked with Python `zipfile.testzip()` after packaging.
 
 - JavaScript syntax checks were run for the app module, configuration module, Vercel API handlers, and service worker after edits.
-- The source was reviewed for accidental inclusion of `SUPABASE_SERVICE_ROLE_KEY` and `CRON_SECRET` in browser assets.
+- The source was reviewed for accidental inclusion of `SUPABASE_SECRET_KEY` and `CRON_SECRET` in browser assets.
 - The PWA manifest references the Cloud-in 192 px and 512 px icon files.
 - The deployment instructions separate browser publishable configuration from server-only Cron secrets.
+- The Vercel cleanup endpoint sends modern `sb_secret_...` keys through the `apikey` header only (not as a Bearer JWT); legacy `service_role` JWT keys remain supported through the compatibility fallback.
 
 ## Not claimed as live-tested
 
@@ -28,3 +29,22 @@ This workspace does not have access to the owner's Supabase project, Admin crede
 6. Installation and visual inspection on actual Android, iOS, tablet, and desktop devices.
 
 The UI and source are prepared for these flows, but a successful local syntax check is not proof that production integrations have passed. Follow `docs/DEPLOYMENT.md` and `docs/USER-GUIDE.md` for the live acceptance test.
+
+
+### v1.6.0 regression coverage
+
+- A single unified opener handles pointer long-press and browser `contextmenu`, preventing native/JavaScript menu overlap; early browser events preserve drag navigation.
+- Context menus are idempotent for the same anchor; only one delegated pointerdown controller exists.
+- Vault uploads are explicit, encrypt file contents and sensitive file metadata, and use a dedicated Vault picker.
+- Private rows store the Vault-entry date in queryable date columns; the original capture date remains encrypted in metadata.
+- Normal media uploads remain unencrypted and public album/day queries filter `is_encrypted = false`.
+- Moving media/day stacks into the Vault encrypts them, detaches them from ordinary albums, and removes the ordinary object after conversion; a failed source deletion attempts a database/storage rollback to avoid an orphan clear file.
+- Archive/Trash views exclude encrypted media even while the Vault was previously unlocked.
+- Bulk selection covers notes, individual media, day stacks, and albums; each destructive action confirms first.
+- Restore-all and empty-trash operations process data in pages/batches and delete storage objects before database rows.
+- Leaving the Vault revokes temporary object URLs and scrubs decrypted metadata from in-memory media rows.
+- Service worker cache identifier was bumped to force clients to fetch this release.
+- Client-side and Vercel Cron trash cleanup exclude encrypted Vault media.
+- Private media/albums do not expose ordinary Archive/Trash actions.
+
+The 78 checks are local static/syntax regression checks. They do not replace live testing against the owner's Supabase project or device testing.

@@ -115,7 +115,7 @@
         <section id="notesView" class="view-panel">
           <div class="page-intro">
             <div><span class="eyebrow" id="notesEyebrow">YOUR THOUGHTS, YOUR SPACE</span><h1 id="notesHeading">Catatan <em>pribadi.</em></h1><p id="notesSubheading">Simpan ide, rencana, dan hal penting dalam satu tempat.</p></div>
-            <button class="primary-button liquid" data-action="new-note"><span class="plus-symbol" data-icon="plus"></span><span>Catatan baru</span></button>
+            <div class="page-intro-actions"><button id="notesSelectButton" class="secondary-button liquid" type="button" data-action="bulk-start-notes">Pilih</button><button id="archiveRestoreAllButton" class="secondary-button liquid is-hidden" type="button" data-action="archive-restore-all">Kembalikan semua</button><button id="trashEmptyAllButton" class="danger-button liquid is-hidden" type="button" data-action="trash-empty-all">Hapus semua permanen</button><button class="primary-button liquid" data-action="new-note"><span class="plus-symbol" data-icon="plus"></span><span>Catatan baru</span></button></div>
           </div>
           <div class="notes-toolbar">
             <div class="search-shell glass-panel"><span data-icon="search"></span><input id="notesSearch" type="search" placeholder="Cari judul atau isi catatan..." aria-label="Cari catatan"><kbd>⌘ K</kbd></div>
@@ -129,7 +129,7 @@
         <section id="galleryView" class="view-panel is-hidden">
           <div class="page-intro gallery-intro">
             <div><span class="eyebrow">YOUR LIFE IN MOMENTS</span><h1 id="galleryHeading">Galeri <em>foto.</em></h1><p id="gallerySubheading">Kenangan tersusun otomatis berdasarkan tanggal.</p></div>
-            <div class="gallery-actions"><button class="secondary-button liquid" data-action="download-start"><span data-icon="download"></span><span>Unduh</span></button><button class="secondary-button liquid" data-action="create-album"><span data-icon="folder-plus"></span><span>Album</span></button><button class="primary-button liquid" data-action="upload-photos"><span data-icon="upload"></span><span>Tambah media</span></button><input id="photoInput" class="visually-hidden" type="file" accept="image/*,video/*" multiple></div>
+            <div class="gallery-actions"><button id="gallerySelectButton" class="secondary-button liquid" data-action="bulk-start-gallery" type="button">Pilih</button><button class="secondary-button liquid" data-action="download-start"><span data-icon="download"></span><span>Unduh</span></button><button class="secondary-button liquid" data-action="create-album"><span data-icon="folder-plus"></span><span>Album</span></button><button class="primary-button liquid" data-action="upload-photos"><span data-icon="upload"></span><span>Tambah media</span></button><button id="privateUploadButton" class="primary-button liquid is-hidden" data-action="upload-private-media" type="button"><span data-icon="lock"></span><span>Tambah pribadi</span></button><input id="photoInput" class="visually-hidden" type="file" accept="image/*,video/*" multiple><input id="privatePhotoInput" class="visually-hidden" type="file" accept="image/*,video/*" multiple></div>
           </div>
           <div class="gallery-toolbar">
             <div class="gallery-location"><span class="eyebrow">MEMORY LIBRARY</span><strong id="galleryContext">Album</strong></div>
@@ -161,6 +161,7 @@
 
   <div id="selectionBar" class="selection-bar glass-panel is-hidden" aria-live="polite">
     <div class="selection-summary"><span class="selection-check">✓</span><span id="selectionCount">0 dipilih</span></div>
+    <div id="selectionActions" class="selection-actions"></div>
     <button class="selection-cancel liquid" data-action="selection-cancel">Batal</button>
     <button class="selection-confirm liquid" data-action="selection-confirm"><span class="confirm-check">✓</span><span>Konfirmasi</span></button>
   </div>

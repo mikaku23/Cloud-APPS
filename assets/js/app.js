@@ -1047,7 +1047,9 @@ Object.assign(state, {
   privateObjectUrls: new Set(), pinnedFilter: "all", dayPinnedOnly: false,
   contextMenuOpen: false, longPressFired: false, ignoreClickUntil: 0,
   pressInteraction: null, patternInput: [], storageQuotaBytes: Number(localStorage.getItem("cloudin-quota") || 2147483648),
-  deviceMode: localStorage.getItem("cloudin-device") || "auto", storageStats: null
+  deviceMode: localStorage.getItem("cloudin-device") || "auto", storageStats: null,
+  bulkMode: false, bulkScope: null, bulkSelection: new Map(),
+  contextMenuAnchor: null, suppressClickTarget: null, suppressClickUntil: 0, suppressNativeContextUntil: 0
 });
 
 const CLOUDIN_ICONS = {
@@ -1433,7 +1435,7 @@ function renderAlbumLibrary() {
   if (state.privateGallery) albums = albums.filter((album) => album.is_encrypted);
   else albums = albums.filter((album) => !album.is_encrypted);
   const cards = albums.map((album) => {
-    const items = state.allMedia.filter((item) => item.album_id === album.id && !item.deleted_at && !item.is_archived).sort((a,b)=>new Date(b.taken_at)-new Date(a.taken_at));
+    const items = state.allMedia.filter((item) => item.album_id === album.id && Boolean(item.is_encrypted) === Boolean(album.is_encrypted) && !item.deleted_at && !item.is_archived).sort((a,b)=>new Date(b.taken_at)-new Date(a.taken_at));
     const cover = items[0];
     const coverMarkup = cover?.signedUrl && !cover.is_encrypted && cover.media_type !== "video" ? `<img src="${escapeHTML(cover.signedUrl)}" alt="" loading="lazy">` : `<div class="album-cover-placeholder">${iconMarkup(album.is_encrypted ? "lock" : album.media_type === "video" || cover?.media_type === "video" ? "video" : "gallery")}</div>`;
     const typeLabel = album.media_type === "video" ? "Video" : "Foto";
@@ -1984,22 +1986,35 @@ async function deleteAllCloudData() {
 async function purgeExpiredTrashClient() {
   // Safety net for old deployments; daily deletion itself is handled by the Vercel Cron API.
   const expired=new Date(Date.now()-30*86400000).toISOString();
-  const {data,error}=await state.supabase.from("photos").select("id,object_path,bucket_id").lt("deleted_at",expired).limit(150);
+  const {data,error}=await state.supabase.from("photos").select("id,object_path,bucket_id").eq("is_encrypted",false).lt("deleted_at",expired).limit(150);
   if(error||!data?.length)return;
   const grouped=new Map();for(const row of data){const bucket=row.bucket_id||"cloud-photos";if(!grouped.has(bucket))grouped.set(bucket,[]);grouped.get(bucket).push(row);}
   for(const [bucket,rows] of grouped){await state.supabase.storage.from(bucket).remove(rows.map((row)=>row.object_path));await state.supabase.from("photos").delete().in("id",rows.map((row)=>row.id));}
 }
 
 /* Menus */
-function closeContextMenu() { state.contextMenuOpen=false;$("#contextMenuRoot").innerHTML=""; }
+function closeContextMenu() { state.contextMenuOpen=false; state.contextMenuAnchor=null; const root=$("#contextMenuRoot"); if(root) root.innerHTML=""; }
 function createContextMenu(title, entries, anchor) {
+  const root = $("#contextMenuRoot");
+  if (!root || !entries?.length) return;
+  if (state.contextMenuOpen && state.contextMenuAnchor === anchor && root.firstElementChild) return;
   closeContextMenu();
-  const root=$("#contextMenuRoot");const menu=document.createElement("div");menu.className="context-menu glass-panel";menu.innerHTML=`<div class="context-menu-title">${escapeHTML(title)}</div>${entries.map((entry)=>`<button class="context-menu-item ${entry.danger?"is-danger":""}" type="button" data-action="${entry.action}" ${entry.id?`data-id="${escapeHTML(entry.id)}"`:""} ${entry.view?`data-view="${entry.view}"`:""} ${entry.pinned?`data-pinned="1"`:""}>${iconMarkup(entry.icon||"file")}<span>${escapeHTML(entry.label)}</span></button>`).join("")}`;root.append(menu);hydrateIcons(menu);state.contextMenuOpen=true;
-  const rect=anchor?.getBoundingClientRect?.();const menuRect=menu.getBoundingClientRect();
-  const x=Math.min(window.innerWidth-menuRect.width-12,Math.max(12,rect?rect.right-menuRect.width:window.innerWidth-menuRect.width-16));
-  const y=rect?Math.min(window.innerHeight-menuRect.height-12,Math.max(12,rect.top-menuRect.height-9)):window.innerHeight-menuRect.height-90;
-  menu.style.left=`${x}px`;menu.style.top=`${y}px`;
+  const menu = document.createElement("div");
+  menu.className = "context-menu glass-panel";
+  menu.setAttribute("role", "menu");
+  menu.innerHTML = `<div class="context-menu-title">${escapeHTML(title)}</div>${entries.map((entry) => `<button class="context-menu-item ${entry.danger ? "is-danger" : ""}" type="button" role="menuitem" data-action="${escapeHTML(entry.action || "")}" ${entry.id ? `data-id="${escapeHTML(entry.id)}"` : ""} ${entry.view ? `data-view="${escapeHTML(entry.view)}"` : ""} ${entry.pinned ? `data-pinned="1"` : ""}>${iconMarkup(entry.icon || "file")}<span>${escapeHTML(entry.label)}</span></button>`).join("")}`;
+  root.append(menu);
+  hydrateIcons(menu);
+  state.contextMenuOpen = true;
+  state.contextMenuAnchor = anchor || null;
+  const rect = anchor?.getBoundingClientRect?.();
+  const menuRect = menu.getBoundingClientRect();
+  const x = Math.min(window.innerWidth - menuRect.width - 12, Math.max(12, rect ? rect.right - menuRect.width : window.innerWidth - menuRect.width - 16));
+  const y = rect ? Math.min(window.innerHeight - menuRect.height - 12, Math.max(12, rect.top - menuRect.height - 9)) : window.innerHeight - menuRect.height - 90;
+  menu.style.left = `${x}px`;
+  menu.style.top = `${y}px`;
 }
+
 function menuEntriesFor(menuKey, target) {
   if(menuKey==="notes")return [
     {label:"Catatan baru",action:"new-note",icon:"plus"},{label:"Draf",view:"drafts",icon:"note"},{label:"Pinned catatan",view:"pinned-notes",icon:"pin"},{label:"Arsip",view:"archive",icon:"archive"},{label:"Sampah",view:"trash",icon:"trash"}
@@ -2044,9 +2059,9 @@ function openCardContextMenu(type,id,element) {
       ? [{label:"Pulihkan",action:"context-media-restore",icon:"refresh",id},{label:"Hapus permanen",action:"context-media-permanent",icon:"trash",id,danger:true}]
       : media?.is_archived
         ? [{label:"Detail",action:"context-media-detail",icon:"file",id},{label:"Pulihkan dari arsip",action:"context-media-unarchive",icon:"refresh",id},{label:"Hapus permanen",action:"context-media-permanent",icon:"trash",id,danger:true}]
-        : [{label:"Detail",action:"context-media-detail",icon:"file",id},{label:media?.is_pinned?"Lepas pinned":"Pinned",action:"context-media-pin",icon:"pin",id},{label:"Arsip",action:"context-media-archive",icon:"archive",id},{label:"Hapus",action:"context-media-trash",icon:"trash",id,danger:true}];
+        : [{label:"Detail",action:"context-media-detail",icon:"file",id},{label:media?.is_pinned?"Lepas pinned":"Pinned",action:"context-media-pin",icon:"pin",id},{label:"Tambahkan ke enkripsi / jadikan pribadi",action:"context-media-encrypt",icon:"lock",id},{label:"Arsip",action:"context-media-archive",icon:"archive",id},{label:"Hapus",action:"context-media-trash",icon:"trash",id,danger:true}];
   } else if(type==="day"){
-    title="Tumpukan media";entries=[{label:element?.dataset.pinned?"Lepas pinned dari tumpukan":"Pinned semua media",action:"context-day-pin",icon:"pin",id,pinned:Boolean(element?.dataset.pinned)},{label:"Arsipkan semua media",action:"context-day-archive",icon:"archive",id},{label:"Hapus semua media",action:"context-day-trash",icon:"trash",id,danger:true}];
+    title="Tumpukan media";entries=[{label:element?.dataset.pinned?"Lepas pinned dari tumpukan":"Pinned semua media",action:"context-day-pin",icon:"pin",id,pinned:Boolean(element?.dataset.pinned)},{label:"Tambahkan tumpukan ke enkripsi",action:"context-day-encrypt",icon:"lock",id},{label:"Arsipkan semua media",action:"context-day-archive",icon:"archive",id},{label:"Hapus semua media",action:"context-day-trash",icon:"trash",id,danger:true}];
   } else if(type==="album"){
     const album=state.albums.find((row)=>row.id===id);title="Kelola album";
     entries=album?.is_system
@@ -2152,46 +2167,123 @@ async function handleCloudInAction(action,id,element,event) {
 /* Override install messaging and old upload dialog behavior. */
 openUploadDialog = function() { openUploadPicker(); }
 
-/* Context menu/press mechanics: tap opens, hold reveals actions, hold+drag switches destinations. */
-let liquidElement=null;
+/* Unified long-press controller. Pointer hold and native contextmenu share one idempotent menu opener. */
+let cloudinLiquidElement = null;
 const CLOUDIN_HOLD_DELAY = 470;
-document.addEventListener("pointerdown",(event)=>{
-  const target=event.target.closest("[data-menu], [data-context-type]");
-  const liquid=event.target.closest(".liquid, select, .segmented-filter button");
-  if(liquid){liquidElement=liquid;const r=liquid.getBoundingClientRect();liquid.style.setProperty("--press-x",`${event.clientX-r.left}px`);liquid.style.setProperty("--press-y",`${event.clientY-r.top}px`);liquid.classList.add("is-pressed");}
-  if(!target)return;
-  const press={target,startX:event.clientX,startY:event.clientY,started:performance.now(),long:false,drag:false,timer:null};
-  press.timer=window.setTimeout(()=>{
-    if(state.pressInteraction!==press)return;
-    press.long=true;state.longPressFired=true;state.ignoreClickUntil=Date.now()+750;
-    if(target.dataset.menu)openNavigationMenu(target);
-    else openCardContextMenu(target.dataset.contextType,target.dataset.contextId,target);
-  },470);
-  state.pressInteraction=press;
-});
-document.addEventListener("pointermove",(event)=>{
-  const press=state.pressInteraction;if(!press)return;
-  const dx=event.clientX-press.startX,dy=event.clientY-press.startY;
-  if(Math.hypot(dx,dy)>14){
-    if(!press.drag&&press.target.dataset.menu){press.drag=true;clearTimeout(press.timer);if(press.long)closeContextMenu();state.ignoreClickUntil=Date.now()+600;}
-    if(press.drag){
-      const over=document.elementFromPoint(event.clientX,event.clientY)?.closest("[data-menu]");
-      if(over){const key=over.dataset.menu;if(key!==press.lastMenu){press.lastMenu=key;const view=over.dataset.view;if(view)switchView(view);over.classList.add("is-drag-target");setTimeout(()=>over.classList.remove("is-drag-target"),230);}}
-    }else if(!press.long){clearTimeout(press.timer);}
+function clearCloudinPress() {
+  const press = state.pressInteraction;
+  if (press?.timer) clearTimeout(press.timer);
+  if (cloudinLiquidElement) {
+    cloudinLiquidElement.classList.remove("is-pressed");
+    cloudinLiquidElement.style.transform = "";
+    cloudinLiquidElement = null;
   }
-});
-function releasePressInteraction(){
-  const press=state.pressInteraction;if(press?.timer)clearTimeout(press.timer);
-  if(liquidElement){liquidElement.classList.remove("is-pressed");liquidElement.style.transform="";liquidElement=null;}
-  if(press&&(press.long||press.drag))state.ignoreClickUntil=Date.now()+500;
-  state.pressInteraction=null;
+  state.pressInteraction = null;
 }
-document.addEventListener("pointerup",releasePressInteraction);
-document.addEventListener("pointercancel",releasePressInteraction);
-document.addEventListener("contextmenu",(event)=>{
-  const target=event.target.closest("[data-menu], [data-context-type]");if(!target)return;event.preventDefault();state.ignoreClickUntil=Date.now()+700;
-  if(target.dataset.menu)openNavigationMenu(target);else openCardContextMenu(target.dataset.contextType,target.dataset.contextId,target);
-});
+document.addEventListener("pointerdown", (event) => {
+  clearCloudinPress();
+  const target = event.target.closest("[data-menu], [data-context-type]");
+  const liquid = event.target.closest(".liquid, select, .segmented-filter button");
+  if (liquid) {
+    cloudinLiquidElement = liquid;
+    const rect = liquid.getBoundingClientRect();
+    liquid.style.setProperty("--press-x", `${event.clientX - rect.left}px`);
+    liquid.style.setProperty("--press-y", `${event.clientY - rect.top}px`);
+    liquid.classList.add("is-pressed");
+  }
+  if (!target || event.button !== 0) return;
+  const press = {
+    target, pointerId: event.pointerId, pointerType: event.pointerType,
+    startX: event.clientX, startY: event.clientY, long: false, drag: false,
+    timer: null, lastMenu: target.dataset.menu || ""
+  };
+  press.timer = window.setTimeout(() => {
+    if (state.pressInteraction !== press) return;
+    press.long = true;
+    state.longPressFired = true;
+    state.suppressClickTarget = target;
+    state.suppressClickUntil = Date.now() + 1100;
+    state.suppressNativeContextUntil = Date.now() + 1300;
+    openUnifiedPressMenu(target);
+  }, CLOUDIN_HOLD_DELAY);
+  state.pressInteraction = press;
+}, { passive: true });
+document.addEventListener("pointermove", (event) => {
+  const press = state.pressInteraction;
+  if (!press || press.pointerId !== event.pointerId) return;
+  const distance = Math.hypot(event.clientX - press.startX, event.clientY - press.startY);
+  if (distance > 14 && !press.long) {
+    if (press.timer) clearTimeout(press.timer);
+    press.timer = null;
+    return;
+  }
+  if (press.long && press.target.dataset.menu && distance > 14) {
+    press.drag = true;
+    const over = document.elementFromPoint(event.clientX, event.clientY)?.closest("[data-menu]");
+    if (over) {
+      const key = over.dataset.menu;
+      if (key !== press.lastMenu) {
+        press.lastMenu = key;
+        const view = over.dataset.view;
+        if (view) switchView(view);
+        over.classList.add("is-drag-target");
+        window.setTimeout(() => over.classList.remove("is-drag-target"), 230);
+      }
+    }
+  }
+}, { passive: true });
+function releaseCloudinPress(event) {
+  const press = state.pressInteraction;
+  if (press && event?.pointerId !== undefined && press.pointerId !== event.pointerId) return;
+  if (press?.long) {
+    state.suppressClickTarget = press.target;
+    state.suppressClickUntil = Date.now() + 900;
+    state.suppressNativeContextUntil = Date.now() + 1200;
+  }
+  state.ignoreClickUntil = 0; // do not block taps on the newly opened menu
+  clearCloudinPress();
+}
+document.addEventListener("pointerup", releaseCloudinPress, { passive: true });
+document.addEventListener("pointercancel", releaseCloudinPress, { passive: true });
+document.addEventListener("click", (event) => {
+  if (state.suppressClickTarget && Date.now() < state.suppressClickUntil &&
+      !event.target.closest("#contextMenuRoot") &&
+      (event.target === state.suppressClickTarget || state.suppressClickTarget.contains(event.target))) {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    state.suppressClickTarget = null;
+    state.suppressClickUntil = 0;
+  }
+}, true);
+function openUnifiedPressMenu(target) {
+  if (!target) return;
+  // A pointer long-press and the browser contextmenu event may arrive for the
+  // same physical gesture. Treat them as one request and keep one menu anchor.
+  if (state.contextMenuOpen && state.contextMenuAnchor === target && $("#contextMenuRoot")?.firstElementChild) return;
+  if (target.dataset.menu) openNavigationMenu(target);
+  else if (target.dataset.contextType) openCardContextMenu(target.dataset.contextType, target.dataset.contextId, target);
+}
+document.addEventListener("contextmenu", (event) => {
+  const target = event.target.closest("[data-menu], [data-context-type]");
+  if (!target) return;
+  // Always prevent the native context menu on Cloud-in interactive surfaces.
+  // On mobile this event can race the hold timer; the shared opener is idempotent.
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  state.suppressClickTarget = target;
+  state.suppressClickUntil = Date.now() + 900;
+  state.suppressNativeContextUntil = Date.now() + 1300;
+  // If the browser contextmenu event beats the JS hold timer, promote the
+  // active pointer session to a long press so drag-to-navigate still works.
+  const press = state.pressInteraction;
+  if (press?.target === target) {
+    if (press.timer) clearTimeout(press.timer);
+    press.timer = null;
+    press.long = true;
+    state.longPressFired = true;
+  }
+  openUnifiedPressMenu(target);
+}, true);
 
 /* Add small, consistent SVG symbols for menu entries that use legacy names. */
 CLOUDIN_ICONS.chevronLeft='<path d="m15 18-6-6 6-6"/>';
@@ -2238,7 +2330,7 @@ document.addEventListener("change", (event) => {
   }
 });
 document.addEventListener("click", async (event) => {
-  if (Date.now() < state.ignoreClickUntil) { event.preventDefault(); event.stopImmediatePropagation(); return; }
+  if (Date.now() < state.ignoreClickUntil && !event.target.closest("#contextMenuRoot")) { event.preventDefault(); event.stopImmediatePropagation(); return; }
   const layoutButton = event.target.closest("[data-note-layout]");
   if (layoutButton) {
     state.noteLayout = layoutButton.dataset.noteLayout === "list" ? "list" : "grid";
@@ -2359,5 +2451,840 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "ArrowLeft" && $(".lightbox-card")) navigateLightbox(-1);
   if (event.key === "ArrowRight" && $(".lightbox-card")) navigateLightbox(1);
 });
+
+
+/* ============================== CLOUD-IN v1.6 PRIVATE VAULT + BULK ACTIONS ============================== */
+const renderNotesV152 = renderNotes;
+const renderGalleryV152 = renderGallery;
+const renderAlbumLibraryV152 = renderAlbumLibrary;
+const loadPhotoDaysV152 = loadPhotoDays;
+const loadDayPhotosV152 = loadDayPhotos;
+const attachSignedUrlsV152 = attachSignedUrls;
+const renderMixedStateV152 = renderMixedState;
+const createAlbumV152 = createAlbum;
+const uploadPhotosV152 = uploadPhotos;
+
+function vaultIsOpen() { return Boolean(state.privateUnlocked && state.privateKey); }
+async function encryptPrivateMetadata(metadata) {
+  if (!vaultIsOpen()) throw new Error("Buka ruang pribadi terlebih dahulu.");
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const plain = new TextEncoder().encode(JSON.stringify(metadata));
+  const cipher = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, state.privateKey, plain);
+  return `v1.${b64(iv)}.${b64(new Uint8Array(cipher))}`;
+}
+async function decryptPrivateMetadata(packed) {
+  if (!packed || !vaultIsOpen() || !String(packed).startsWith("v1.")) return null;
+  const [, ivText, cipherText] = String(packed).split(".");
+  const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: fromB64(ivText) }, state.privateKey, fromB64(cipherText));
+  return JSON.parse(new TextDecoder().decode(plain));
+}
+async function hydratePrivateMetadata(rows) {
+  if (!vaultIsOpen()) return rows;
+  for (const row of rows || []) {
+    if (!row.is_encrypted || !row.private_metadata) continue;
+    try {
+      const metadata = await decryptPrivateMetadata(row.private_metadata);
+      if (metadata?.file_name) row.file_name = metadata.file_name;
+      if (metadata?.mime_type) row.mime_type = metadata.mime_type;
+      if (metadata?.taken_at) row.taken_at = metadata.taken_at;
+    } catch (error) {
+      console.warn("Private metadata could not be opened:", error.message);
+    }
+  }
+  return rows;
+}
+
+// Idempotent menus: the same press + native contextmenu event cannot create two overlays.
+const createContextMenuV152 = createContextMenu;
+createContextMenu = function(title, entries, anchor) {
+  const root = $("#contextMenuRoot");
+  if (state.contextMenuOpen && state.contextMenuAnchor === anchor && root?.firstElementChild) return;
+  createContextMenuV152(title, entries, anchor);
+  state.contextMenuAnchor = anchor || null;
+};
+
+// Only show the new Vault action on ordinary, non-archived items.
+openCardContextMenu = function(type, id, element) {
+  if (type === "media") {
+    const media = state.allMedia.find((row) => row.id === id);
+    if (!media) return;
+    if (media.is_encrypted) {
+      // Private items stay inside the Vault. Do not expose actions that move
+      // them to the ordinary Archive/Trash, where they would become hidden.
+      createContextMenu("Media pribadi", [{label:"Detail",action:"context-media-detail",icon:"file",id}], element);
+      return;
+    }
+    const entries = media.deleted_at
+      ? [{label:"Pulihkan",action:"context-media-restore",icon:"refresh",id},{label:"Hapus permanen",action:"context-media-permanent",icon:"trash",id,danger:true}]
+      : media.is_archived
+        ? [{label:"Detail",action:"context-media-detail",icon:"file",id},{label:"Pulihkan dari arsip",action:"context-media-unarchive",icon:"refresh",id},{label:"Hapus permanen",action:"context-media-permanent",icon:"trash",id,danger:true}]
+        : [
+          {label:"Detail",action:"context-media-detail",icon:"file",id},
+          {label:media.is_pinned?"Lepas pinned":"Pinned",action:"context-media-pin",icon:"pin",id},
+          {label:"Tambahkan ke enkripsi / jadikan pribadi",action:"context-media-encrypt",icon:"lock",id},
+          {label:"Arsip",action:"context-media-archive",icon:"archive",id},
+          {label:"Hapus",action:"context-media-trash",icon:"trash",id,danger:true}
+        ];
+    createContextMenu("Aksi media", entries, element);
+    return;
+  }
+  if (type === "day") {
+    const privateView = Boolean(state.privateGallery || state.currentAlbum?.is_encrypted);
+    if (privateView) {
+      createContextMenu("Tumpukan pribadi", [{label:"Buka tumpukan",action:"open-private-day",icon:"gallery",id}], element);
+      return;
+    }
+    const entries = [
+      {label:element?.dataset.pinned?"Lepas pinned dari tumpukan":"Pinned semua media",action:"context-day-pin",icon:"pin",id,pinned:Boolean(element?.dataset.pinned)},
+      {label:"Tambahkan tumpukan ke enkripsi",action:"context-day-encrypt",icon:"lock",id},
+      {label:"Arsipkan semua media",action:"context-day-archive",icon:"archive",id},
+      {label:"Hapus semua media",action:"context-day-trash",icon:"trash",id,danger:true}
+    ];
+    createContextMenu("Tumpukan media", entries, element);
+    return;
+  }
+  if (type === "album") {
+    const album = state.albums.find((row) => row.id === id);
+    if (album?.is_encrypted) {
+      createContextMenu("Album pribadi", [
+        {label:"Ubah nama",action:"context-album-rename",icon:"file",id},
+        {label:album.is_pinned?"Lepas pinned":"Pinned",action:"context-album-pin",icon:"pin",id}
+      ], element);
+      return;
+    }
+  }
+  return openCardContextMenuV152(type, id, element);
+};
+
+const ensureDefaultAlbumsV152 = ensureDefaultAlbums;
+ensureDefaultAlbums = async function() {
+  if (state.user && state.supabase) {
+    const {data,error}=await state.supabase.from("albums").select("id,name,media_type,is_system,is_encrypted").eq("owner_id",state.user.id).in("name",["Foto","Video"]);
+    if (!error) {
+      for (const row of data || []) {
+        if (row.is_system && row.is_encrypted) {
+          const privateName = `${row.name} Pribadi`;
+          const {error:renameError}=await state.supabase.from("albums").update({name:privateName,is_system:false}).eq("id",row.id);
+          if (renameError) console.warn("Could not separate old encrypted system album:",renameError.message);
+        }
+      }
+    }
+  }
+  await ensureDefaultAlbumsV152();
+};
+
+// Query split: normal photo lists always use is_encrypted=false; Vault lists use true.
+loadPhotoDays = async function() {
+  if (!state.user) return;
+  const albumId = state.currentAlbum?.id || null;
+  const privateOnly = Boolean(state.privateGallery || state.currentAlbum?.is_encrypted);
+  const unassignedOnly = Boolean(privateOnly && !albumId);
+  const { data, error } = await state.supabase.rpc("get_media_days", {
+    p_album_id: albumId,
+    p_private_only: privateOnly,
+    p_unassigned_only: unassignedOnly
+  });
+  if (error) {
+    console.warn("get_media_days:", error.message);
+    if (state.activeView === "gallery") toast(`Filter galeri belum siap: ${error.message}. Jalankan migrasi v1.6 Cloud-in di Supabase.`, "error");
+    state.photoDays = [];
+    if (state.activeView === "gallery") renderGallery();
+    return;
+  }
+  const rows = data || [];
+  const paths = [...new Set(rows.flatMap((row) => row.cover_paths || []))];
+  let coverRows = [];
+  if (paths.length) {
+    const { data: found, error: coverError } = await state.supabase.from("photos")
+      .select("object_path,bucket_id,is_encrypted,mime_type,media_type,file_name,private_metadata")
+      .in("object_path", paths)
+      .eq("is_encrypted", privateOnly);
+    if (coverError) console.warn("Cover rows:", coverError.message);
+    coverRows = found || [];
+    await attachSignedUrls(coverRows, privateOnly);
+  }
+  const byPath = new Map(coverRows.map((row) => [row.object_path, {url:row.signedUrl || "",type:row.media_type || "image"}]));
+  state.photoDays = rows.map((row) => ({...row,coverUrls:(row.cover_paths || []).map((path) => byPath.get(path) || {url:"",type:"image"})}));
+  const publicCount = state.allMedia.filter((item) => !item.is_encrypted && !item.deleted_at && !item.is_archived).length;
+  $("#photosCount").textContent = String(publicCount);
+  if (state.activeView === "gallery") renderGallery();
+};
+
+const attachSignedUrlsWithVaultMetadata = attachSignedUrls;
+attachSignedUrls = async function(rows, decryptPrivate = false) {
+  if (decryptPrivate) await hydratePrivateMetadata(rows);
+  return attachSignedUrlsWithVaultMetadata(rows, decryptPrivate);
+};
+
+loadDayPhotos = async function(reset = false) {
+  if (!state.galleryDay) return;
+  if (reset) {
+    state.dayPhotos = []; state.dayPage = 0;
+    $("#galleryContainer").innerHTML = `<div class="loading-state"><span class="loader"></span><p>Membuka media...</p></div>`;
+  }
+  const privateOnly = Boolean(state.privateGallery || state.currentAlbum?.is_encrypted);
+  const from = state.dayPage * 120;
+  let query = state.supabase.from("photos").select("*")
+    .eq("day_key", state.galleryDay).eq("is_encrypted", privateOnly)
+    .is("deleted_at", null).eq("is_archived", false)
+    .order("taken_at", {ascending:false}).range(from, from + 119);
+  if (state.currentAlbum?.id) query = query.eq("album_id", state.currentAlbum.id);
+  else if (privateOnly) query = query.is("album_id", null);
+  if (state.dayPinnedOnly) query = query.eq("is_pinned", true);
+  const {data,error} = await query;
+  if (error) return toast(`Media gagal dimuat: ${error.message}`, "error");
+  const rows = data || [];
+  await attachSignedUrls(rows, privateOnly);
+  state.dayPhotos.push(...rows);
+  state.dayHasMore = rows.length === 120;
+  state.dayPage += 1;
+  renderGallery();
+};
+
+// Open the Vault root with only encrypted albums and unassigned encrypted items.
+showPrivateVault = async function() {
+  if (!vaultIsOpen()) return openVaultUnlockModal();
+  state.currentAlbum = null;
+  state.galleryDay = null;
+  state.dayPhotos = [];
+  state.dayPinnedOnly = false;
+  state.privateGallery = true;
+  state.galleryMode = "private";
+  await Promise.all([loadAllMedia(), loadAlbums()]);
+  await loadPhotoDays();
+  switchView("gallery", false);
+  renderGallery();
+};
+
+function renderPrivateLibrary() {
+  const container = $("#galleryContainer");
+  const privateAlbums = state.albums.filter((album) => album.is_encrypted && !album.deleted_at && !album.is_archived);
+  const looseDays = visiblePhotoDays();
+  renderAlbumLibraryV152();
+  const albumMarkup = privateAlbums.length ? container.innerHTML : "";
+  const dayMarkup = looseDays.length ? `<section class="private-loose-media"><h2 class="content-subtitle">File pribadi</h2><div class="gallery-days">${looseDays.map(renderDayCard).join("")}</div></section>` : "";
+  const actions = `<div class="private-library-actions"><button class="secondary-button liquid" data-action="create-private-album">${iconMarkup("folderPlus")} Album pribadi</button></div>`;
+  const albumsSection = albumMarkup ? `<section class="private-albums-section"><h2 class="content-subtitle">Album pribadi</h2>${albumMarkup}</section>` : "";
+  container.innerHTML = `${actions}${albumsSection}${dayMarkup}${!albumsSection&&!dayMarkup?emptyState(iconMarkup("lock"),"Ruang pribadi masih kosong.","Tambahkan media dari sini atau buat album pribadi. Hanya media yang ditambahkan dari ruang ini atau dipindahkan ke enkripsi yang akan tampil di sini.",""):""}`;
+  hydrateIcons(container);
+  decorateBulkCards(container);
+}
+
+renderGallery = function() {
+  const privateRoot = Boolean(state.privateGallery && !state.currentAlbum && !state.galleryDay);
+  if (privateRoot) {
+    $("#breadcrumbTitle").textContent = "Pribadi";
+    $("#galleryHeading").innerHTML = "Ruang <em>pribadi.</em>";
+    $("#gallerySubheading").textContent = "Media yang dienkripsi hanya tampil di sini setelah PIN diverifikasi.";
+    $("#galleryContext").textContent = "Ruang pribadi";
+    $(".gallery-toolbar")?.classList.add("is-hidden");
+    $(".gallery-actions [data-action='download-start']")?.classList.add("is-hidden");
+    renderPrivateLibrary();
+  } else {
+    renderGalleryV152();
+  }
+  const privateMode = Boolean(state.privateGallery || state.currentAlbum?.is_encrypted);
+  $("#privateUploadButton")?.classList.toggle("is-hidden", !privateMode);
+  $(".gallery-actions [data-action='upload-photos']")?.classList.toggle("is-hidden", privateMode);
+  $(".gallery-actions [data-action='create-album']")?.classList.toggle("is-hidden", Boolean(state.privateGallery));
+  $("#gallerySelectButton")?.classList.toggle("is-hidden", privateMode);
+  decorateBulkCards($("#galleryContainer"));
+  updateEntityBulkBar();
+};
+
+// Private uploads are explicit. Normal uploads are always clear files in ordinary albums.
+function openPrivateUploadPicker() {
+  if (!vaultIsOpen()) { requireVault(); return; }
+  const input = $("#privatePhotoInput");
+  if (!input) return toast("Input upload pribadi tidak tersedia.", "error");
+  input.value = "";
+  input.click();
+}
+function createPrivateAlbum() {
+  if (!vaultIsOpen()) { requireVault(); return; }
+  createAlbumV152();
+  const checkbox = $("#albumPrivate");
+  if (checkbox) { checkbox.checked = true; checkbox.disabled = true; }
+  const title = $("#modalRoot h2");
+  if (title) title.textContent = "Tambah album pribadi";
+}
+async function uploadPhotosV16(files, options = {}) {
+  const selected = [...(files || [])].filter((file) => file && (file.type.startsWith("image/") || file.type.startsWith("video/")));
+  const privateMode = Boolean(options.privateMode || state.currentAlbum?.is_encrypted);
+  if (!selected.length) return toast("Pilih file foto atau video yang didukung.", "error");
+  if (privateMode && !vaultIsOpen()) { await requireVault(); return; }
+  if (state.uploadBusy) return;
+  const unsupported = (files?.length || 0) - selected.length;
+  if (unsupported) toast(`${unsupported} file bukan foto/video dan dilewati.`, "error");
+  const tooLarge = selected.filter((file) => file.size > 100 * 1024 * 1024);
+  if (tooLarge.length) return toast(`${tooLarge.length} file melebihi batas 100 MB per file.`, "error");
+  if (!privateMode) { await ensureDefaultAlbums(); await loadAlbums(); }
+  if (privateMode && state.currentAlbum && !state.currentAlbum.is_encrypted) return toast("Media pribadi hanya dapat dimasukkan ke ruang pribadi atau album yang sudah dienkripsi.", "error");
+  if (privateMode && state.currentAlbum && selected.some((file) => (file.type.startsWith("video/") ? "video" : "image") !== state.currentAlbum.media_type)) {
+    return toast(`Album ini hanya menerima ${state.currentAlbum.media_type === "video" ? "video" : "foto"}.`, "error");
+  }
+  state.uploadBusy = true;
+  let uploaded = 0, failed = 0;
+  const queue = [...selected];
+  setProgressDialog(privateMode ? "Mengenkripsi media pribadi" : "Mengunggah media", `Menyiapkan ${selected.length} file...`, privateMode ? "File dan metadata akan dienkripsi sebelum disimpan." : "File masuk ke album Foto atau Video tanpa enkripsi Vault.");
+  try {
+    while (queue.length) {
+      const file = queue.shift();
+      const mediaType = file.type.startsWith("video/") ? "video" : "image";
+      const takenAt = new Date(file.lastModified || Date.now());
+      const safeTakenAt = Number.isNaN(takenAt.getTime()) ? new Date() : takenAt;
+      // Vault rows expose only the date they were stored, not the original capture date.
+      const storedAt = privateMode ? new Date() : safeTakenAt;
+      const dayKey = dateKeyFromDate(storedAt);
+      let album = privateMode ? (state.currentAlbum?.is_encrypted ? state.currentAlbum : null) : state.currentAlbum;
+      if (!privateMode && (!album || album.media_type !== mediaType || album.is_encrypted || album.deleted_at || album.is_archived)) {
+        album = state.albums.find((item) => item.name === (mediaType === "video" ? "Video" : "Foto") && item.media_type === mediaType && !item.is_encrypted && !item.is_archived && !item.deleted_at);
+      }
+      if (!privateMode && !album) throw new Error(`Album ${mediaType === "video" ? "Video" : "Foto"} belum tersedia.`);
+      const encryptedBlob = privateMode ? await encryptBlob(file) : file;
+      const objectId = crypto.randomUUID();
+      const path = privateMode
+        ? `${state.user.id}/private/${album?.id || "items"}/${objectId}.enc`
+        : `${state.user.id}/media/${album.id}/${dayKey.slice(0,7)}/${objectId}_${safeFileName(file.name)}`;
+      const metadata = privateMode ? await encryptPrivateMetadata({file_name:file.name,mime_type:file.type,taken_at:safeTakenAt.toISOString()}) : null;
+      const {error:uploadError} = await state.supabase.storage.from("cloud-media").upload(path, encryptedBlob, {
+        cacheControl:"3600",upsert:false,contentType:privateMode?"application/octet-stream":file.type
+      });
+      if (uploadError) { failed += 1; console.error(uploadError); continue; }
+      const row = {
+        owner_id:state.user.id,album_id:album?.id || null,object_path:path,bucket_id:"cloud-media",
+        file_name:privateMode?"File pribadi":file.name,mime_type:privateMode?"application/octet-stream":file.type,
+        private_metadata:metadata,media_type:mediaType,size_bytes:file.size,taken_at:storedAt.toISOString(),
+        day_key:dayKey,is_encrypted:privateMode
+      };
+      const {error:rowError} = await state.supabase.from("photos").insert(row);
+      if (rowError) { await state.supabase.storage.from("cloud-media").remove([path]); failed += 1; console.error(rowError); }
+      else uploaded += 1;
+      updateProgressDialog(5 + Math.round(((uploaded + failed) / selected.length) * 90), privateMode?"Mengenkripsi media pribadi":"Mengunggah media", `${uploaded + failed} dari ${selected.length} file diproses · ${uploaded} berhasil.`);
+    }
+    await Promise.all([loadAllMedia(),loadAlbums()]);
+    await loadPhotoDays();
+    updateProgressDialog(100,failed?"Unggah selesai dengan catatan":"Unggah berhasil",`${uploaded} berhasil${failed?` · ${failed} gagal`:""}.`,!failed,Boolean(failed));
+    if (!failed) toast(privateMode?`${uploaded} file terenkripsi di ruang pribadi.`:`${uploaded} file berhasil ditambahkan.`);
+  } catch (error) {
+    updateProgressDialog(100,"Unggah gagal",error.message||"Terjadi kesalahan.",false,true);
+  } finally { state.uploadBusy = false; }
+}
+uploadPhotos = uploadPhotosV16;
+
+async function transferMediaToVault(item, {keepAlbum=false} = {}) {
+  if (!vaultIsOpen()) throw new Error("Buka ruang pribadi sebelum mengenkripsi media.");
+  if (item.is_encrypted) return false;
+  const sourceBucket = item.bucket_id || "cloud-media";
+  const {data:signed,error:signedError} = await state.supabase.storage.from(sourceBucket).createSignedUrl(item.object_path,300);
+  if (signedError || !signed?.signedUrl) throw signedError || new Error("Tautan file sumber tidak tersedia.");
+  const response = await fetch(signed.signedUrl);
+  if (!response.ok) throw new Error(`Tidak dapat membaca ${item.file_name || "file"}.`);
+  const originalBlob = await response.blob();
+  const encryptedBlob = await encryptBlob(originalBlob);
+  const metadata = await encryptPrivateMetadata({file_name:item.file_name,mime_type:item.mime_type,taken_at:item.taken_at});
+  const newPath = `${state.user.id}/private/${keepAlbum && item.album_id ? item.album_id : "items"}/${crypto.randomUUID()}.enc`;
+  const {error:uploadError} = await state.supabase.storage.from("cloud-media").upload(newPath,encryptedBlob,{contentType:"application/octet-stream",upsert:false});
+  if (uploadError) throw uploadError;
+  const storedAt = new Date();
+  const patch = {
+    object_path:newPath,bucket_id:"cloud-media",is_encrypted:true,
+    file_name:"File pribadi",mime_type:"application/octet-stream",private_metadata:metadata,
+    taken_at:storedAt.toISOString(),day_key:dateKeyFromDate(storedAt),
+    album_id:keepAlbum?item.album_id:null,is_pinned:false,is_archived:false,deleted_at:null
+  };
+  const {error:updateError} = await state.supabase.from("photos").update(patch).eq("id",item.id);
+  if (updateError) { await state.supabase.storage.from("cloud-media").remove([newPath]); throw updateError; }
+  const {error:removeError} = await state.supabase.storage.from(sourceBucket).remove([item.object_path]);
+  if (removeError) {
+    // Do not leave a clear file orphaned if its original object could not be removed.
+    const rollback = {
+      object_path:item.object_path,bucket_id:sourceBucket,is_encrypted:false,
+      file_name:item.file_name,mime_type:item.mime_type,private_metadata:item.private_metadata || null,
+      taken_at:item.taken_at,day_key:item.day_key,album_id:item.album_id,
+      is_pinned:item.is_pinned,is_archived:item.is_archived,deleted_at:item.deleted_at
+    };
+    const {error:rollbackError} = await state.supabase.from("photos").update(rollback).eq("id",item.id);
+    const {error:discardError} = await state.supabase.storage.from("cloud-media").remove([newPath]);
+    if (rollbackError || discardError) {
+      console.error("Vault transfer rollback:", {rollbackError,discardError});
+      throw new Error("Pembersihan file sumber gagal dan pembatalan pemindahan tidak sempurna. Jangan ulangi tindakan; periksa record serta objek Storage ini.");
+    }
+    throw new Error(`File sumber tidak dapat dihapus (${removeError.message}); item tetap berada di galeri biasa dan salinan terenkripsi dibatalkan.`);
+  }
+  Object.assign(item,patch);
+  return true;
+}
+encryptAlbum = async function(id) {
+  const album=state.albums.find((item)=>item.id===id);
+  if(!album)return;
+  if(album.is_encrypted)return toast("Album ini sudah menjadi album pribadi.");
+  if(!vaultIsOpen()){await requireVault();return toast("Buka ruang pribadi, lalu ulangi tindakan Enkripsi album.","warning");}
+  const items=state.allMedia.filter((row)=>row.album_id===id&&!row.is_encrypted&&!row.deleted_at&&!row.is_archived);
+  const ok=await confirmDialog("Enkripsi album?",`Album ${album.name} dan ${items.length} file di dalamnya akan dipindahkan ke Ruang pribadi. Nama file dan tipe MIME juga dienkripsi.`,"Enkripsi album");
+  if(!ok)return;
+  setProgressDialog("Mengenkripsi album",`Menyiapkan ${items.length} file...`,"File dienkripsi di perangkat sebelum penyimpanan biasa dibersihkan.");
+  let completed=[];let done=0;
+  try{
+    for(const item of items){await transferMediaToVault(item,{keepAlbum:true});completed.push(item.id);done++;updateProgressDialog(Math.round(done/Math.max(items.length,1)*92),"Mengenkripsi album",`${done} dari ${items.length} file diproses.`);}
+    const {error}=await state.supabase.from("albums").update({is_encrypted:true}).eq("id",id);if(error)throw error;
+    await Promise.all([loadAlbums(),loadAllMedia()]);await loadPhotoDays();
+    updateProgressDialog(100,"Album berhasil dienkripsi",`${done} file sekarang hanya dapat dibuka dari Ruang pribadi.`,true);
+  }catch(error){
+    // A partially encrypted album remains an ordinary album; successfully converted files are moved to the Vault root.
+    if(completed.length){const {error:detachError}=await state.supabase.from("photos").update({album_id:null}).in("id",completed);if(detachError)console.warn("Detach partial Vault items:",detachError.message);}
+    await Promise.all([loadAlbums(),loadAllMedia()]);await loadPhotoDays();
+    updateProgressDialog(100,"Enkripsi album belum selesai",`${completed.length} file berhasil dipindahkan ke Ruang pribadi; file yang gagal tetap berada di album biasa. ${error.message||"Periksa koneksi lalu coba lagi."}`,false,true);
+  }
+};
+
+async function moveMediaToVault(id) {
+  const item = state.allMedia.find((row) => row.id === id);
+  if (!item || item.is_encrypted || item.deleted_at || item.is_archived) return toast("Media ini tidak tersedia untuk dipindahkan ke ruang pribadi.","error");
+  if (!vaultIsOpen()) { await requireVault(); return toast("Buka ruang pribadi dengan PIN, lalu ulangi tindakan ini.","warning"); }
+  const ok = await confirmDialog("Jadikan media pribadi?","Media akan dienkripsi dan dihapus dari album serta galeri biasa. Setelah dipindahkan, file hanya terlihat dari Ruang pribadi.","Enkripsi dan pindahkan");
+  if (!ok) return;
+  setProgressDialog("Mengenkripsi media",`Memindahkan ${item.file_name || "media"}...`,"File dienkripsi di perangkat sebelum objek biasa dihapus.");
+  try {
+    await transferMediaToVault(item);
+    await Promise.all([loadAllMedia(),loadAlbums()]);
+    await loadPhotoDays();
+    updateProgressDialog(100,"Media berhasil dijadikan pribadi","File tidak lagi muncul di galeri biasa.",true);
+  } catch (error) { updateProgressDialog(100,"Enkripsi gagal",error.message||"Media tidak dapat dienkripsi.",false,true); }
+}
+async function moveDayToVault(dayKey) {
+  if (!vaultIsOpen()) { await requireVault(); return toast("Buka ruang pribadi dengan PIN, lalu ulangi tindakan ini.","warning"); }
+  let query = state.supabase.from("photos").select("*").eq("day_key",dayKey).eq("is_encrypted",false).is("deleted_at",null).eq("is_archived",false);
+  if (state.currentAlbum?.id) query = query.eq("album_id",state.currentAlbum.id);
+  if (state.dayPinnedOnly) query = query.eq("is_pinned",true);
+  const {data,error} = await query;
+  if (error) return toast(error.message,"error");
+  const rows = data || [];
+  if (!rows.length) return toast("Tidak ada media biasa pada tumpukan ini.","warning");
+  const ok = await confirmDialog("Enkripsi seluruh tumpukan?",`${rows.length} foto/video pada ${dateShort(dayKey)} akan dipindahkan ke Ruang pribadi dan tidak lagi muncul pada album biasa.`,"Enkripsi tumpukan");
+  if (!ok) return;
+  setProgressDialog("Mengenkripsi tumpukan",`Menyiapkan ${rows.length} file...`,"Setiap file dan metadata akan dienkripsi sebelum objek lama dihapus.");
+  let done = 0, failed = 0;
+  for (const row of rows) {
+    try { await transferMediaToVault(row); } catch (err) { failed++; console.error(err); }
+    done++;
+    updateProgressDialog(Math.round(done/rows.length*96),"Mengenkripsi tumpukan",`${done} dari ${rows.length} file diproses.`);
+  }
+  await Promise.all([loadAllMedia(),loadAlbums()]);
+  await loadPhotoDays();
+  updateProgressDialog(100,failed?"Sebagian media belum dipindahkan":"Tumpukan berhasil dienkripsi",`${rows.length-failed} berhasil${failed?` · ${failed} gagal`:""}.`,!failed,Boolean(failed));
+}
+
+// Hide encrypted rows from public Archive/Trash even after Vault has been unlocked.
+renderMixedState = function(view) {
+  const deleted = view === "trash";
+  const notes = state.notes.filter((item) => deleted ? Boolean(item.deleted_at) : Boolean(item.is_archived) && !item.deleted_at);
+  const media = state.allMedia.filter((item) => !item.is_encrypted && (deleted ? Boolean(item.deleted_at) : Boolean(item.is_archived) && !item.deleted_at));
+  const albums = state.albums.filter((item) => !item.is_encrypted && (deleted ? Boolean(item.deleted_at) : Boolean(item.is_archived) && !item.deleted_at));
+  const noteCards = notes.map((note) => `<article class="mixed-card liquid" data-action="open-note" data-id="${escapeHTML(note.id)}" data-context-type="note" data-context-id="${escapeHTML(note.id)}"><span class="mixed-icon">${iconMarkup("note")}</span><div><strong>${escapeHTML(note.title || "Catatan tanpa judul")}</strong><small>Catatan · ${escapeHTML(formatDate(note.updated_at || note.created_at))}</small></div></article>`).join("");
+  const mediaCards = media.map((item) => `<article class="mixed-card liquid" data-action="open-media-record" data-id="${escapeHTML(item.id)}" data-context-type="media" data-context-id="${escapeHTML(item.id)}"><span class="mixed-icon">${iconMarkup(item.media_type === "video" ? "video" : "image")}</span><div><strong>${escapeHTML(item.file_name)}</strong><small>${item.media_type === "video" ? "Video" : "Foto"} · ${escapeHTML(formatDate(item.taken_at))} · ${humanSize(item.size_bytes)}</small></div><span class="mixed-status">${deleted?"Sampah":"Arsip"}</span></article>`).join("");
+  const albumCards = albums.map((album) => `<article class="mixed-card liquid" data-context-type="album" data-context-id="${escapeHTML(album.id)}"><span class="mixed-icon">${iconMarkup("folderPlus")}</span><div><strong>${escapeHTML(album.name)}</strong><small>Album ${album.media_type === "video" ? "video" : "foto"}</small></div><span class="mixed-status">${deleted?"Sampah":"Arsip"}</span></article>`).join("");
+  const section = (title,content) => content ? `<section class="mixed-section"><h2 class="content-subtitle">${title}</h2><div class="mixed-grid">${content}</div></section>` : "";
+  const content = section("Catatan",noteCards)+section("Foto & video",mediaCards)+section("Album",albumCards);
+  return content || emptyState(iconMarkup(deleted?"trash":"archive"),deleted?"Sampah kosong.":"Arsip kosong.",deleted?"Item di sampah akan dihapus permanen setelah 30 hari.":"Catatan, media, dan album yang diarsipkan akan muncul di sini.","");
+};
+
+/* ------------------------------ Multi-select for notes, media, Archive and Trash ------------------------------ */
+function bulkKey(kind,id) { return `${kind}:${id}`; }
+function bulkIsSelected(kind,id) { return state.bulkSelection.has(bulkKey(kind,id)); }
+function decorateBulkCards(root=document) {
+  if (!root) return;
+  const nodes = root.querySelectorAll?.('[data-context-type], .note-card') || [];
+  nodes.forEach((node) => {
+    let kind = node.dataset.contextType || "";
+    let id = node.dataset.contextId || node.dataset.id || node.dataset.day || "";
+    if (kind === "note") { kind = "note"; id = node.dataset.contextId || node.dataset.id; }
+    else if (kind === "media") { kind = "media"; id = node.dataset.contextId || node.dataset.id; }
+    else if (kind === "day") { kind = "day"; id = node.dataset.contextId || node.dataset.day; }
+    else if (kind === "album") { kind = "album"; id = node.dataset.contextId || node.dataset.id; }
+    if (!kind || !id || !["note","media","day","album"].includes(kind)) return;
+    node.dataset.bulkItem = "1";
+    node.dataset.bulkKind = kind;
+    node.dataset.bulkId = id;
+    node.classList.toggle("bulk-item-selected",bulkIsSelected(kind,id));
+    if (!node.querySelector(":scope > .bulk-check")) {
+      const check = document.createElement("span");
+      check.className = "bulk-check";
+      check.setAttribute("aria-hidden","true");
+      check.innerHTML = iconMarkup("check");
+      node.append(check);
+    }
+  });
+  document.body.classList.toggle("bulk-selection-mode",Boolean(state.bulkMode));
+}
+function visibleBulkItems() {
+  const root = state.activeView === "gallery" ? $("#galleryContainer") : $("#notesContainer");
+  if (!root) return [];
+  const out = new Map();
+  root.querySelectorAll('[data-bulk-item="1"]').forEach((node)=>{
+    const kind=node.dataset.bulkKind,id=node.dataset.bulkId;
+    if(kind&&id) out.set(bulkKey(kind,id),{kind,id});
+  });
+  return [...out.values()];
+}
+function updateEntityBulkBar() {
+  const bar = $("#selectionBar");
+  if (!bar) return;
+  if (!state.bulkMode) {
+    const actionHost=$("#selectionActions"); if(actionHost) actionHost.innerHTML="";
+    bar.querySelector(".selection-confirm")?.classList.remove("is-hidden");
+    if (!state.selectionMode) bar.classList.add("is-hidden");
+    return;
+  }
+  bar.classList.remove("is-hidden");
+  const selected = [...state.bulkSelection.values()];
+  $("#selectionCount").textContent = `${selected.length} item dipilih`;
+  bar.querySelector(".selection-confirm")?.classList.add("is-hidden");
+  const actions = $("#selectionActions");
+  const view = state.bulkScope;
+  const specs = view === "archive"
+    ? [["Pulihkan","restore"],["Pindahkan ke sampah","trash"]]
+    : view === "trash"
+      ? [["Pulihkan","restore"],["Hapus permanen","permanent"]]
+      : [["Arsipkan","archive"],["Pindahkan ke sampah","trash"]];
+  if (actions) actions.innerHTML = `<button class="secondary-button liquid" data-action="bulk-select-all">Pilih semua</button>${specs.map(([label,action])=>`<button class="${action==="permanent"?"danger-button":"secondary-button"} liquid" data-action="bulk-apply" data-bulk-action="${action}" ${selected.length?"":"disabled"}>${label}</button>`).join("")}`;
+}
+function renderBulkAwareNotes() {
+  renderNotesV152();
+  const isArchive=state.activeView==="archive", isTrash=state.activeView==="trash";
+  $("#notesSelectButton")?.classList.toggle("is-hidden",!(state.activeView==="notes"||state.activeView==="drafts"||state.activeView==="pinned"||isArchive||isTrash));
+  if($("#notesSelectButton")) $("#notesSelectButton").textContent=state.bulkMode?"Mode pilih aktif":"Pilih";
+  $("#archiveRestoreAllButton")?.classList.toggle("is-hidden",!isArchive);
+  $("#trashEmptyAllButton")?.classList.toggle("is-hidden",!isTrash);
+  decorateBulkCards($("#notesContainer"));
+  updateEntityBulkBar();
+}
+renderNotes = renderBulkAwareNotes;
+function renderBulkAwareGallery() {
+  renderGalleryV16Previous();
+}
+const renderGalleryV16Previous = renderGallery;
+renderGallery = function() {
+  renderGalleryV16Previous();
+  const privateView=Boolean(state.privateGallery||state.currentAlbum?.is_encrypted);
+  $("#gallerySelectButton")?.classList.toggle("is-hidden",privateView);
+  decorateBulkCards($("#galleryContainer"));
+  updateEntityBulkBar();
+};
+function beginBulkSelection(scope) {
+  if (state.selectionMode) cancelSelection();
+  state.bulkMode=true;
+  state.bulkScope=scope;
+  state.bulkSelection=new Map();
+  closeContextMenu();
+  renderBulkScope();
+}
+function renderBulkScope() {
+  if (state.bulkScope==="gallery") renderGallery();
+  else renderNotes();
+}
+function cancelBulkSelection() {
+  state.bulkMode=false;state.bulkScope=null;state.bulkSelection.clear();
+  document.body.classList.remove("bulk-selection-mode");
+  updateEntityBulkBar();
+  renderBulkScopeAfterCancel();
+}
+function renderBulkScopeAfterCancel() {
+  if(state.activeView==="gallery") renderGallery(); else renderNotes();
+}
+function toggleBulkItem(node) {
+  const kind=node.dataset.bulkKind,id=node.dataset.bulkId;
+  if(!kind||!id)return;
+  const key=bulkKey(kind,id);
+  if(state.bulkSelection.has(key))state.bulkSelection.delete(key);else state.bulkSelection.set(key,{kind,id});
+  renderBulkScope();
+}
+function selectAllBulkItems() {
+  for(const item of visibleBulkItems())state.bulkSelection.set(bulkKey(item.kind,item.id),item);
+  renderBulkScope();
+}
+async function removeNotePermanently(id) {
+  const {data:files,error:fileError}=await state.supabase.from("note_attachments").select("object_path").eq("note_id",id);
+  if(fileError)throw fileError;
+  if(files?.length) { const {error}=await state.supabase.storage.from("note-attachments").remove(files.map((f)=>f.object_path)); if(error)throw error; }
+  const {error}=await state.supabase.from("notes").delete().eq("id",id);if(error)throw error;
+}
+async function removeMediaPermanently(id) {
+  const {data:item,error:readError}=await state.supabase.from("photos").select("id,object_path,bucket_id").eq("id",id).maybeSingle();
+  if(readError)throw readError;if(!item)return;
+  const {error:storageError}=await state.supabase.storage.from(item.bucket_id||"cloud-media").remove([item.object_path]);if(storageError)throw storageError;
+  const {error}=await state.supabase.from("photos").delete().eq("id",id);if(error)throw error;
+}
+async function applyBulkAction(action) {
+  const selected=[...state.bulkSelection.values()];
+  if(!selected.length)return toast("Pilih setidaknya satu item.","warning");
+  const names={archive:"Arsipkan item terpilih?",trash:"Pindahkan item terpilih ke sampah?",restore:"Pulihkan item terpilih?",permanent:"Hapus item terpilih secara permanen?"};
+  const messages={archive:"Item yang dipilih akan dipindahkan ke Arsip.",trash:"Item yang dipilih akan masuk ke Sampah.",restore:"Item yang dipilih akan dikembalikan ke lokasi normal.",permanent:"File storage dan data terpilih akan dihapus. Tindakan ini tidak dapat dibatalkan."};
+  const ok=await confirmDialog(names[action]||"Konfirmasi tindakan",`${messages[action]} Total ${selected.length} item.`,action==="permanent"?"Hapus permanen":action==="restore"?"Pulihkan":action==="archive"?"Arsipkan":"Pindahkan ke sampah");
+  if(!ok)return;
+  setProgressDialog("Memproses pilihan",`Menyiapkan ${selected.length} item...`,"Perubahan diproses ke database dan penyimpanan.");
+  let done=0;
+  try {
+    for(const item of selected){
+      if(item.kind==="note"){
+        if(action==="permanent") await removeNotePermanently(item.id);
+        else {
+          const patch=action==="archive"?{is_archived:true,is_draft:false}:action==="trash"?{deleted_at:new Date().toISOString(),is_archived:false,is_draft:false}:{deleted_at:null,is_archived:false,is_draft:false};
+          const {error}=await state.supabase.from("notes").update(patch).eq("id",item.id);if(error)throw error;
+        }
+      } else if(item.kind==="media") {
+        if(action==="permanent") await removeMediaPermanently(item.id);
+        else {
+          const patch=action==="archive"?{is_archived:true}:action==="trash"?{deleted_at:new Date().toISOString(),is_archived:false}:{deleted_at:null,is_archived:false};
+          const {error}=await state.supabase.from("photos").update(patch).eq("id",item.id).eq("is_encrypted",false);if(error)throw error;
+        }
+      } else if(item.kind==="day") {
+        if(!["archive","trash"].includes(action)) continue;
+        let q=state.supabase.from("photos").update(action==="archive"?{is_archived:true}:{deleted_at:new Date().toISOString(),is_archived:false}).eq("day_key",item.id).eq("is_encrypted",false).is("deleted_at",null);
+        if(state.currentAlbum?.id)q=q.eq("album_id",state.currentAlbum.id);
+        if(state.dayPinnedOnly)q=q.eq("is_pinned",true);
+        const {error}=await q;if(error)throw error;
+      } else if(item.kind==="album") {
+        if(action==="permanent"){
+          const media = await fetchAllCloudRows(() => state.supabase.from("photos")
+            .select("id,object_path,bucket_id").eq("album_id",item.id).eq("is_encrypted",false));
+          const buckets = new Map();
+          for (const row of media) { const bucket=row.bucket_id||"cloud-media"; if(!buckets.has(bucket))buckets.set(bucket,[]); buckets.get(bucket).push(row); }
+          for (const [bucket,rows] of buckets) {
+            const paths=rows.map(row=>row.object_path);
+            for(let i=0;i<paths.length;i+=100){const {error}=await state.supabase.storage.from(bucket).remove(paths.slice(i,i+100));if(error)throw error;}
+          }
+          const mediaIds=media.map(row=>row.id);
+          for(let i=0;i<mediaIds.length;i+=100){const {error}=await state.supabase.from("photos").delete().in("id",mediaIds.slice(i,i+100)).eq("is_encrypted",false);if(error)throw error;}
+          const {error:delAlbum}=await state.supabase.from("albums").delete().eq("id",item.id).eq("is_encrypted",false);if(delAlbum)throw delAlbum;
+        } else {
+          const patch=action==="archive"?{is_archived:true}:action==="trash"?{deleted_at:new Date().toISOString(),is_archived:false}:{deleted_at:null,is_archived:false};
+          const {error}=await state.supabase.from("albums").update(patch).eq("id",item.id).eq("is_encrypted",false);if(error)throw error;
+          const {error:mediaError}=await state.supabase.from("photos").update(patch).eq("album_id",item.id).eq("is_encrypted",false);if(mediaError)throw mediaError;
+        }
+      }
+      done++;updateProgressDialog(Math.round(done/selected.length*95),"Memproses pilihan",`${done} dari ${selected.length} item selesai.`);
+    }
+    state.bulkMode=false;state.bulkScope=null;state.bulkSelection.clear();document.body.classList.remove("bulk-selection-mode");
+    await Promise.all([loadNotes(),loadAlbums(),loadAllMedia()]);await loadPhotoDays();
+    if(state.activeView==="gallery")renderGallery();else renderNotes();
+    updateProgressDialog(100,"Selesai",`${done} item berhasil diproses.`,true);toast(`${done} item berhasil diproses.`);
+  } catch(error) {
+    updateProgressDialog(100,"Sebagian tindakan gagal",error.message||"Terjadi kesalahan saat memproses item.",false,true);
+    await Promise.all([loadNotes(),loadAlbums(),loadAllMedia()]);await loadPhotoDays();
+    if(state.activeView==="gallery")renderGallery();else renderNotes();
+  }
+}
+async function restoreAllArchived() {
+  const totals=[state.notes.filter(n=>n.is_archived&&!n.deleted_at).length,state.allMedia.filter(m=>m.is_archived&&!m.deleted_at&&!m.is_encrypted).length,state.albums.filter(a=>a.is_archived&&!a.deleted_at&&!a.is_encrypted).length];
+  const count=totals.reduce((a,b)=>a+b,0);if(!count)return toast("Arsip kosong.","warning");
+  const ok=await confirmDialog("Kembalikan semua arsip?",`${count} item arsip (catatan, media, album) akan dikembalikan.`,"Kembalikan semua");if(!ok)return;
+  setProgressDialog("Memulihkan arsip","Mengembalikan item...","Data terenkripsi tidak disentuh dan tetap berada di Ruang pribadi.");
+  try {
+    for(const [table,filter] of [["notes",{is_archived:true}], ["photos",{is_archived:true,is_encrypted:false}], ["albums",{is_archived:true,is_encrypted:false}]]){
+      let q=state.supabase.from(table).update({is_archived:false});for(const [k,v] of Object.entries(filter))q=q.eq(k,v);q=q.is("deleted_at",null);const {error}=await q;if(error)throw error;
+    }
+    await Promise.all([loadNotes(),loadAlbums(),loadAllMedia()]);await loadPhotoDays();renderNotes();updateProgressDialog(100,"Arsip dikembalikan",`${count} item berhasil dikembalikan.`,true);
+  }catch(error){updateProgressDialog(100,"Gagal memulihkan arsip",error.message||"Terjadi kesalahan.",false,true);}
+}
+async function fetchAllCloudRows(queryFactory, pageSize = 500) {
+  const rows = [];
+  let offset = 0;
+  while (true) {
+    const { data, error } = await queryFactory()
+      .order("id", { ascending: true })
+      .range(offset, offset + pageSize - 1);
+    if (error) throw error;
+    const batch = data || [];
+    rows.push(...batch);
+    if (batch.length < pageSize) break;
+    offset += pageSize;
+  }
+  return rows;
+}
+async function emptyTrashPermanently() {
+  const ok = await confirmDialog(
+    "Hapus semua sampah permanen?",
+    "Semua catatan, foto/video, dan album biasa di Sampah akan dihapus permanen, termasuk file asli dan lampirannya. Item Ruang Pribadi tidak disentuh. Tindakan ini tidak dapat dibatalkan.",
+    "Hapus semua permanen"
+  );
+  if (!ok) return;
+  setProgressDialog("Mengosongkan sampah", "Mengumpulkan item...", "Data diambil bertahap agar daftar besar tetap diproses seluruhnya.");
+  try {
+    const deletedAlbums = await fetchAllCloudRows(() => state.supabase.from("albums")
+      .select("id").not("deleted_at", "is", null).eq("is_encrypted", false));
+    const albumIds = deletedAlbums.map((row) => row.id);
+    const deletedPhotos = await fetchAllCloudRows(() => state.supabase.from("photos")
+      .select("id,object_path,bucket_id").not("deleted_at", "is", null).eq("is_encrypted", false));
+    const photosInDeletedAlbums = [];
+    for (let i = 0; i < albumIds.length; i += 80) {
+      const ids = albumIds.slice(i, i + 80);
+      const rows = await fetchAllCloudRows(() => state.supabase.from("photos")
+        .select("id,object_path,bucket_id").in("album_id", ids).eq("is_encrypted", false));
+      photosInDeletedAlbums.push(...rows);
+    }
+    const photoMap = new Map([...deletedPhotos, ...photosInDeletedAlbums].map((row) => [row.id, row]));
+    const photoRows = [...photoMap.values()];
+    const deletedNotes = await fetchAllCloudRows(() => state.supabase.from("notes")
+      .select("id").not("deleted_at", "is", null));
+    const noteIds = deletedNotes.map((row) => row.id);
+    const attachmentRows = [];
+    for (let i = 0; i < noteIds.length; i += 80) {
+      const ids = noteIds.slice(i, i + 80);
+      const rows = await fetchAllCloudRows(() => state.supabase.from("note_attachments")
+        .select("id,object_path").in("note_id", ids));
+      attachmentRows.push(...rows);
+    }
+    const total = photoRows.length + deletedNotes.length + deletedAlbums.length;
+    if (!total) {
+      updateProgressDialog(100, "Sampah kosong", "Tidak ada item untuk dihapus.", true);
+      return toast("Sampah kosong.", "warning");
+    }
+    updateProgressDialog(8, "Mengosongkan sampah", `${total} item ditemukan. Menghapus file storage...`);
+
+    const bucketPaths = new Map();
+    for (const row of photoRows) {
+      const bucket = row.bucket_id || "cloud-media";
+      if (!bucketPaths.has(bucket)) bucketPaths.set(bucket, []);
+      bucketPaths.get(bucket).push(row.object_path);
+    }
+    for (const [bucket, paths] of bucketPaths) {
+      for (let i = 0; i < paths.length; i += 100) {
+        const { error } = await state.supabase.storage.from(bucket).remove(paths.slice(i, i + 100));
+        if (error) throw error;
+      }
+    }
+    const attachmentPaths = attachmentRows.map((row) => row.object_path);
+    for (let i = 0; i < attachmentPaths.length; i += 100) {
+      const { error } = await state.supabase.storage.from("note-attachments").remove(attachmentPaths.slice(i, i + 100));
+      if (error) throw error;
+    }
+
+    const photoIds = photoRows.map((row) => row.id);
+    for (let i = 0; i < photoIds.length; i += 100) {
+      const { error } = await state.supabase.from("photos").delete().in("id", photoIds.slice(i, i + 100)).eq("is_encrypted", false);
+      if (error) throw error;
+    }
+    for (let i = 0; i < noteIds.length; i += 100) {
+      const { error } = await state.supabase.from("notes").delete().in("id", noteIds.slice(i, i + 100));
+      if (error) throw error;
+    }
+    for (let i = 0; i < albumIds.length; i += 100) {
+      const { error } = await state.supabase.from("albums").delete().in("id", albumIds.slice(i, i + 100)).eq("is_encrypted", false);
+      if (error) throw error;
+    }
+
+    await Promise.all([loadNotes(), loadAlbums(), loadAllMedia()]);
+    await loadPhotoDays();
+    renderNotes();
+    updateProgressDialog(100, "Sampah berhasil dikosongkan", `${total} item dihapus permanen.`, true);
+  } catch (error) {
+    updateProgressDialog(100, "Pengosongan sampah gagal", error.message || "Terjadi kesalahan.", false, true);
+  }
+}
+
+// Restore/archive/trash view buttons remain visible and selection is shared by all item types.
+const loadAllMediaBeforeVaultV16 = loadAllMedia;
+loadAllMedia = async function() {
+  await loadAllMediaBeforeVaultV16();
+  $("#photosCount").textContent = String(state.allMedia.filter((m) => !m.is_encrypted && !m.deleted_at && !m.is_archived).length);
+};
+
+pinnedMediaGroups = function() {
+  const items = state.allMedia.filter((item) => item.is_pinned && !item.is_archived && !item.deleted_at && !item.is_encrypted);
+  const groups = new Map();
+  for (const item of items) {
+    if (!groups.has(item.day_key)) groups.set(item.day_key, []);
+    groups.get(item.day_key).push(item);
+  }
+  return [...groups.entries()].map(([day_key, rows]) => ({day_key,photo_count:rows.length,coverUrls:rows.slice(0,3).map((row)=>({url:row.signedUrl||"",type:row.media_type||"image"})),pinned:true}));
+};
+
+const renderNotesBeforeBulkV16 = renderNotes;
+renderNotes = function() {
+  renderNotesBeforeBulkV16();
+  const scope=state.activeView;
+  $("#notesSelectButton")?.classList.toggle("is-hidden",!(scope==="notes"||scope==="drafts"||scope==="pinned"||scope==="archive"||scope==="trash"));
+  if($("#notesSelectButton"))$("#notesSelectButton").textContent=state.bulkMode?"Pilih item":"Pilih";
+  $("#archiveRestoreAllButton")?.classList.toggle("is-hidden",scope!=="archive");
+  $("#trashEmptyAllButton")?.classList.toggle("is-hidden",scope!=="trash");
+  decorateBulkCards($("#notesContainer"));
+  updateEntityBulkBar();
+};
+
+// Capture phase owns all revision actions so the old click delegate cannot double-run them.
+document.addEventListener("click", async (event) => {
+  const actionEl=event.target.closest("[data-action]");
+  const action=actionEl?.dataset.action;
+  if (action === "bulk-start-notes") {event.preventDefault();event.stopImmediatePropagation();beginBulkSelection(state.activeView);return;}
+  if (action === "bulk-start-gallery") {event.preventDefault();event.stopImmediatePropagation();if(state.privateGallery||state.currentAlbum?.is_encrypted)return toast("Pemilihan massal galeri biasa tidak tersedia di ruang pribadi.","warning");beginBulkSelection("gallery");return;}
+  if (action === "upload-private-media") {event.preventDefault();event.stopImmediatePropagation();openPrivateUploadPicker();return;}
+  if (action === "create-private-album") {event.preventDefault();event.stopImmediatePropagation();createPrivateAlbum();return;}
+  if (action === "context-media-encrypt") {event.preventDefault();event.stopImmediatePropagation();closeContextMenu();await moveMediaToVault(actionEl.dataset.id);return;}
+  if (action === "context-day-encrypt") {event.preventDefault();event.stopImmediatePropagation();closeContextMenu();await moveDayToVault(actionEl.dataset.id);return;}
+  if (action === "open-private-day") {event.preventDefault();event.stopImmediatePropagation();closeContextMenu();await openGalleryDay(actionEl.dataset.id);return;}
+  if (action === "bulk-select-all") {event.preventDefault();event.stopImmediatePropagation();selectAllBulkItems();return;}
+  if (action === "bulk-apply") {event.preventDefault();event.stopImmediatePropagation();await applyBulkAction(actionEl.dataset.bulkAction);return;}
+  if (action === "archive-restore-all") {event.preventDefault();event.stopImmediatePropagation();await restoreAllArchived();return;}
+  if (action === "trash-empty-all") {event.preventDefault();event.stopImmediatePropagation();await emptyTrashPermanently();return;}
+  if (action === "selection-cancel" && state.bulkMode) {event.preventDefault();event.stopImmediatePropagation();cancelBulkSelection();return;}
+  if (state.bulkMode) {
+    const card=event.target.closest('[data-bulk-item="1"]');
+    if(card){event.preventDefault();event.stopImmediatePropagation();toggleBulkItem(card);return;}
+  }
+}, true);
+document.addEventListener("change", (event) => {
+  if (event.target.id === "privatePhotoInput") {
+    const files=[...event.target.files];event.target.value="";
+    if(files.length)uploadPhotos(files,{privateMode:true});
+  }
+});
+document.addEventListener("keydown", (event) => {
+  if(event.key==="Escape"&&state.bulkMode){event.preventDefault();cancelBulkSelection();}
+}, true);
+
+function lockVaultAndScrubMemory() {
+  for (const url of state.privateObjectUrls || []) URL.revokeObjectURL(url);
+  state.privateObjectUrls?.clear();
+  for (const row of state.allMedia || []) {
+    if (!row.is_encrypted) continue;
+    row.file_name = "File pribadi";
+    row.mime_type = "application/octet-stream";
+    row.signedUrl = "";
+    row.private_metadata = row.private_metadata || null;
+    // Do not keep the decrypted capture timestamp in the in-memory public model.
+    row.taken_at = row.created_at || row.taken_at;
+  }
+  state.dayPhotos = (state.dayPhotos || []).filter((row) => !row.is_encrypted);
+  state.privateKey = null;
+  state.privateUnlocked = false;
+  state.vaultSettings = null;
+  state.privateGallery = false;
+  state.currentAlbum = null;
+  state.galleryDay = null;
+  state.photoDays = [];
+  state.galleryMode = "albums";
+}
+
+const switchViewBeforeVaultAndBulkCleanup = switchView;
+switchView = function(view, load = true) {
+  const leavingPrivate = Boolean(state.privateGallery || state.currentAlbum?.is_encrypted) && (view !== "gallery" || (view === "gallery" && load));
+  if (leavingPrivate) lockVaultAndScrubMemory();
+  if (state.bulkMode) {
+    state.bulkMode = false;
+    state.bulkScope = null;
+    state.bulkSelection.clear();
+    document.body.classList.remove("bulk-selection-mode");
+  }
+  const result = switchViewBeforeVaultAndBulkCleanup(view, load);
+  // Restore normal gallery day groups after leaving Vault (its prior list was private-only).
+  if (leavingPrivate) void loadPhotoDays().catch((error) => console.warn("Public gallery refresh after Vault:", error));
+  return result;
+};
+
+// Wrap the render functions once more after declarations so cards always receive select markers.
+const renderGalleryFinalBase = renderGallery;
+renderGallery = function() { renderGalleryFinalBase(); if(state.activeView==="gallery")decorateBulkCards($("#galleryContainer")); updateEntityBulkBar(); };
+
 
 boot();

@@ -872,3 +872,23 @@ html[data-theme="dark"] option { color:#f2f7ff; background:#10233a; }
 .mobile-dock { padding-bottom:calc(8px + env(safe-area-inset-bottom)); }
 .nav-link,.dock-btn,.dock-create { touch-action:none; -webkit-touch-callout:none; user-select:none; -webkit-user-select:none; }
 .note-card,.album-card,.photo-card,.mixed-card { -webkit-touch-callout:none; }
+
+
+/* Cloud-in v1.6: clear multi-selection state and private-only actions. */
+.page-intro-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.selection-actions{display:flex;align-items:center;gap:7px;flex:1;justify-content:flex-end;flex-wrap:wrap}
+.selection-actions button{min-height:38px;padding:8px 13px;font-size:12px}
+.bulk-check{position:absolute;z-index:5;top:10px;left:10px;width:26px;height:26px;display:grid;place-items:center;border-radius:50%;background:rgba(255,255,255,.92);border:1px solid rgba(30,70,130,.18);color:#174a9d;box-shadow:0 4px 16px rgba(20,48,90,.17);opacity:0;transform:scale(.7);transition:opacity .18s ease,transform .22s cubic-bezier(.2,.8,.2,1);pointer-events:none}
+.bulk-check svg{width:14px;height:14px}
+.bulk-selection-mode .bulk-check{opacity:1;transform:scale(1)}
+.bulk-item-selected{outline:2px solid var(--accent,#3688f5)!important;outline-offset:3px}
+.bulk-item-selected>.bulk-check{background:linear-gradient(135deg,#35b7ff,#586cf2);border-color:transparent;color:#fff;opacity:1;transform:scale(1)}
+.bulk-selection-mode [data-bulk-item="1"]{cursor:pointer;user-select:none;-webkit-user-select:none}
+.private-library-actions{display:flex;gap:10px;flex-wrap:wrap;margin:4px 0 18px}
+.private-loose-media,.private-albums-section{margin:14px 0 24px}
+html[data-theme="light"] .bulk-check{background:rgba(255,255,255,.96);color:#103a7a;border-color:rgba(20,48,90,.2)}
+html[data-theme="dark"] .bulk-check{background:rgba(15,29,48,.96);color:#f1f7ff;border-color:rgba(185,214,255,.26)}
+@media(max-width:700px){.page-intro-actions{width:100%;justify-content:flex-start}.selection-actions{justify-content:flex-start;order:3;width:100%}.selection-bar{flex-wrap:wrap;gap:8px}.selection-actions button{flex:1 1 auto}.private-library-actions>*{flex:1 1 auto}}
+
+/* Anchor multi-select markers to each mixed Archive/Trash card. */
+.mixed-card { position:relative; }

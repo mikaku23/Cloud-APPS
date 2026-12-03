@@ -1,4 +1,5 @@
-# Cloud-in — Personal Cloud
+# Cloud-in 1.6.0 — Personal Cloud
+
 
 Cloud-in adalah personal cloud berbasis web yang dapat dipasang dari Chrome (PWA). Versi ini berfokus pada dua ruang utama: **Catatan** dan **Foto & Video**, dengan Supabase sebagai layanan autentikasi, database, dan object storage.
 
@@ -7,6 +8,7 @@ Cloud-in adalah personal cloud berbasis web yang dapat dipasang dari Chrome (PWA
 - Login admin menggunakan Supabase Auth; pendaftaran publik dapat dimatikan.
 - Catatan: auto-save, draf, pinned, lampiran, arsip, sampah, pencarian, dan tampilan grid/daftar.
 - Media: album Foto dan Video dibuat otomatis, album tambahan, unggah banyak file, kelompok per tanggal, sampul tumpuk maksimal tiga media terbaru, detail, pinned, arsip, dan sampah.
+- Pilih banyak catatan, media, tumpukan tanggal, atau album; arsipkan, pulihkan, pindahkan ke sampah, atau hapus permanen dengan konfirmasi.
 - Unduh satu file atau pilihan banyak foto/video sebagai ZIP dengan indikator progres.
 - Menu tahan/geser pada sidebar dan dock mobile; tahan kartu untuk menu konteks.
 - Ruang Pribadi: album yang dienkripsi di browser memakai Web Crypto AES-GCM. PIN/password/pola hanya digunakan untuk membuka kunci lokal.
@@ -55,10 +57,12 @@ vercel.json
 |---|---|---|
 | `SUPABASE_URL` | API config dan Cron | URL project |
 | `SUPABASE_PUBLISHABLE_KEY` | API config | Public/publishable; dilindungi RLS |
-| `SUPABASE_SERVICE_ROLE_KEY` | Hanya `/api/purge-trash` | **Secret key `sb_secret_...` (disarankan) atau legacy `service_role`; server-only** |
+| `SUPABASE_SECRET_KEY` | Hanya `/api/purge-trash` | **Secret key `sb_secret_...`; server-only** |
 | `CRON_SECRET` | Hanya `/api/purge-trash` | **Rahasia server-only** |
 
-Jangan membuat variabel `SUPABASE_SERVICE_ROLE_KEY` tersedia pada client bundle, jangan menaruh nilainya pada file JavaScript, dan jangan commit `.env` atau `assets/js/config.local.js`.
+> Untuk key baru `sb_secret_...`, endpoint server mengirim key melalui header `apikey` saja karena key ini bukan JWT. Nama variabel lama `SUPABASE_SERVICE_ROLE_KEY` tetap didukung untuk deployment lama.
+
+Jangan membuat variabel `SUPABASE_SECRET_KEY` tersedia pada client bundle, jangan menaruh nilainya pada file JavaScript, dan jangan commit `.env` atau `assets/js/config.local.js`.
 
 ## Deploy
 
@@ -68,11 +72,11 @@ Ikuti langkah terperinci pada [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md). Setela
 
 - Seluruh tabel utama memakai Row Level Security (RLS) berdasarkan `auth.uid()`.
 - Bucket `cloud-media`, `cloud-photos`, dan `note-attachments` bersifat private.
-- Publishable key (`sb_publishable_...`) memang boleh terlihat di browser; gunakan Secret key (`sb_secret_...`) hanya di server. Key lama `anon` dan `service_role` tetap dapat dipakai selama masih aktif. Keselamatan data bergantung pada Auth, RLS, dan kebijakan Storage.
-- Private Vault mengenkripsi **isi file** sebelum upload. Metadata seperti nama file, MIME type, ukuran, dan tanggal masih tersimpan pada database. Jangan kehilangan PIN/password/pola sekaligus jawaban pemulihan: server tidak menyimpan kunci mentah untuk memulihkan file.
+- Publishable key (`sb_publishable_...`) memang boleh terlihat di browser; gunakan Secret key (`sb_secret_...`) hanya di server. Key lama `anon` dan `service_role` tetap dapat dipakai selama masih aktif melalui fallback `SUPABASE_SERVICE_ROLE_KEY`. Keselamatan data bergantung pada Auth, RLS, dan kebijakan Storage.
+- Private Vault mengenkripsi **isi file** serta nama file, MIME type, dan tanggal asli sebelum upload. Database tetap menyimpan ukuran file, jenis media, dan waktu saat file masuk ke Vault untuk kebutuhan penyimpanan dan pengelompokan. Jangan kehilangan PIN/password/pola sekaligus jawaban pemulihan: server tidak menyimpan kunci mentah untuk memulihkan file.
 - Bar penyimpanan menggunakan kapasitas tampilan yang kamu pilih. Kuota paket dan pemakaian resmi Supabase tidak dapat dibaca dari publishable key; cocokkan angka kapasitas pada Settings dengan kuota paketmu.
 - Saran “file terbesar” adalah analisis lokal berbasis ukuran, bukan model AI eksternal.
-- Cron penghapusan 30 hari aktif setelah `SUPABASE_SERVICE_ROLE_KEY` dan `CRON_SECRET` diisi pada Vercel. Cron berjalan sekali sehari; item yang melewati 30 hari akan dibersihkan pada siklus terjadwal berikutnya.
+- Cron penghapusan 30 hari aktif setelah `SUPABASE_SECRET_KEY` dan `CRON_SECRET` diisi pada Vercel. Cron berjalan sekali sehari; item yang melewati 30 hari akan dibersihkan pada siklus terjadwal berikutnya.
 - Batas unggah per file pada bucket baru adalah 100 MB. Sesuaikan pada skema Supabase jika dibutuhkan dan didukung paket project.
 
 ## Pemeriksaan lokal

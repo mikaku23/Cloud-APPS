@@ -17,7 +17,7 @@ const requiredFiles = [
   'index.html','manifest.webmanifest','sw.js','vercel.json','.env.example','package.json',
   'assets/css/app.css','assets/js/app.js','assets/js/config.js',
   'assets/icons/cloudin-mark.svg','assets/icons/cloudin-192.png','assets/icons/cloudin-512.png',
-  'api/config.js','api/purge-trash.js','supabase/schema.sql',
+  'api/config.js','api/purge-trash.js','supabase/schema.sql','supabase/migrations/20261204_cloudin_v16_private_bulk.sql',
   'docs/DEPLOYMENT.md','docs/SECURITY.md','docs/USER-GUIDE.md'
 ];
 for (const file of requiredFiles) check(`required file: ${file}`, exists(file));
@@ -42,17 +42,50 @@ check('Cloud-in login, loading screen, and PWA mount points exist', ['appSplash'
 check('notes, gallery, storage, settings views and pinned filters exist', ['notesView','galleryView','storageView','settingsView','pinnedFilters','storageContent','settingsContent'].every((id) => ids.includes(id)));
 check('five main dock menu targets exist', ['notes','pinned','create','gallery','more'].every((name) => html.includes(`data-menu="${name}"`)));
 check('hold and drag interactions are implemented', js.includes('CLOUDIN_HOLD_DELAY = 470') && js.includes('pointermove') && js.includes('openNavigationMenu'));
+check('single long-press controller is registered (no duplicate pointerdown handlers)', (js.match(/document\.addEventListener\(\"pointerdown\"/g) || []).length === 1);
+check('native touch contextmenu is suppressed after long-press', js.includes('suppressNativeContextUntil') && js.includes('event.stopImmediatePropagation()'));
+check('context menu creation is idempotent for the same anchor', js.includes('state.contextMenuAnchor === anchor') && js.includes('state.contextMenuAnchor = anchor || null'));
+check('pointer long-press and native contextmenu use one idempotent opener', js.includes('function openUnifiedPressMenu(target)') && /contextmenu[\s\S]*?openUnifiedPressMenu\(target\)/.test(js));
+check('early contextmenu preserves drag navigation by promoting the active pointer to a hold', /press\.long = true;\s*state\.longPressFired = true;/.test(js));
+check('leaving Vault scrubs decrypted metadata and temporary object URLs', js.includes('function lockVaultAndScrubMemory()') && js.includes('URL.revokeObjectURL(url)') && js.includes('row.file_name = \"File pribadi\"'));
+check('leaving Vault reloads normal gallery day groups', js.includes('Public gallery refresh after Vault') && /if \(leavingPrivate\) void loadPhotoDays\(\)/.test(js));
+check('bulk actions fetch large Trash datasets in stable pages', js.includes('async function fetchAllCloudRows(queryFactory, pageSize = 500)') && js.includes('.range(offset, offset + pageSize - 1)'));
+check('mixed cards anchor selection markers to the card', css.includes('.mixed-card { position:relative; }'));
+check('PWA shell cache is bumped for v1.6', read('sw.js').includes('cloudin-shell-v4'));
+check('client and Cron cleanup exclude encrypted Vault files', js.includes('.eq("is_encrypted",false).lt("deleted_at",expired)') && cron.includes('is_encrypted=eq.false'));
+check('Vault media and day stacks cannot be sent to ordinary Archive or Trash', js.includes('Media pribadi') && js.includes('Tumpukan pribadi') && js.includes('if (media.is_encrypted)'));
+
 check('media supports image and video types', html.includes('image/*') && html.includes('video/*') && /media_type in \('image',\s*'video'\)/.test(sql));
 check('albums default to Foto and Video', js.includes('ensureDefaultAlbums') && js.includes('"Foto"') && js.includes('"Video"'));
 check('daily stacks cap covers at three items', /rn\s*<=\s*3/.test(sql) && js.includes('slice(0, 3)'));
 check('mass download uses JSZip', js.includes('jszip@3.10.1') && js.includes('downloadMediaSelection'));
 check('Private Vault encrypts in browser', js.includes('AES-GCM') && js.includes('PBKDF2') && js.includes('310000'));
+check('private upload is explicit and normal uploads remain unencrypted', js.includes('const privateMode = Boolean(options.privateMode || state.currentAlbum?.is_encrypted)') && js.includes('privateMode ? await encryptBlob(file) : file') && js.includes('is_encrypted:privateMode'));
+check('private uploads encrypt filename and MIME metadata', js.includes('encryptPrivateMetadata') && js.includes('private_metadata:metadata') && js.includes('file_name:privateMode?"File pribadi"'));
+check('private rows store Vault-entry time while original capture time stays encrypted', js.includes('const storedAt = privateMode ? new Date() : safeTakenAt') && /taken_at:storedAt\.toISOString\(\)/.test(js) && /taken_at:storedAt\.toISOString\(\),day_key:dateKeyFromDate\(storedAt\)/.test(js));
+check('existing encrypted rows have clear capture dates replaced by Vault-entry dates', /where is_encrypted=true and private_metadata is not null/.test(sql) && read('supabase/migrations/20261204_cloudin_v16_private_bulk.sql').includes('created_at::date'));
+check('moving media to Vault detaches it from public albums', js.includes('async function moveMediaToVault') && js.includes('album_id:keepAlbum?item.album_id:null') && js.includes('context-media-encrypt'));
+check('Vault conversion rolls back if the clear source object cannot be removed', js.includes('const rollback = {') && js.includes('discardError') && js.includes('salinan terenkripsi dibatalkan'));
+check('day stack can be moved into the Vault', js.includes('async function moveDayToVault') && js.includes('context-day-encrypt'));
+check('private Vault has its own upload control and input', html.includes('id="privateUploadButton"') && html.includes('id="privatePhotoInput"') && js.includes('action === \"upload-private-media\"'));
+check('ordinary archive and trash never render encrypted media', /const media = state\.allMedia\.filter\(\(item\) => !item\.is_encrypted/.test(js));
+check('daily RPC splits private and ordinary media', js.includes('p_private_only: privateOnly') && js.includes('p_unassigned_only: unassignedOnly') && /p\.is_encrypted\s*=\s*coalesce\(p_private_only, false\)/.test(sql));
+check('Vault metadata migration exists and is rerunnable', sql.includes('add column if not exists private_metadata text') && exists('supabase/migrations/20261204_cloudin_v16_private_bulk.sql'));
 check('archive and trash render notes, media, and album sections with media stack actions', js.includes('renderMixedState') && js.includes('mixed-grid') && js.includes('context-day-archive') && js.includes('context-day-trash'));
+check('bulk selection is available for notes, gallery, archive, and trash', html.includes('data-action="bulk-start-notes"') && html.includes('data-action="bulk-start-gallery"') && js.includes('function beginBulkSelection') && js.includes('function applyBulkAction'));
+check('bulk selection has select-all and confirmed bulk actions', js.includes('bulk-select-all') && js.includes('confirmDialog(names[action]') && js.includes('bulk-apply'));
+check('Archive has restore-all and Trash has permanent empty-all controls', html.includes('data-action="archive-restore-all"') && html.includes('data-action="trash-empty-all"') && js.includes('async function restoreAllArchived') && js.includes('async function emptyTrashPermanently'));
+check('bulk permanent deletion removes storage objects before database rows', js.includes('async function removeMediaPermanently') && js.includes('storage.from(item.bucket_id||"cloud-media").remove'));
+check('bulk permanent album deletion uses paginated media reads and batched object removal', js.includes('const media = await fetchAllCloudRows(() => state.supabase.from("photos")') && js.includes('for(let i=0;i<paths.length;i+=100)'));
+
 check('storage and connection settings exist', js.includes('renderStorage') && js.includes('renderSettings') && js.includes('refreshStorageStats') && js.includes('testDatabaseConnection'));
 check('RLS enabled for all owner tables', ['notes','note_attachments','albums','photos','private_vault_settings'].every((table) => sql.includes(`alter table public.${table} enable row level security`)));
 check('private Storage buckets and MIME support are configured', sql.includes("'cloud-media'") && sql.includes("'note-attachments'") && sql.includes('application/octet-stream'));
 check('trash cleanup Cron exists with 30-day cutoff', vercel.crons.some((job) => job.path === '/api/purge-trash') && /30\s*\*\s*24\s*\*\s*60\s*\*\s*60\s*\*\s*1000/.test(cron));
-check('Cron protects service-role usage with CRON_SECRET', cron.includes('CRON_SECRET') && cron.includes('SUPABASE_SERVICE_ROLE_KEY') && cron.toLowerCase().includes('authorization'));
+check('Cron protects cleanup endpoint with CRON_SECRET', cron.includes('CRON_SECRET') && cron.toLowerCase().includes('authorization'));
+check('Cron accepts modern Supabase Secret key', cron.includes('SUPABASE_SECRET_KEY') && cron.includes('sb_secret_'));
+check('Cron retains fallback for legacy service_role variable', cron.includes('SUPABASE_SERVICE_ROLE_KEY'));
+check('modern sb_secret key is sent through apikey without Bearer JWT header', /key\.startsWith\('sb_secret_'\)[\s\S]*?return \{ apikey: key, \.\.\.authHeaders/.test(cron));
 check('server secrets are not embedded in browser files', !/SUPABASE_SERVICE_ROLE_KEY|CRON_SECRET/.test(html + js + read('assets/js/config.js')));
 check('light/dark contrast rules exist', css.includes('html[data-theme="light"] .sidebar') && css.includes('html[data-theme="dark"] .sidebar'));
 check('font family is standardized', css.includes('--font: "DM Sans"') && css.includes('button, input, textarea, select { font-family: var(--font)'));

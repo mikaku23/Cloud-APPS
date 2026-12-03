@@ -28,7 +28,7 @@
 
 - Item yang dihapus mendapat timestamp `deleted_at` dan tetap dapat dipulihkan selama 30 hari.
 - Vercel Cron memanggil `/api/purge-trash` sekali sehari.
-- Endpoint mengharuskan `Authorization: Bearer CRON_SECRET` dan memakai `SUPABASE_SERVICE_ROLE_KEY` di server.
+- Endpoint mengharuskan `Authorization: Bearer CRON_SECRET` dan memakai `SUPABASE_SECRET_KEY` di server.
 - Jangan menaruh `CRON_SECRET` atau service-role key pada `assets/`, HTML, local storage, atau repository.
 
 ## Batasan dan pertimbangan
@@ -38,3 +38,12 @@
 - Kuota penyimpanan pada UI adalah kapasitas tampilan yang dikonfigurasi pengguna, bukan sumber otoritatif kuota provider.
 - Gunakan HTTPS. Web Crypto dan PWA installability membutuhkan secure context (localhost untuk pengembangan atau HTTPS untuk produksi).
 - Review RLS dan Storage policies setelah mengubah skema atau menambah tabel.
+
+## Vault v1.6
+
+Private Vault memisahkan data media terenkripsi dari galeri biasa. Upload pribadi dan tindakan **Jadikan pribadi** mengenkripsi byte file memakai AES-GCM di browser, dan mengenkripsi metadata nama file/MIME/tanggal memakai AES-GCM dengan kunci Vault. Database menyimpan nama generik `File pribadi`, MIME generik `application/octet-stream`, ukuran/jenis media untuk statistik, serta tanggal masuk ke Vault (bukan tanggal pengambilan asli); nama file, MIME asli, dan tanggal pengambilan asli berada dalam metadata ciphertext. Normal gallery RPC dan query harian secara eksplisit memfilter `is_encrypted = false`; Vault memfilter `is_encrypted = true`. RLS tetap membatasi semua row/storage object ke owner akun. Jangan menganggap enkripsi client-side menggantikan backup kunci pemulihan: kehilangan PIN/password/pola dan jawaban pemulihan dapat membuat file tidak dapat dibuka.
+
+
+## Private Vault retention boundary
+
+Encrypted media and encrypted albums are excluded from the ordinary Archive/Trash views and from the automatic 30-day public Trash cleanup. The Vault context menus do not offer ordinary Archive/Trash actions for encrypted items, preventing private items from becoming hidden outside the Vault. The global Danger Zone remains an explicit account-wide deletion action.
