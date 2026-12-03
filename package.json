@@ -1,6 +1,6 @@
 {
   "name": "cloud-in-personal-cloud",
-  "version": "1.5.1",
+  "version": "1.5.2",
   "private": true,
   "type": "module",
   "description": "Responsive personal cloud for notes, photos, videos, and encrypted private albums.",

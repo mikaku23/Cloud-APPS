@@ -28,7 +28,7 @@
 
 - Item yang dihapus mendapat timestamp `deleted_at` dan tetap dapat dipulihkan selama 30 hari.
 - Vercel Cron memanggil `/api/purge-trash` sekali sehari.
-- Endpoint mengharuskan `Authorization: Bearer CRON_SECRET` dan memakai `SUPABASE_SERVICE_ROLE_KEY` di server.
+- Endpoint mengharuskan `Authorization: Bearer CRON_SECRET` dan memakai `SUPABASE_SECRET_KEY` di server.
 - Jangan menaruh `CRON_SECRET` atau service-role key pada `assets/`, HTML, local storage, atau repository.
 
 ## Batasan dan pertimbangan

@@ -1,6 +1,6 @@
 # Cloud-in — Test Report
 
-**Build:** Cloud-in 1.5.1 (revision)
+**Build:** Cloud-in 1.5.2 (Supabase API key compatibility patch)
 
 ## Checks included in the project
 
@@ -8,13 +8,14 @@ Run `npm run check` from the project root. The script verifies required files, J
 
 ## Checks performed while assembling this revision
 
-- `npm run check` completed successfully: **46 assertions passed**, including six JavaScript syntax checks.
+- `npm run check` completed successfully: **49 assertions passed**, including six JavaScript syntax checks.
 - ZIP archive integrity was checked with Python `zipfile.testzip()` after packaging.
 
 - JavaScript syntax checks were run for the app module, configuration module, Vercel API handlers, and service worker after edits.
-- The source was reviewed for accidental inclusion of `SUPABASE_SERVICE_ROLE_KEY` and `CRON_SECRET` in browser assets.
+- The source was reviewed for accidental inclusion of `SUPABASE_SECRET_KEY` and `CRON_SECRET` in browser assets.
 - The PWA manifest references the Cloud-in 192 px and 512 px icon files.
 - The deployment instructions separate browser publishable configuration from server-only Cron secrets.
+- The Vercel cleanup endpoint sends modern `sb_secret_...` keys through the `apikey` header only (not as a Bearer JWT); legacy `service_role` JWT keys remain supported through the compatibility fallback.
 
 ## Not claimed as live-tested
 

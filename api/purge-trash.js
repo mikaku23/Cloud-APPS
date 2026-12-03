@@ -1,18 +1,31 @@
 // Vercel Cron endpoint: deletes items that have remained in Trash for 30 days.
-// Requires SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, and CRON_SECRET in Vercel env vars.
+// Requires SUPABASE_URL, SUPABASE_SECRET_KEY (preferred) or legacy
+// SUPABASE_SERVICE_ROLE_KEY, and CRON_SECRET in Vercel environment variables.
 const json = (res, status, body) => res.status(status).json(body);
+
+function getAdminApiKey() {
+  return process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+}
+
+function getSupabaseApiKeyHeaders(extra = {}) {
+  const key = getAdminApiKey();
+  // Modern sb_secret_ keys are opaque API keys, not JWTs: send them only as
+  // `apikey`. Legacy service_role keys are JWTs and still use Bearer auth.
+  const authHeaders = key.startsWith('sb_secret_')
+    ? {}
+    : { Authorization: `Bearer ${key}` };
+  return { apikey: key, ...authHeaders, ...extra };
+}
 
 async function supabaseRequest(path, options = {}) {
   const url = `${process.env.SUPABASE_URL.replace(/\/$/, '')}/rest/v1/${path}`;
   const response = await fetch(url, {
     ...options,
-    headers: {
-      apikey: process.env.SUPABASE_SERVICE_ROLE_KEY,
-      Authorization: `Bearer ${process.env.SUPABASE_SERVICE_ROLE_KEY}`,
+    headers: getSupabaseApiKeyHeaders({
       'Content-Type': 'application/json',
       Prefer: 'return=minimal',
       ...(options.headers || {})
-    }
+    })
   });
   if (!response.ok) throw new Error(`Supabase REST ${response.status}: ${(await response.text()).slice(0, 300)}`);
   if (response.status === 204 || response.headers.get('content-length') === '0') return null;
@@ -25,11 +38,9 @@ async function removeObjects(bucket, paths) {
   const base = process.env.SUPABASE_URL.replace(/\/$/, '');
   const response = await fetch(`${base}/storage/v1/object/${encodeURIComponent(bucket)}`, {
     method: 'DELETE',
-    headers: {
-      apikey: process.env.SUPABASE_SERVICE_ROLE_KEY,
-      Authorization: `Bearer ${process.env.SUPABASE_SERVICE_ROLE_KEY}`,
+    headers: getSupabaseApiKeyHeaders({
       'Content-Type': 'application/json'
-    },
+    }),
     body: JSON.stringify({ prefixes: paths })
   });
   if (!response.ok) throw new Error(`Storage delete ${bucket} ${response.status}: ${(await response.text()).slice(0, 300)}`);
@@ -38,7 +49,7 @@ async function removeObjects(bucket, paths) {
 
 export default async function handler(req, res) {
   if (req.method !== 'GET') return json(res, 405, { error: 'Method not allowed' });
-  if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY || !process.env.CRON_SECRET) {
+  if (!process.env.SUPABASE_URL || !getAdminApiKey() || !process.env.CRON_SECRET) {
     return json(res, 503, { error: 'Purge environment is not configured.' });
   }
   const auth = req.headers.authorization || '';
