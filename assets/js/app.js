@@ -2,9 +2,7 @@ const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 const state = {
   supabase: null,
-  publicConfig: null,
   user: null,
-  hybrid: { googleConnected: false, googleEmail: "", driveFiles: [], error: "", loading: false },
   activeView: "notes",
   notes: [],
   noteLayout: "grid",
@@ -164,7 +162,7 @@ async function boot() {
     navigator.serviceWorker.register("/sw.js").catch(() => {});
   }
   let config;
-  try { config = await window.CLOUDIN_CONFIG.load(); state.publicConfig = config; }
+  try { config = await window.CLOUDIN_CONFIG.load(); }
   catch (error) {
     console.error("Cloud-in config:", error);
     setLoginMessage("Konfigurasi cloud tidak dapat dimuat. Periksa koneksi dan environment variables Supabase.");
@@ -1113,7 +1111,7 @@ boot = async function() {
   window.addEventListener("offline", () => setConnection(false));
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
   let config;
-  try { config = await window.CLOUDIN_CONFIG.load(); state.publicConfig = config; }
+  try { config = await window.CLOUDIN_CONFIG.load(); }
   catch (error) {
     console.error("Cloud-in config:", error);
     setLoginMessage("Konfigurasi cloud tidak dapat dimuat. Periksa koneksi dan environment variables Supabase.");
@@ -1166,15 +1164,8 @@ enterWorkspace = async function(user) {
   await ensureDefaultAlbums();
   await Promise.all([loadNotes(), loadAllMedia(), loadAlbums(), loadVaultSettings()]);
   await Promise.all([loadPhotoDays(), refreshStorageStats(), purgeExpiredTrashClient()]);
-  await refreshHybridStorageStatus();
-  const googleCallback = new URLSearchParams(location.search).get("google_drive");
-  if (googleCallback) {
-    history.replaceState({}, "", `${location.pathname}#storage`);
-    if (googleCallback === "connected") toast("Google Drive berhasil dihubungkan.");
-    else toast("Koneksi Google belum berhasil. Periksa OAuth Client, redirect URI, dan izin akun.", "error", 6000);
-  }
   applyDeviceMode(state.deviceMode);
-  switchView(googleCallback ? "storage" : "notes", false);
+  switchView("notes", false);
 }
 logout = async function() {
   const confirmed = await confirmDialog("Keluar dari Cloud-in?", "Akun akan keluar dari perangkat ini. Semua catatan, album, foto, dan video tetap tersimpan di cloud.", "Ya, logout");
@@ -1374,25 +1365,8 @@ loadPhotoDays = async function() {
 async function attachSignedUrls(rows, decryptPrivate = false) {
   if (!rows.length) return rows;
   const groups = new Map();
-  rows.forEach((row) => {
-    const bucket = row.bucket_id || "cloud-photos";
-    if (!groups.has(bucket)) groups.set(bucket, []);
-    groups.get(bucket).push(row);
-  });
+  rows.forEach((row) => { const bucket = row.bucket_id || "cloud-photos"; if (!groups.has(bucket)) groups.set(bucket, []); groups.get(bucket).push(row); });
   for (const [bucket, batch] of groups) {
-    if (bucket === "tigris") {
-      for (let offset = 0; offset < batch.length; offset += 50) {
-        const part = batch.slice(offset, offset + 50);
-        try {
-          const signed = await getTigrisSignedUrls(part.map((row) => row.object_path));
-          for (const row of part) row.signedUrl = signed[row.object_path] || "";
-        } catch (error) {
-          console.warn("Tigris signed URLs:", error.message);
-          for (const row of part) row.signedUrl = "";
-        }
-      }
-      continue;
-    }
     const { data, error } = await state.supabase.storage.from(bucket).createSignedUrls(batch.map((row) => row.object_path), 1800);
     if (error) { console.warn(error.message); continue; }
     for (let index = 0; index < batch.length; index += 1) {
@@ -1612,7 +1586,7 @@ switchView = function(view, load = true) {
     if (load) { state.currentAlbum = null; state.galleryDay = null; if (state.privateGallery) state.galleryMode = "private"; else if (state.galleryMode !== "pinned-albums") state.galleryMode = "albums"; renderGallery(); }
   } else if (view === "storage") {
     state.activeView = "storage"; ["notesView","galleryView","settingsView"].forEach((id)=>$("#"+id).classList.add("is-hidden")); $("#storageView").classList.remove("is-hidden");
-    if (load) { refreshStorageStats(); refreshHybridStorageStatus(); }
+    if (load) refreshStorageStats();
   } else if (view === "settings") {
     state.activeView = "settings"; ["notesView","galleryView","storageView"].forEach((id)=>$("#"+id).classList.add("is-hidden")); $("#settingsView").classList.remove("is-hidden"); renderSettings();
   }
@@ -1739,15 +1713,16 @@ async function encryptAlbum(id) {
   let done = 0;
   try {
     for (const item of items) {
-      const sourceUrl = await getMediaSignedUrl(item, 300);
-      const response = await fetch(sourceUrl); if (!response.ok) throw new Error(`Tidak dapat membaca ${item.file_name}`);
+      const { data, error } = await state.supabase.storage.from(item.bucket_id || "cloud-photos").createSignedUrl(item.object_path, 300);
+      if (error) throw error;
+      const response = await fetch(data.signedUrl); if (!response.ok) throw new Error(`Tidak dapat membaca ${item.file_name}`);
       const encryptedBlob = await encryptBlob(await response.blob());
       const newPath = `${state.user.id}/private/${id}/${crypto.randomUUID()}.enc`;
       const { error: uploadError } = await state.supabase.storage.from("cloud-media").upload(newPath, encryptedBlob, { contentType: "application/octet-stream", upsert: false });
       if (uploadError) throw uploadError;
       const { error: updateError } = await state.supabase.from("photos").update({ object_path: newPath, bucket_id: "cloud-media", is_encrypted: true }).eq("id", item.id);
       if (updateError) { await state.supabase.storage.from("cloud-media").remove([newPath]); throw updateError; }
-      await deleteMediaObject(item);
+      await state.supabase.storage.from(item.bucket_id || "cloud-photos").remove([item.object_path]);
       done += 1; updateProgressDialog(Math.round(done/items.length*96), "Mengenkripsi album", `${done} dari ${items.length} file terenkripsi.`);
     }
     await state.supabase.from("albums").update({ is_encrypted: true }).eq("id", id);
@@ -1778,70 +1753,40 @@ uploadPhotos = async function(files) {
   state.uploadBusy = true;
   const queued = [...selected]; let uploaded = 0; let failed = 0;
   await ensureDefaultAlbums(); await loadAlbums();
-  setProgressDialog("Mengunggah media", `Menyiapkan ${selected.length} file...`, "Media biasa disimpan di Aura Storage. File album pribadi dienkripsi dan tetap disimpan di Private Storage.");
+  setProgressDialog("Mengunggah media", `Menyiapkan ${selected.length} file...`, "Foto dan video akan masuk ke album sesuai jenisnya.");
   try {
     while (queued.length) {
       const file = queued.shift();
-      try {
-        const mediaType = file.type.startsWith("video/") ? "video" : "image";
-        let album = state.currentAlbum;
-        if (!album || album.media_type !== mediaType) album = state.albums.find((item) => item.name === (mediaType === "video" ? "Video" : "Foto") && item.media_type === mediaType && !item.is_archived && !item.deleted_at);
-        if (!album) throw new Error(`Album ${mediaType} belum tersedia.`);
-        const now = new Date(file.lastModified || Date.now());
-        let takenAt = now;
-        if (mediaType === "image") {
-          try {
-            const exifr = await import("https://cdn.jsdelivr.net/npm/exifr@7.1.3/+esm");
-            const metadata = await exifr.parse(file, ["DateTimeOriginal", "CreateDate"]);
-            const date = metadata?.DateTimeOriginal || metadata?.CreateDate;
-            if (date && !Number.isNaN(new Date(date).getTime())) takenAt = new Date(date);
-          } catch (_) { /* use file modified date */ }
-        }
-        const dayKey = dateKeyFromDate(takenAt);
-        const encrypted = Boolean(album.is_encrypted);
-        const blob = encrypted ? await encryptBlob(file) : file;
-        let path = "";
-        let bucketId = "cloud-media";
-        if (encrypted) {
-          path = `${state.user.id}/private/${album.id}/${crypto.randomUUID()}.enc`;
-          const { error: uploadError } = await state.supabase.storage.from("cloud-media").upload(path, blob, { cacheControl: "3600", upsert: false, contentType: "application/octet-stream" });
-          if (uploadError) throw uploadError;
-        } else if (state.publicConfig?.tigrisEnabled) {
-          const target = await getTigrisUploadTarget(file.name, file.type, file.size);
-          const uploadResponse = await fetch(target.uploadUrl, { method: "PUT", headers: { "Content-Type": file.type }, body: blob });
-          if (!uploadResponse.ok) throw new Error(`Tigris upload gagal (${uploadResponse.status}). Periksa CORS bucket dan kredensial Tigris.`);
-          path = target.objectKey;
-          bucketId = "tigris";
-        } else {
-          // Safe fallback: keep the current Supabase Storage workflow if Tigris is not enabled.
-          path = `${state.user.id}/media/${album.id}/${dayKey.slice(0, 7)}/${crypto.randomUUID()}_${safeFileName(file.name)}`;
-          const { error: uploadError } = await state.supabase.storage.from("cloud-media").upload(path, blob, { cacheControl: "3600", upsert: false, contentType: file.type });
-          if (uploadError) throw uploadError;
-          bucketId = "cloud-media";
-        }
-        const { error: rowError } = await state.supabase.from("photos").insert({
-          owner_id: state.user.id, album_id: album.id, object_path: path, bucket_id: bucketId,
-          source_provider: "device", file_name: file.name, mime_type: file.type, media_type: mediaType,
-          size_bytes: file.size, taken_at: takenAt.toISOString(), day_key: dayKey, is_encrypted: encrypted
-        });
-        if (rowError) {
-          if (bucketId === "tigris") await deleteTigrisObjects([path]).catch(() => {});
-          else await state.supabase.storage.from(bucketId).remove([path]);
-          throw rowError;
-        }
-        uploaded += 1;
-      } catch (error) {
-        failed += 1;
-        console.error(`Media upload failed (${file.name}):`, error?.message || error);
+      const mediaType = file.type.startsWith("video/") ? "video" : "image";
+      let album = state.currentAlbum;
+      if (!album || album.media_type !== mediaType) album = state.albums.find((item) => item.name === (mediaType === "video" ? "Video" : "Foto") && item.media_type === mediaType && !item.is_archived && !item.deleted_at);
+      if (!album) throw new Error(`Album ${mediaType} belum tersedia.`);
+      const now = new Date(file.lastModified || Date.now());
+      let takenAt = now;
+      if (mediaType === "image") {
+        try {
+          const exifr = await import("https://cdn.jsdelivr.net/npm/exifr@7.1.3/+esm");
+          const metadata = await exifr.parse(file, ["DateTimeOriginal", "CreateDate"]);
+          const date = metadata?.DateTimeOriginal || metadata?.CreateDate;
+          if (date && !Number.isNaN(new Date(date).getTime())) takenAt = new Date(date);
+        } catch (_) { /* use file modified date */ }
       }
+      const dayKey = dateKeyFromDate(takenAt);
+      let blob = file; let encrypted = false;
+      if (album.is_encrypted) { blob = await encryptBlob(file); encrypted = true; }
+      const path = encrypted ? `${state.user.id}/private/${album.id}/${crypto.randomUUID()}.enc` : `${state.user.id}/media/${album.id}/${dayKey.slice(0,7)}/${crypto.randomUUID()}_${safeFileName(file.name)}`;
+      const { error: uploadError } = await state.supabase.storage.from("cloud-media").upload(path, blob, { cacheControl: "3600", upsert: false, contentType: encrypted ? "application/octet-stream" : file.type });
+      if (uploadError) { failed += 1; console.error(uploadError); continue; }
+      const { error: rowError } = await state.supabase.from("photos").insert({ owner_id: state.user.id, album_id: album.id, object_path: path, bucket_id: "cloud-media", file_name: file.name, mime_type: file.type, media_type: mediaType, size_bytes: file.size, taken_at: takenAt.toISOString(), day_key: dayKey, is_encrypted: encrypted });
+      if (rowError) { await state.supabase.storage.from("cloud-media").remove([path]); failed += 1; console.error(rowError); }
+      else uploaded += 1;
       updateProgressDialog(5 + Math.round(((uploaded + failed) / selected.length) * 90), "Mengunggah media", `${uploaded + failed} dari ${selected.length} file diproses · ${uploaded} berhasil.`);
     }
-    await loadAllMedia(); await loadAlbums(); await loadPhotoDays(); await refreshStorageStats();
+    await loadAllMedia(); await loadAlbums(); await loadPhotoDays();
     updateProgressDialog(100, failed ? "Unggah selesai dengan catatan" : "Unggah berhasil", `${uploaded} berhasil${failed ? ` · ${failed} gagal` : ""}.`, !failed, Boolean(failed));
     if (!failed) toast(`${uploaded} file berhasil ditambahkan.`);
-  } catch (error) {
-    updateProgressDialog(100, "Unggah gagal", error.message || "Terjadi kesalahan.", false, true);
-  } finally { state.uploadBusy = false; }
+  } catch (error) { updateProgressDialog(100, "Unggah gagal", error.message || "Terjadi kesalahan.", false, true); }
+  finally { state.uploadBusy = false; }
 }
 openLightbox = function(id) {
   state.lightboxId = id;
@@ -1863,9 +1808,10 @@ renderLightbox = function() {
 downloadOnePhoto = async function(id) {
   const item = state.dayPhotos.find((row) => row.id === id) || state.allMedia.find((row) => row.id === id);
   if (!item) return;
+  const { data, error } = await state.supabase.storage.from(item.bucket_id || "cloud-photos").createSignedUrl(item.object_path, 180, { download: item.file_name });
+  if (error) return toast(error.message, "error");
   try {
-    const signedUrl = await getMediaSignedUrl(item, 180);
-    const response = await fetch(signedUrl); if (!response.ok) throw new Error("File tidak dapat diunduh.");
+    const response = await fetch(data.signedUrl); if (!response.ok) throw new Error("File tidak dapat diunduh.");
     let blob = await response.blob(); if (item.is_encrypted) blob = await decryptBlob(blob, item.mime_type);
     triggerDownload(blob, safeFileName(item.file_name));
   } catch (error) { toast(error.message || "Unduhan gagal.", "error"); }
@@ -1895,8 +1841,9 @@ async function downloadMediaSelection(selectedDays) {
       while (queue.length) {
         const item = queue.shift();
         try {
-          const signedUrl = await getMediaSignedUrl(item, 600);
-          const response = await fetch(signedUrl); if (!response.ok) throw new Error(`Tidak dapat mengunduh ${item.file_name}.`);
+          const { data, error } = await state.supabase.storage.from(item.bucket_id || "cloud-photos").createSignedUrl(item.object_path, 600);
+          if (error || !data?.signedUrl) throw error || new Error("URL file tidak tersedia.");
+          const response = await fetch(data.signedUrl); if (!response.ok) throw new Error(`Tidak dapat mengunduh ${item.file_name}.`);
           let blob = await response.blob(); if (item.is_encrypted) blob = await decryptBlob(blob, item.mime_type);
           const folder = zip.folder(dateShort(item.day_key));
           folder.file(`${String(done + 1).padStart(3,"0")}_${safeFileName(item.file_name)}`, blob, { binary:true, date:new Date(item.taken_at) });
@@ -1941,359 +1888,11 @@ updateSelectionBar = function() {
 toggleDaySelection = function(day) { state.selectedDays.has(day)?state.selectedDays.delete(day):state.selectedDays.add(day);renderGallery(); }
 togglePhotoSelection = function(id) { state.selectedPhotos.has(id)?state.selectedPhotos.delete(id):state.selectedPhotos.add(id);renderGallery(); }
 
-/* ------------------------------ Hybrid storage helpers ------------------------------ */
-async function hybridRequest(path, options = {}) {
-  const sessionResult = await state.supabase?.auth.getSession();
-  const accessToken = sessionResult?.data?.session?.access_token;
-  if (!accessToken) throw new Error('Sesi Cloud-in tidak tersedia. Silakan login kembali.');
-  const response = await fetch(path, {
-    method: options.method || 'GET',
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      Accept: 'application/json',
-      ...(options.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-      ...(options.headers || {})
-    },
-    ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
-    cache: 'no-store'
-  });
-  const payload = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(payload.error || `Permintaan storage gagal (${response.status}).`);
-  return payload;
-}
-
-async function getGoogleAccessToken() {
-  const result = await hybridRequest('/api/google/drive/access-token', { method: 'POST', body: {} });
-  if (!result.accessToken) throw new Error('Token Google tidak tersedia. Hubungkan ulang Google Drive.');
-  return result.accessToken;
-}
-
-async function getTigrisUploadTarget(fileName, mimeType, sizeBytes) {
-  return hybridRequest('/api/storage/tigris/upload-url', {
-    method: 'POST', body: { fileName, mimeType, sizeBytes }
-  });
-}
-
-async function getTigrisSignedUrls(paths) {
-  if (!paths.length) return {};
-  const result = await hybridRequest('/api/storage/tigris/sign', { method: 'POST', body: { paths } });
-  return result.signed || {};
-}
-
-async function deleteTigrisObjects(paths) {
-  if (!paths?.length) return;
-  await hybridRequest('/api/storage/tigris/delete', { method: 'POST', body: { paths } });
-}
-
-async function getMediaSignedUrl(item, expiresIn = 900) {
-  if (item.bucket_id === 'tigris') {
-    const signed = await getTigrisSignedUrls([item.object_path]);
-    if (!signed[item.object_path]) throw new Error('File Tigris tidak ditemukan atau bukan milik akun ini.');
-    return signed[item.object_path];
-  }
-  const { data, error } = await state.supabase.storage.from(item.bucket_id || 'cloud-photos').createSignedUrl(item.object_path, expiresIn);
-  if (error || !data?.signedUrl) throw error || new Error('URL file tidak tersedia.');
-  return data.signedUrl;
-}
-
-async function deleteMediaObject(item) {
-  if (!item?.object_path) return;
-  if (item.bucket_id === 'tigris') return deleteTigrisObjects([item.object_path]);
-  const { error } = await state.supabase.storage.from(item.bucket_id || 'cloud-photos').remove([item.object_path]);
-  if (error) throw error;
-}
-
-async function refreshHybridStorageStatus() {
-  if (!state.user) return;
-  state.hybrid.loading = true;
-  try {
-    const status = await hybridRequest('/api/google/drive/status');
-    state.hybrid.googleConnected = Boolean(status.connected);
-    state.hybrid.googleEmail = status.googleEmail || '';
-    state.hybrid.driveFiles = status.files || [];
-    state.hybrid.error = '';
-  } catch (error) {
-    state.hybrid.error = error.message || 'Status hybrid storage belum tersedia.';
-  } finally {
-    state.hybrid.loading = false;
-    if (state.activeView === 'storage') renderStorage();
-  }
-}
-
-async function connectGoogleDrive() {
-  try {
-    const result = await hybridRequest('/api/google/drive/connect', { method: 'POST', body: {} });
-    if (!result.url) throw new Error('URL persetujuan Google tidak tersedia.');
-    window.location.assign(result.url);
-  } catch (error) { toast(error.message || 'Google tidak dapat dihubungkan.', 'error'); }
-}
-
-async function disconnectGoogleDrive() {
-  const ok = await confirmDialog('Putuskan Google?', 'Aura Cloud akan menghapus token koneksi Google yang tersimpan. File yang tetap berada di Google Drive tidak akan dihapus.', 'Putuskan koneksi');
-  if (!ok) return;
-  try {
-    await hybridRequest('/api/google/drive/disconnect', { method: 'POST', body: {} });
-    await refreshHybridStorageStatus();
-    toast('Koneksi Google berhasil diputus.');
-  } catch (error) { toast(error.message || 'Koneksi Google gagal diputus.', 'error'); }
-}
-
-function loadExternalScript(src, marker) {
-  if (document.querySelector(`script[data-cloudin-script="${marker}"]`)) return Promise.resolve();
-  return new Promise((resolve, reject) => {
-    const script = document.createElement('script');
-    script.src = src;
-    script.async = true;
-    script.dataset.cloudinScript = marker;
-    script.onload = resolve;
-    script.onerror = () => { script.remove(); reject(new Error('Library Google gagal dimuat. Periksa koneksi internet.')); };
-    document.head.append(script);
-  });
-}
-
-async function openGoogleDrivePicker() {
-  if (!state.hybrid.googleConnected) return toast('Hubungkan Google Drive terlebih dahulu.', 'error');
-  const apiKey = state.publicConfig?.googlePickerApiKey || '';
-  const projectNumber = state.publicConfig?.googleCloudProjectNumber || '';
-  if (!apiKey || !projectNumber) return toast('Konfigurasi Google Picker belum lengkap di Vercel. Periksa GOOGLE_PICKER_API_KEY dan GOOGLE_CLOUD_PROJECT_NUMBER.', 'error', 6000);
-  try {
-    const accessToken = await getGoogleAccessToken();
-    await loadExternalScript('https://apis.google.com/js/api.js', 'gapi');
-    await new Promise((resolve) => window.gapi.load('picker', { callback: resolve }));
-    const picker = new window.google.picker.PickerBuilder()
-      .setAppId(String(projectNumber))
-      .setDeveloperKey(apiKey)
-      .setOAuthToken(accessToken)
-      .setOrigin(window.location.origin)
-      .addView(new window.google.picker.DocsView(window.google.picker.ViewId.DOCS).setIncludeFolders(false))
-      .enableFeature(window.google.picker.Feature.MULTISELECT_ENABLED)
-      .setTitle('Pilih file dari Google Drive')
-      .setCallback(async (data) => {
-        if (data.action !== window.google.picker.Action.PICKED) return;
-        const docs = data[window.google.picker.Response.DOCUMENTS] || [];
-        const fileIds = docs.map((doc) => doc.id).filter(Boolean);
-        if (!fileIds.length) return;
-        try {
-          const result = await hybridRequest('/api/google/drive/import', { method: 'POST', body: { fileIds } });
-          await refreshHybridStorageStatus();
-          toast(`${result.imported || 0} file Google Drive ditambahkan${result.errors?.length ? ` · ${result.errors.length} gagal` : ''}.`, result.errors?.length ? 'error' : 'success', 5000);
-        } catch (error) { toast(error.message || 'File Google Drive gagal ditambahkan.', 'error'); }
-      })
-      .build();
-    picker.setVisible(true);
-  } catch (error) { toast(error.message || 'Google Picker gagal dibuka.', 'error', 5500); }
-}
-
-function chooseGoogleDriveUploadFiles() {
-  if (!state.hybrid.googleConnected) return toast('Hubungkan Google Drive terlebih dahulu.', 'error');
-  const input = document.createElement('input');
-  input.type = 'file';
-  input.multiple = true;
-  input.addEventListener('change', () => {
-    const files = [...(input.files || [])];
-    if (files.length) uploadFilesToGoogleDrive(files);
-  }, { once: true });
-  input.click();
-}
-
-async function uploadFilesToGoogleDrive(files) {
-  const selected = files.filter((file) => file && file.size > 0);
-  if (!selected.length) return toast('Pilih minimal satu file yang tidak kosong.', 'error');
-  const tooLarge = selected.filter((file) => file.size > 100 * 1024 * 1024);
-  if (tooLarge.length) return toast(`${tooLarge.length} file melebihi batas 100 MB per file untuk upload melalui Aura Cloud.`, 'error', 6000);
-  try {
-    const accessToken = await getGoogleAccessToken();
-    let uploaded = 0;
-    const errors = [];
-    setProgressDialog('Mengunggah ke Google Drive', `Menyiapkan ${selected.length} file...`, 'File diunggah langsung ke Google Drive pribadi, bukan ke bucket Aura Storage.');
-    for (let index = 0; index < selected.length; index += 1) {
-      const file = selected[index];
-      try {
-        const mimeType = file.type || 'application/octet-stream';
-        const start = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,mimeType,size,webViewLink', {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${accessToken}`,
-            'Content-Type': 'application/json; charset=UTF-8',
-            'X-Upload-Content-Type': mimeType,
-            'X-Upload-Content-Length': String(file.size)
-          },
-          body: JSON.stringify({ name: file.name, mimeType }),
-          cache: 'no-store'
-        });
-        if (!start.ok) {
-          const body = await start.json().catch(() => ({}));
-          throw new Error(body?.error?.message || `Google Drive gagal memulai upload (${start.status}).`);
-        }
-        const sessionUrl = start.headers.get('Location');
-        if (!sessionUrl || !sessionUrl.startsWith('https://www.googleapis.com/upload/drive/v3/files')) {
-          throw new Error('Google Drive tidak mengembalikan URL upload yang valid.');
-        }
-        const uploadedResponse = await fetch(sessionUrl, {
-          method: 'PUT',
-          headers: { 'Content-Type': mimeType },
-          body: file,
-          cache: 'no-store'
-        });
-        const metadata = await uploadedResponse.json().catch(() => ({}));
-        if (!uploadedResponse.ok || !metadata.id) {
-          throw new Error(metadata?.error?.message || `Google Drive gagal mengunggah file (${uploadedResponse.status}).`);
-        }
-        const indexed = await hybridRequest('/api/google/drive/import', { method: 'POST', body: { fileIds: [metadata.id] } });
-        if (!indexed.imported) throw new Error('File sudah diunggah ke Google Drive, tetapi metadata Aura Cloud belum berhasil diperbarui. File tetap ada di Drive.');
-        uploaded += 1;
-      } catch (error) {
-        errors.push(`${file.name}: ${error.message || 'gagal'}`);
-      }
-      updateProgressDialog(5 + ((index + 1) / selected.length) * 90, 'Mengunggah ke Google Drive', `${index + 1} dari ${selected.length} file diproses · ${uploaded} berhasil.`);
-    }
-    await refreshHybridStorageStatus();
-    updateProgressDialog(100, errors.length ? 'Upload selesai dengan catatan' : 'Upload Google Drive berhasil', `${uploaded} berhasil${errors.length ? ` · ${errors.length} gagal` : ''}${errors[0] ? ` · ${errors[0]}` : ''}`, !errors.length, Boolean(errors.length));
-    if (uploaded) toast(`${uploaded} file berhasil diunggah ke Google Drive.`);
-  } catch (error) {
-    updateProgressDialog(100, 'Upload Google Drive gagal', error.message || 'Terjadi kesalahan.', false, true);
-  }
-}
-
-async function importGooglePhotosToAura() {
-  if (!state.hybrid.googleConnected) return toast('Hubungkan akun Google terlebih dahulu.', 'error');
-  // Open a temporary tab synchronously from the click handler to avoid popup blockers.
-  const pickerTab = window.open('about:blank', '_blank');
-  if (!pickerTab) return toast('Browser memblokir tab Google Photos. Izinkan pop-up untuk domain Aura Cloud lalu coba lagi.', 'error', 6000);
-  try { pickerTab.opener = null; } catch (_) { /* opener isolation is best-effort */ }
-  let sessionId = '';
-  try {
-    const session = await hybridRequest('/api/google/photos/create-session', { method: 'POST', body: {} });
-    sessionId = session.sessionId;
-    pickerTab.location = `${session.pickerUri.replace(/\/$/, '')}/autoclose`;
-    toast('Pilih foto/video pada tab Google Photos, lalu kembali ke Aura Cloud.', 'success', 6000);
-    const parseGoogleDuration = (value, fallback) => {
-      if (typeof value === 'number' && Number.isFinite(value)) return value * 1000;
-      const match = String(value || '').match(/^(\d+(?:\.\d+)?)(ms|s|m)$/i);
-      if (!match) return fallback;
-      const multiplier = match[2].toLowerCase() === 'ms' ? 1 : match[2].toLowerCase() === 'm' ? 60000 : 1000;
-      return Number(match[1]) * multiplier;
-    };
-    const pollInterval = parseGoogleDuration(session.pollingConfig?.pollInterval, 3000);
-    const timeoutMs = parseGoogleDuration(session.pollingConfig?.timeoutIn, 5 * 60 * 1000);
-    const deadline = Date.now() + Math.max(30000, Math.min(timeoutMs, 15 * 60 * 1000));
-    let selected = null;
-    while (Date.now() < deadline) {
-      await new Promise((resolve) => window.setTimeout(resolve, Math.max(1000, Math.min(pollInterval, 15000))));
-      const status = await hybridRequest(`/api/google/photos/check-session?sessionId=${encodeURIComponent(sessionId)}`);
-      if (status.ready) { selected = status.items || []; break; }
-    }
-    try { pickerTab.close(); } catch (_) { /* tab may have been closed by the user */ }
-    if (!selected) throw new Error('Sesi pemilihan foto belum selesai atau sudah kedaluwarsa. Silakan coba lagi.');
-    if (!selected.length) { toast('Tidak ada foto/video yang dipilih.', 'error'); return; }
-    const ok = await confirmDialog('Import dari Google Photos?', `${selected.length} foto/video pilihan akan disalin ke Aura Storage. File asli di Google Photos tidak akan dihapus.`, 'Import ke Aura');
-    if (!ok) return;
-    const accessToken = await getGoogleAccessToken();
-    await importGooglePhotoItems(selected, accessToken);
-  } catch (error) {
-    try { pickerTab.close(); } catch (_) { /* ignore */ }
-    toast(error.message || 'Import Google Photos gagal.', 'error', 6000);
-  } finally {
-    if (sessionId) {
-      hybridRequest('/api/google/photos/complete-session', { method: 'POST', body: { sessionId } }).catch(() => {});
-    }
-  }
-}
-
-async function importGooglePhotoItems(items, accessToken) {
-  await ensureDefaultAlbums();
-  await loadAlbums();
-  setProgressDialog('Mengimpor Google Photos', `Menyiapkan ${items.length} file...`, 'File pilihan akan disalin ke Aura Storage. File asli tetap berada di Google Photos.');
-  let imported = 0;
-  const errors = [];
-  for (let index = 0; index < items.length; index += 1) {
-    const item = items[index];
-    try {
-      const suffix = item.mediaType === 'video' ? '=dv' : '=d';
-      const mediaResponse = await fetch(`${item.baseUrl}${suffix}`, { headers: { Authorization: `Bearer ${accessToken}` }, cache: 'no-store' });
-      if (!mediaResponse.ok) throw new Error(`Google Photos gagal mengirim ${item.fileName} (${mediaResponse.status}).`);
-      const blob = await mediaResponse.blob();
-      if (!blob.size || blob.size > 100 * 1024 * 1024) throw new Error(`${item.fileName} kosong atau melebihi batas 100 MB.`);
-      const mimeType = item.mimeType || blob.type || (item.mediaType === 'video' ? 'video/mp4' : 'image/jpeg');
-      const fileName = item.fileName || `google-photo-${index + 1}`;
-      const mediaType = item.mediaType === 'video' || mimeType.startsWith('video/') ? 'video' : 'image';
-      const album = state.albums.find((entry) => entry.name === (mediaType === 'video' ? 'Video' : 'Foto') && entry.media_type === mediaType && !entry.is_archived && !entry.deleted_at);
-      if (!album) throw new Error(`Album ${mediaType} belum tersedia.`);
-      let objectPath = '';
-      let bucketId = 'cloud-media';
-      if (state.publicConfig?.tigrisEnabled) {
-        const target = await getTigrisUploadTarget(fileName, mimeType, blob.size);
-        const upload = await fetch(target.uploadUrl, { method: 'PUT', headers: { 'Content-Type': mimeType }, body: blob });
-        if (!upload.ok) throw new Error(`Upload Tigris gagal (${upload.status}). Periksa CORS bucket.`);
-        objectPath = target.objectKey;
-        bucketId = 'tigris';
-      } else {
-        objectPath = `${state.user.id}/media/${crypto.randomUUID()}_${safeFileName(fileName)}`;
-        const { error: storageError } = await state.supabase.storage.from('cloud-media').upload(objectPath, blob, { cacheControl: '3600', upsert: false, contentType: mimeType });
-        if (storageError) throw storageError;
-      }
-      const takenAt = new Date(item.createTime || Date.now());
-      const validTakenAt = Number.isNaN(takenAt.getTime()) ? new Date() : takenAt;
-      const dayKey = dateKeyFromDate(validTakenAt);
-      const { error } = await state.supabase.from('photos').insert({
-        owner_id: state.user.id,
-        album_id: album.id,
-        object_path: objectPath,
-        bucket_id: bucketId,
-        source_provider: 'google_photos',
-        file_name: fileName,
-        mime_type: mimeType,
-        media_type: mediaType,
-        size_bytes: blob.size,
-        taken_at: validTakenAt.toISOString(),
-        day_key: dayKey,
-        is_encrypted: false
-      });
-      if (error) {
-        if (bucketId === 'tigris') await deleteTigrisObjects([objectPath]).catch(() => {});
-        else await state.supabase.storage.from(bucketId).remove([objectPath]).catch(() => {});
-        throw error;
-      }
-      imported += 1;
-    } catch (error) {
-      errors.push(`${item.fileName || `file ${index + 1}`}: ${error.message || 'gagal'}`);
-    }
-    updateProgressDialog(5 + ((index + 1) / items.length) * 90, 'Mengimpor Google Photos', `${index + 1} dari ${items.length} file diproses · ${imported} berhasil.`);
-  }
-  await Promise.all([loadAllMedia(), loadAlbums(), loadPhotoDays(), refreshStorageStats()]);
-  updateProgressDialog(100, errors.length ? 'Import selesai dengan catatan' : 'Import berhasil', `${imported} berhasil${errors.length ? ` · ${errors.length} gagal` : ''}${errors[0] ? ` · ${errors[0]}` : ''}`, !errors.length, Boolean(errors.length));
-  if (imported) toast(`${imported} foto/video ditambahkan ke Aura Storage.`);
-}
-
-function renderHybridStoragePanel() {
-  const status = state.hybrid.googleConnected
-    ? `<span class="connection-state good">Terhubung${state.hybrid.googleEmail ? ` · ${escapeHTML(state.hybrid.googleEmail)}` : ''}</span>`
-    : '<span class="connection-state warning">Belum terhubung</span>';
-  const driveFiles = state.hybrid.driveFiles.length
-    ? `<div class="hybrid-drive-files">${state.hybrid.driveFiles.slice(0, 8).map((file) => `<div class="hybrid-drive-file"><span class="hybrid-drive-file-icon">${iconMarkup('file')}</span><div><strong>${escapeHTML(file.file_name)}</strong><small>${humanSize(file.size_bytes)} · Google Drive</small></div><a href="${escapeHTML(file.external_url || `https://drive.google.com/open?id=${encodeURIComponent(file.external_file_id)}`)}" target="_blank" rel="noopener noreferrer" aria-label="Buka file di Google Drive">Buka ↗</a></div>`).join('')}</div>`
-    : '<p class="settings-help">Belum ada file yang dipilih dari Google Drive.</p>';
-  const tigrisBytes = (state.allMedia || []).filter((item) => item.bucket_id === 'tigris').reduce((sum, item) => sum + Number(item.size_bytes || 0), 0);
-  return `<section class="hybrid-storage-grid">
-    <article class="storage-summary-card glass-panel hybrid-provider-card"><div class="hybrid-provider-heading"><div><span class="eyebrow">AURA STORAGE</span><h2>Tigris Object Storage</h2></div><span class="hybrid-provider-mark">☁</span></div><strong class="available-value">${humanSize(tigrisBytes)}</strong><p>${state.publicConfig?.tigrisEnabled ? 'Ukuran file Tigris milik akun ini. Paket gratis Tigris menyediakan 5 GB kapasitas bucket bersama untuk project, bukan 5 GB per pengguna.' : 'Tigris belum diaktifkan. Upload media sementara menggunakan Supabase Storage yang sudah ada.'}</p><div class="settings-help">Bucket: <code>aura-cloud-files</code> · Private</div><span class="connection-state ${state.publicConfig?.tigrisEnabled ? 'good' : 'warning'}">${state.publicConfig?.tigrisEnabled ? 'Tigris aktif' : 'Supabase fallback aktif'}</span></article>
-    <article class="storage-summary-card glass-panel hybrid-provider-card"><div class="hybrid-provider-heading"><div><span class="eyebrow">PERSONAL STORAGE</span><h2>Google Drive</h2></div><span class="hybrid-provider-mark">G</span></div><div class="hybrid-status-row">${status}</div><p>File tetap berada di Google Drive pribadi. Aura Cloud menyimpan metadata pilihan dan membuka file melalui akun Google.</p><div class="hybrid-actions">${state.hybrid.googleConnected ? `<button class="primary-button liquid" data-hybrid-action="drive-upload">Upload ke Drive</button><button class="secondary-button liquid" data-hybrid-action="drive-picker">Pilih file dari Drive</button><button class="secondary-button liquid" data-hybrid-action="disconnect-google">Putuskan</button>` : '<button class="primary-button liquid" data-hybrid-action="connect-google">Hubungkan Google</button>'}</div>${driveFiles}</article>
-    <article class="storage-summary-card glass-panel hybrid-provider-card"><div class="hybrid-provider-heading"><div><span class="eyebrow">PHOTO IMPORT</span><h2>Google Photos</h2></div><span class="hybrid-provider-mark">◉</span></div><p>Pilih foto/video melalui Google Photos Picker. Media pilihan disalin ke Aura Storage; file asli di Google Photos tidak dihapus.</p><button class="secondary-button liquid" data-hybrid-action="photos-picker" ${state.hybrid.googleConnected ? '' : 'disabled'}>Import dari Google Photos</button><small class="settings-help">Memerlukan koneksi Google dan sesi Google Photos Picker. Batas import saat ini 100 MB per file.</small></article>
-  </section>${state.hybrid.error ? `<p class="settings-help hybrid-error">Status integrasi: ${escapeHTML(state.hybrid.error)}. Pastikan migrasi SQL hybrid-storage.sql sudah dijalankan dan Environment Variables Vercel lengkap.</p>` : ''}`;
-}
-
-async function handleHybridStorageAction(action) {
-  if (action === 'connect-google') return connectGoogleDrive();
-  if (action === 'drive-picker') return openGoogleDrivePicker();
-  if (action === 'drive-upload') return chooseGoogleDriveUploadFiles();
-  if (action === 'disconnect-google') return disconnectGoogleDrive();
-  if (action === 'photos-picker') return importGooglePhotosToAura();
-}
-
-
 /* Storage dashboard */
 async function refreshStorageStats() {
   if (!state.user) return;
   const [mediaResult, attachResult] = await Promise.all([
-    state.supabase.from("photos").select("id,file_name,mime_type,media_type,size_bytes,day_key,deleted_at,is_archived,album_id,is_pinned,bucket_id,object_path,source_provider,is_encrypted,taken_at").limit(6000),
+    state.supabase.from("photos").select("id,file_name,mime_type,media_type,size_bytes,day_key,deleted_at,is_archived,album_id,is_pinned").limit(6000),
     state.supabase.from("note_attachments").select("id,file_name,mime_type,size_bytes,object_path,note_id").limit(4000)
   ]);
   if (mediaResult.error) { console.warn(mediaResult.error); return toast("Data penyimpanan gagal dimuat.","error"); }
@@ -2332,7 +1931,7 @@ function renderStorage() {
   const legend=segments.map(([label,bytes,cls])=>`<div class="storage-legend-row"><i class="storage-dot ${cls}"></i><span>${label}</span><strong>${humanSize(bytes)}</strong></div>`).join("");
   const largest=[...stats.mediaActive].filter((item)=>!item.is_encrypted || state.privateUnlocked).sort((a,b)=>Number(b.size_bytes)-Number(a.size_bytes)).slice(0,5);
   const suggestions=largest.length?largest.map((item)=>`<div class="suggestion-row"><span class="suggestion-icon">${iconMarkup(item.media_type==="video"?"video":"image")}</span><div><strong>${escapeHTML(item.file_name)}</strong><small>${humanSize(item.size_bytes)} · ${escapeHTML(dateShort(item.day_key))}</small></div><button class="secondary-button liquid" data-action="storage-trash-media" data-id="${escapeHTML(item.id)}">Pindahkan ke sampah</button></div>`).join(""):`<p class="muted-copy">Belum ada file besar yang perlu dirapikan.</p>`;
-  $("#storageContent").innerHTML=`<div class="storage-overview-grid"><article class="storage-summary-card glass-panel"><span class="eyebrow">RUANG TERPAKAI</span><div class="storage-total"><strong>${humanSize(used)}</strong><span>dari ${humanSize(quota)}</span></div><div class="storage-meter">${stack}</div><p>${pct(used).toFixed(1)}% kapasitas tampilan telah digunakan.</p><div class="storage-legend">${legend}</div></article><article class="storage-summary-card glass-panel"><span class="eyebrow">RUANG TERSEDIA</span><strong class="available-value">${humanSize(stats.available)}</strong><p>Ruang tersisa berdasarkan kapasitas yang kamu atur.</p><button class="secondary-button liquid" data-view="settings">Atur kapasitas</button><p class="storage-footnote">Kuota ini adalah batas tampilan Cloud-in. Kuota paket Supabase tidak dapat dibaca otomatis dari publishable key.</p></article></div><article class="storage-advisor glass-panel"><div class="advisor-head"><div><span class="eyebrow">SMART CLEANUP</span><h2>Saran penghematan ruang</h2><p>Analisis lokal mengurutkan file berdasarkan ukuran, tanpa mengirim isi file ke layanan AI.</p></div><span class="advisor-badge">${iconMarkup("sparkles")} Analisis otomatis</span></div><div class="suggestion-list">${suggestions}</div></article><article class="storage-cleanup glass-panel"><div><span class="eyebrow">KEBERSIHAN CLOUD</span><h2>Sampah otomatis dibersihkan setelah 30 hari</h2><p>Cloud-in menjalankan jadwal harian melalui Vercel Cron. Item yang berada di sampah selama 30 hari akan dihapus permanen beserta objek storage.</p></div><button class="secondary-button liquid" data-view="trash">Buka sampah</button></article>${renderHybridStoragePanel()}`;
+  $("#storageContent").innerHTML=`<div class="storage-overview-grid"><article class="storage-summary-card glass-panel"><span class="eyebrow">RUANG TERPAKAI</span><div class="storage-total"><strong>${humanSize(used)}</strong><span>dari ${humanSize(quota)}</span></div><div class="storage-meter">${stack}</div><p>${pct(used).toFixed(1)}% kapasitas tampilan telah digunakan.</p><div class="storage-legend">${legend}</div></article><article class="storage-summary-card glass-panel"><span class="eyebrow">RUANG TERSEDIA</span><strong class="available-value">${humanSize(stats.available)}</strong><p>Ruang tersisa berdasarkan kapasitas yang kamu atur.</p><button class="secondary-button liquid" data-view="settings">Atur kapasitas</button><p class="storage-footnote">Kuota ini adalah batas tampilan Cloud-in. Kuota paket Supabase tidak dapat dibaca otomatis dari publishable key.</p></article></div><article class="storage-advisor glass-panel"><div class="advisor-head"><div><span class="eyebrow">SMART CLEANUP</span><h2>Saran penghematan ruang</h2><p>Analisis lokal mengurutkan file berdasarkan ukuran, tanpa mengirim isi file ke layanan AI.</p></div><span class="advisor-badge">${iconMarkup("sparkles")} Analisis otomatis</span></div><div class="suggestion-list">${suggestions}</div></article><article class="storage-cleanup glass-panel"><div><span class="eyebrow">KEBERSIHAN CLOUD</span><h2>Sampah otomatis dibersihkan setelah 30 hari</h2><p>Cloud-in menjalankan jadwal harian melalui Vercel Cron. Item yang berada di sampah selama 30 hari akan dihapus permanen beserta objek storage.</p></div><button class="secondary-button liquid" data-view="trash">Buka sampah</button></article>`;
   hydrateIcons($("#storageContent"));
 }
 
@@ -2362,72 +1961,35 @@ async function testDatabaseConnection() {
   if(error)toast(`Tes database gagal: ${error.message}`,"error");else toast("Koneksi database berjalan normal.");
 }
 async function deleteAllCloudData() {
-  const first = await confirmDialog("Hapus seluruh data?", "Semua catatan, foto, video, album, lampiran, arsip, sampah, dan metadata file Google milik akun ini akan dihapus permanen. File di Google Drive pribadi tidak akan dihapus.", "Lanjutkan");
-  if (!first) return;
-  const second = await confirmDialog("Konfirmasi terakhir", "Pastikan kamu benar-benar ingin menghapus seluruh data Cloud-in. Tindakan ini tidak dapat dibatalkan.", "Ya, hapus semuanya");
-  if (!second) return;
-  setProgressDialog("Menghapus data Cloud-in", "Mengumpulkan file...", "Data sedang dihapus dari database dan storage.");
-  try {
-    const [media, attachments] = await Promise.all([
+  const first=await confirmDialog("Hapus seluruh data?","Semua catatan, foto, video, album, lampiran, arsip, dan sampah milik akun ini akan dihapus permanen. Tindakan ini tidak dapat dibatalkan.","Lanjutkan");
+  if(!first)return;
+  const second=await confirmDialog("Konfirmasi terakhir","Ketik persetujuan tidak tersedia pada dialog ini. Pastikan kamu benar-benar ingin menghapus seluruh data Cloud-in.","Ya, hapus semuanya");
+  if(!second)return;
+  setProgressDialog("Menghapus data Cloud-in","Mengumpulkan file...","Data sedang dihapus dari database dan storage.");
+  try{
+    const [media,attachments]=await Promise.all([
       state.supabase.from("photos").select("object_path,bucket_id"),
       state.supabase.from("note_attachments").select("object_path")
     ]);
-    if (media.error) throw media.error;
-    if (attachments.error) throw attachments.error;
-    const buckets = new Map();
-    for (const row of media.data || []) {
-      const bucket = row.bucket_id || "cloud-photos";
-      if (!buckets.has(bucket)) buckets.set(bucket, []);
-      buckets.get(bucket).push(row.object_path);
-    }
-    for (const [bucket, paths] of buckets) {
-      for (let index = 0; index < paths.length; index += 100) {
-        const batch = paths.slice(index, index + 100);
-        if (bucket === "tigris") await deleteTigrisObjects(batch);
-        else {
-          const { error } = await state.supabase.storage.from(bucket).remove(batch);
-          if (error) throw error;
-        }
-      }
-    }
-    const attachmentPaths = (attachments.data || []).map((row) => row.object_path);
-    for (let index = 0; index < attachmentPaths.length; index += 100) {
-      const { error } = await state.supabase.storage.from("note-attachments").remove(attachmentPaths.slice(index, index + 100));
-      if (error) throw error;
-    }
-    for (const table of ["photos", "note_attachments", "notes", "albums", "private_vault_settings"]) {
-      const { error } = await state.supabase.from(table).delete().eq("owner_id", state.user.id);
-      if (error) throw error;
-    }
-    await hybridRequest("/api/google/drive/clear-metadata", { method: "POST", body: {} });
-    await hybridRequest("/api/google/drive/disconnect", { method: "POST", body: {} });
-    state.privateKey = null; state.privateUnlocked = false; state.vaultSettings = null; state.currentAlbum = null; state.privateGallery = false;
-    await ensureDefaultAlbums();
-    await Promise.all([loadNotes(), loadAlbums(), loadAllMedia(), loadPhotoDays(), refreshStorageStats(), refreshHybridStorageStatus()]);
-    updateProgressDialog(100, "Data berhasil dihapus", "Data Cloud-in dan metadata koneksi berhasil dibersihkan. File asli Google Drive tidak dihapus.", true);
-    toast("Data Cloud-in berhasil dihapus.");
-  } catch (error) {
-    updateProgressDialog(100, "Penghapusan gagal", error.message || "Terjadi kesalahan.", false, true);
-  }
+    if(media.error)throw media.error;if(attachments.error)throw attachments.error;
+    const buckets=new Map();for(const row of media.data||[]){const bucket=row.bucket_id||"cloud-photos";if(!buckets.has(bucket))buckets.set(bucket,[]);buckets.get(bucket).push(row.object_path);}
+    for(const [bucket,paths] of buckets){for(let i=0;i<paths.length;i+=100){const {error}=await state.supabase.storage.from(bucket).remove(paths.slice(i,i+100));if(error)throw error;}}
+    const paths=(attachments.data||[]).map((row)=>row.object_path);for(let i=0;i<paths.length;i+=100){const {error}=await state.supabase.storage.from("note-attachments").remove(paths.slice(i,i+100));if(error)throw error;}
+    for(const table of ["photos","note_attachments","notes","albums","private_vault_settings"]){const {error}=await state.supabase.from(table).delete().eq("owner_id",state.user.id);if(error)throw error;}
+    state.privateKey=null;state.privateUnlocked=false;state.vaultSettings=null;state.currentAlbum=null;state.privateGallery=false;
+    await ensureDefaultAlbums();await Promise.all([loadNotes(),loadAlbums(),loadAllMedia(),loadPhotoDays(),refreshStorageStats()]);
+    updateProgressDialog(100,"Data berhasil dihapus","Seluruh data cloud akun ini sudah dihapus.",true);toast("Seluruh data Cloud-in berhasil dihapus.");
+  }catch(error){updateProgressDialog(100,"Penghapusan gagal",error.message||"Terjadi kesalahan.",false,true);}
+}
+async function purgeExpiredTrashClient() {
+  // Safety net for old deployments; daily deletion itself is handled by the Vercel Cron API.
+  const expired=new Date(Date.now()-30*86400000).toISOString();
+  const {data,error}=await state.supabase.from("photos").select("id,object_path,bucket_id").lt("deleted_at",expired).limit(150);
+  if(error||!data?.length)return;
+  const grouped=new Map();for(const row of data){const bucket=row.bucket_id||"cloud-photos";if(!grouped.has(bucket))grouped.set(bucket,[]);grouped.get(bucket).push(row);}
+  for(const [bucket,rows] of grouped){await state.supabase.storage.from(bucket).remove(rows.map((row)=>row.object_path));await state.supabase.from("photos").delete().in("id",rows.map((row)=>row.id));}
 }
 
-async function purgeExpiredTrashClient() {
-  // Safety net for older deployments; daily deletion is also handled by Vercel Cron.
-  const expired = new Date(Date.now() - 30 * 86400000).toISOString();
-  const { data, error } = await state.supabase.from("photos").select("id,object_path,bucket_id").lt("deleted_at", expired).limit(150);
-  if (error || !data?.length) return;
-  const grouped = new Map();
-  for (const row of data) {
-    const bucket = row.bucket_id || "cloud-photos";
-    if (!grouped.has(bucket)) grouped.set(bucket, []);
-    grouped.get(bucket).push(row);
-  }
-  for (const [bucket, rows] of grouped) {
-    if (bucket === "tigris") await deleteTigrisObjects(rows.map((row) => row.object_path));
-    else await state.supabase.storage.from(bucket).remove(rows.map((row) => row.object_path));
-    await state.supabase.from("photos").delete().in("id", rows.map((row) => row.id));
-  }
-}
 /* Menus */
 function closeContextMenu() { state.contextMenuOpen=false;$("#contextMenuRoot").innerHTML=""; }
 function createContextMenu(title, entries, anchor) {
@@ -2516,7 +2078,7 @@ async function handleCloudInAction(action,id,element,event) {
     case "open-create-menu":openCreateMenu(element);break;
     case "create-album":createAlbum();break;
     case "save-album":await saveAlbum();break;
-    case "refresh-storage":await refreshStorageStats();await refreshHybridStorageStatus();toast("Statistik penyimpanan diperbarui.");break;
+    case "refresh-storage":await refreshStorageStats();toast("Statistik penyimpanan diperbarui.");break;
     case "settings-vault":await requireVault();break;
     case "test-connection":await testDatabaseConnection();break;
     case "settings-logout":await logout();break;
@@ -2569,7 +2131,7 @@ async function handleCloudInAction(action,id,element,event) {
     case "context-media-unarchive":await state.supabase.from("photos").update({is_archived:false}).eq("id",id);await loadAllMedia();await loadPhotoDays();renderNotes();break;
     case "context-media-restore":await restoreMedia(id);break;
     case "context-media-trash":await trashMedia(id);break;
-    case "context-media-permanent":{const item=state.allMedia.find((row)=>row.id===id);const ok=await confirmDialog("Hapus file permanen?","File tidak akan bisa dipulihkan setelah dihapus.","Hapus permanen");if(ok&&item){try{await deleteMediaObject(item);const {error}=await state.supabase.from("photos").delete().eq("id",id);if(error)throw error;await loadAllMedia();await loadPhotoDays();await refreshStorageStats();await renderNotes();toast("File dihapus permanen.");}catch(error){toast(error.message||"File gagal dihapus.","error");}}break;}
+    case "context-media-permanent":{const item=state.allMedia.find((row)=>row.id===id);const ok=await confirmDialog("Hapus file permanen?","File tidak akan bisa dipulihkan setelah dihapus.","Hapus permanen");if(ok&&item){await state.supabase.storage.from(item.bucket_id||"cloud-photos").remove([item.object_path]);const {error}=await state.supabase.from("photos").delete().eq("id",id);if(error)toast(error.message,"error");else{await loadAllMedia();await renderNotes();toast("File dihapus permanen.");}}break;}
     case "context-day-pin":{let query=state.supabase.from("photos").update({is_pinned:!Boolean(element?.dataset.pinned)}).eq("day_key",id).is("deleted_at",null);if(state.currentAlbum?.id)query=query.eq("album_id",state.currentAlbum.id);if(state.dayPinnedOnly)query=query.eq("is_pinned",true);const {error}=await query;if(error)toast(error.message,"error");else{await loadAllMedia();if(state.galleryDay&&state.activeView==="gallery")await loadDayPhotos(true);else renderNotes();toast("Status pinned tumpukan diperbarui.");}break;}
     case "context-day-archive":await archiveDay(id);break;
     case "context-day-trash":await trashDay(id);break;
@@ -2580,7 +2142,7 @@ async function handleCloudInAction(action,id,element,event) {
     case "context-album-restore":await restoreAlbum(id);break;
     case "context-album-encrypt":await encryptAlbum(id);break;
     case "context-album-trash":await trashAlbum(id);break;
-    case "context-album-permanent":{const ok=await confirmDialog("Hapus album permanen?","Album dan semua file di dalamnya akan dihapus permanen.","Hapus permanen");if(ok){try{const rows=state.allMedia.filter((item)=>item.album_id===id);for(const row of rows)await deleteMediaObject(row);const {error:mediaError}=await state.supabase.from("photos").delete().eq("album_id",id);if(mediaError)throw mediaError;const {error:albumError}=await state.supabase.from("albums").delete().eq("id",id);if(albumError)throw albumError;await loadAlbums();await loadAllMedia();await loadPhotoDays();await refreshStorageStats();renderGallery();toast("Album dihapus permanen.");}catch(error){toast(error.message||"Album gagal dihapus.","error");}}break;}
+    case "context-album-permanent":{const ok=await confirmDialog("Hapus album permanen?","Album dan semua file di dalamnya akan dihapus permanen.","Hapus permanen");if(ok){const rows=state.allMedia.filter((item)=>item.album_id===id);for(const row of rows)await state.supabase.storage.from(row.bucket_id||"cloud-photos").remove([row.object_path]);await state.supabase.from("photos").delete().eq("album_id",id);await state.supabase.from("albums").delete().eq("id",id);await loadAlbums();await loadAllMedia();renderGallery();toast("Album dihapus permanen.");}break;}
     case "archive-media":await archiveMedia(id);break;
     case "trash-media":await trashMedia(id);break;
     case "restore-media":await restoreMedia(id);break;
@@ -2677,12 +2239,6 @@ document.addEventListener("change", (event) => {
 });
 document.addEventListener("click", async (event) => {
   if (Date.now() < state.ignoreClickUntil) { event.preventDefault(); event.stopImmediatePropagation(); return; }
-  const hybridButton = event.target.closest("[data-hybrid-action]");
-  if (hybridButton) {
-    event.preventDefault(); event.stopImmediatePropagation();
-    await handleHybridStorageAction(hybridButton.dataset.hybridAction);
-    return;
-  }
   const layoutButton = event.target.closest("[data-note-layout]");
   if (layoutButton) {
     state.noteLayout = layoutButton.dataset.noteLayout === "list" ? "list" : "grid";
