@@ -1,0 +1,13 @@
+{
+  "name": "aura-cloud",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Private personal cloud for notes and photo memories, deployed on Vercel with Supabase.",
+  "scripts": {
+    "check": "node --check assets/js/app.js && node --check assets/js/config.js && node --check api/config.js && node --check sw.js && node scripts/smoke-check.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

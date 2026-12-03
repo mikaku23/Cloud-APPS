@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="id" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#eef5f8">
+  <meta name="description" content="AURA Cloud - ruang pribadi untuk catatan dan foto.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="AURA Cloud">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/assets/icons/aura-mark.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/icons/aura-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;650;700;750;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/app.css">
+  <title>AURA Cloud</title>
+</head>
+<body>
+  <div class="ambient ambient-a" aria-hidden="true"></div>
+  <div class="ambient ambient-b" aria-hidden="true"></div>
+  <div class="ambient ambient-c" aria-hidden="true"></div>
+
+  <section id="loginScreen" class="login-screen">
+    <div class="login-layout">
+      <div class="login-story">
+        <a class="brand brand-large" href="#" aria-label="AURA Cloud">
+          <span class="brand-mark"><img src="/assets/icons/aura-mark.svg" alt=""></span>
+          <span><strong>AURA</strong><small>PERSONAL CLOUD</small></span>
+        </a>
+        <div class="login-copy">
+          <span class="eyebrow"><span class="live-dot"></span> YOUR PRIVATE SPACE</span>
+          <h1>Semua hal penting,<br><em>dalam satu ruang.</em></h1>
+          <p>Catatan, kenangan, dan file personal tersimpan rapi dalam satu cloud pribadi yang selalu siap diakses.</p>
+        </div>
+        <div class="login-preview" aria-hidden="true">
+          <div class="preview-orb orb-one"></div><div class="preview-orb orb-two"></div>
+          <div class="preview-glass preview-note"><span class="preview-icon">✦</span><b>Catatan personal</b><small>Ideas, drafts &amp; thoughts</small><span class="preview-lines"></span></div>
+          <div class="preview-glass preview-photo"><div class="preview-photo-art"></div><b>Photo memories</b><small>Every day, in one place</small></div>
+          <div class="preview-glass preview-chip"><span class="tiny-lock">◈</span> Private by design</div>
+        </div>
+        <div class="login-foot"><span>SECURE PERSONAL STORAGE</span><span>DESIGNED TO FEEL LIGHT</span></div>
+      </div>
+      <div class="login-panel-wrap">
+        <div class="login-panel glass-panel">
+          <div class="mobile-brand brand">
+            <span class="brand-mark"><img src="/assets/icons/aura-mark.svg" alt=""></span><span><strong>AURA</strong><small>PERSONAL CLOUD</small></span>
+          </div>
+          <div class="login-heading"><span class="eyebrow">WELCOME BACK</span><h2>Masuk ke <em>ruangmu.</em></h2><p>Gunakan akun Admin untuk melanjutkan.</p></div>
+          <form id="loginForm" class="login-form" autocomplete="on">
+            <label for="loginEmail">Email Admin</label>
+            <div class="input-shell"><span class="input-icon" aria-hidden="true">✉</span><input id="loginEmail" name="email" type="email" placeholder="nama@email.com" autocomplete="username" required></div>
+            <label for="loginPassword">Password</label>
+            <div class="input-shell"><span class="input-icon" aria-hidden="true">⌑</span><input id="loginPassword" name="password" type="password" placeholder="Masukkan password" autocomplete="current-password" required><button class="password-toggle" type="button" data-action="toggle-password" aria-label="Tampilkan password">◉</button></div>
+            <div class="login-options"><span><i class="secure-dot"></i> Koneksi terenkripsi</span><button class="text-action" type="button" data-action="forgot-password">Lupa password?</button></div>
+            <button class="primary-button liquid" id="loginButton" type="submit"><span>Masuk ke AURA</span><span class="button-arrow">↗</span></button>
+            <p class="form-message" id="loginMessage" role="status"></p>
+          </form>
+          <div class="login-divider"><span></span><small>PRIVATE ACCESS ONLY</small><span></span></div>
+          <p class="login-note">Akun dibuat oleh pemilik cloud. Pendaftaran publik tidak tersedia.</p>
+          <button class="theme-login" type="button" data-action="toggle-theme"><span class="theme-glyph">☼</span><span id="loginThemeLabel">Mode terang</span></button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div id="appShell" class="app-shell is-hidden">
+    <aside class="sidebar glass-panel" id="sidebar">
+      <a class="brand" href="#home" aria-label="AURA Cloud beranda">
+        <span class="brand-mark"><img src="/assets/icons/aura-mark.svg" alt=""></span>
+        <span><strong>AURA</strong><small>PERSONAL CLOUD</small></span>
+      </a>
+      <div class="sidebar-caption">WORKSPACE</div>
+      <nav class="side-nav" aria-label="Navigasi utama">
+        <button class="nav-link is-active liquid" data-view="notes"><span class="nav-icon">▤</span><span>Semua catatan</span><span class="nav-count" id="notesCount">0</span></button>
+        <button class="nav-link liquid" data-view="pinned"><span class="nav-icon">✧</span><span>Disematkan</span></button>
+        <button class="nav-link liquid" data-view="drafts"><span class="nav-icon">◷</span><span>Draf</span><span class="nav-count" id="draftsCount">0</span></button>
+        <button class="nav-link liquid" data-view="archive"><span class="nav-icon">▣</span><span>Arsip</span></button>
+        <button class="nav-link liquid" data-view="trash"><span class="nav-icon">⌫</span><span>Sampah</span></button>
+        <div class="nav-separator"></div>
+        <div class="sidebar-caption">MEMORIES</div>
+        <button class="nav-link liquid" data-view="gallery"><span class="nav-icon photo-nav-icon">▧</span><span>Galeri foto</span><span class="nav-count" id="photosCount">0</span></button>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="storage-card glass-inset">
+          <div class="storage-top"><span class="storage-icon">◈</span><span>Cloud space</span><b id="storageLabel">Ready</b></div>
+          <div class="storage-track"><span id="storageBar"></span></div>
+          <small>Ruang pribadi terenkripsi oleh kebijakan akses.</small>
+        </div>
+        <div class="sidebar-user">
+          <div class="avatar" id="userAvatar">A</div>
+          <div class="user-meta"><strong id="userName">Admin</strong><small>Personal owner</small></div>
+          <button class="icon-button logout-button liquid" data-action="logout" aria-label="Keluar">↗</button>
+        </div>
+      </div>
+    </aside>
+
+    <div class="app-main">
+      <header class="topbar glass-panel">
+        <div class="topbar-left">
+          <button class="icon-button mobile-menu liquid" data-action="toggle-sidebar" aria-label="Buka menu">☰</button>
+          <div class="breadcrumb"><span>MY CLOUD</span><b>/</b><strong id="breadcrumbTitle">Catatan</strong></div>
+        </div>
+        <div class="topbar-actions">
+          <div class="cloud-status"><i></i><span id="connectionLabel">Online</span></div>
+          <button class="icon-button liquid" type="button" data-action="toggle-theme" aria-label="Ganti tema"><span class="theme-glyph">☼</span></button>
+          <button class="icon-button install-button liquid is-hidden" type="button" data-action="install-app" aria-label="Install aplikasi">⇩</button>
+          <div class="avatar top-avatar" id="topAvatar">A</div>
+        </div>
+      </header>
+
+      <main class="content-area" id="contentArea">
+        <section id="notesView" class="view-panel">
+          <div class="page-intro">
+            <div><span class="eyebrow" id="notesEyebrow">YOUR THOUGHTS, YOUR SPACE</span><h1 id="notesHeading">Catatan <em>pribadi.</em></h1><p id="notesSubheading">Simpan ide, rencana, dan hal penting dalam satu tempat.</p></div>
+            <button class="primary-button liquid" data-action="new-note"><span class="plus-symbol">＋</span><span>Catatan baru</span></button>
+          </div>
+          <div class="notes-toolbar">
+            <div class="search-shell glass-panel"><span>⌕</span><input id="notesSearch" type="search" placeholder="Cari judul atau isi catatan..." aria-label="Cari catatan"><kbd>⌘ K</kbd></div>
+            <div class="view-tools"><button class="filter-button glass-chip is-selected" data-note-layout="grid" aria-label="Tampilan grid">▦</button><button class="filter-button glass-chip" data-note-layout="list" aria-label="Tampilan daftar">☷</button><button class="sort-button glass-chip" data-action="sort-notes">↕ <span>Terbaru</span></button></div>
+          </div>
+          <div id="notesContainer" class="notes-container"><div class="loading-state"><span class="loader"></span><p>Menyiapkan catatan...</p></div></div>
+          <div class="page-bottom-note"><span class="tiny-shield">◈</span> Catatanmu hanya dapat diakses oleh akun pemilik cloud.</div>
+        </section>
+
+        <section id="galleryView" class="view-panel is-hidden">
+          <div class="page-intro gallery-intro">
+            <div><span class="eyebrow">YOUR LIFE IN MOMENTS</span><h1 id="galleryHeading">Galeri <em>foto.</em></h1><p id="gallerySubheading">Kenangan tersusun otomatis berdasarkan tanggal.</p></div>
+            <div class="gallery-actions"><button class="secondary-button liquid" data-action="download-start"><span>↓</span><span>Unduh</span></button><button class="primary-button liquid" data-action="upload-photos"><span class="plus-symbol">＋</span><span>Tambah foto</span></button><input id="photoInput" class="visually-hidden" type="file" accept="image/*" multiple></div>
+          </div>
+          <div class="gallery-toolbar">
+            <div class="gallery-location"><span class="eyebrow">MEMORY LIBRARY</span><strong id="galleryContext">Semua hari</strong></div>
+            <div class="gallery-filters"><label class="date-filter glass-chip"><span>◷</span><input id="galleryDateFilter" type="date" aria-label="Filter tanggal"><button type="button" data-action="clear-date" aria-label="Hapus filter tanggal">×</button></label><button class="filter-button glass-chip" id="gallerySortButton" data-action="toggle-gallery-sort" aria-label="Ubah urutan">↓</button></div>
+          </div>
+          <div id="galleryContainer" class="gallery-container"><div class="loading-state"><span class="loader"></span><p>Memuat kenangan...</p></div></div>
+          <div id="galleryLoadMore" class="load-more-wrap is-hidden"><button class="secondary-button liquid" data-action="load-more-photos">Muat tanggal lainnya</button></div>
+          <div class="page-bottom-note"><span class="tiny-shield">◈</span> Foto disimpan di private storage dan tidak memiliki tautan publik.</div>
+        </section>
+      </main>
+
+      <nav class="mobile-dock glass-panel" aria-label="Navigasi bawah">
+        <button class="dock-btn is-active liquid" data-view="notes"><span>▤</span><small>Catatan</small></button>
+        <button class="dock-btn liquid" data-view="pinned"><span>✧</span><small>Pinned</small></button>
+        <button class="dock-create liquid" data-action="new-note" aria-label="Catatan baru">＋</button>
+        <button class="dock-btn liquid" data-view="gallery"><span>▧</span><small>Foto</small></button>
+        <button class="dock-btn liquid" data-action="toggle-more"><span>•••</span><small>Lainnya</small></button>
+      </nav>
+    </div>
+  </div>
+
+  <div id="selectionBar" class="selection-bar glass-panel is-hidden" aria-live="polite">
+    <div class="selection-summary"><span class="selection-check">✓</span><span id="selectionCount">0 dipilih</span></div>
+    <button class="selection-cancel liquid" data-action="selection-cancel">Batal</button>
+    <button class="selection-confirm liquid" data-action="selection-confirm"><span class="confirm-check">✓</span><span>Konfirmasi</span></button>
+  </div>
+
+  <div id="modalRoot"></div>
+  <div id="toastStack" class="toast-stack" aria-live="polite" aria-atomic="true"></div>
+
+  <script src="/assets/js/config.local.js" onerror="this.remove()"></script>
+  <script src="/assets/js/config.js"></script>
+  <script type="module" src="/assets/js/app.js"></script>
+</body>
+</html>
