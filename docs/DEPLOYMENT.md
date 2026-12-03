@@ -7,15 +7,12 @@ Tidak perlu membuat project Supabase atau project Vercel baru. Untuk memperbarui
 1. **Backup dulu:** di Supabase, buat backup database jika project berisi data penting. Jangan hapus tabel atau bucket lama.
 2. **Migrasikan database:** buka `supabase/schema.sql` dari ZIP revisi, salin seluruh isinya ke SQL Editor pada project Supabase lama, lalu klik Run. Skrip ini memakai `create ... if not exists`, `alter ... add column if not exists`, dan policy yang di-recreate; tujuannya mempertahankan catatan/foto lama sambil menambahkan album, dukungan video, dan Private Vault. Tetap lakukan backup sebelum menjalankan migrasi.
 3. **Perbarui source:** ekstrak ZIP, salin seluruh isi folder `cloud-in` ke folder repository yang terhubung ke Vercel, timpa file versi lama, lalu commit dan push ke branch repository. Jangan commit `.env` atau `assets/js/config.local.js`.
-4. **Periksa Environment Variables di Vercel:** pastikan `SUPABASE_URL` dan `SUPABASE_PUBLISHABLE_KEY` sudah benar. Tambahkan `SUPABASE_SECRET_KEY` dan `CRON_SECRET` bila belum ada.
+4. **Periksa Environment Variables di Vercel:** pastikan `SUPABASE_URL` dan `SUPABASE_PUBLISHABLE_KEY` sudah benar. Tambahkan `SUPABASE_SERVICE_ROLE_KEY` dan `CRON_SECRET` bila belum ada.
 5. **Redeploy:** setelah push, tunggu deployment otomatis Vercel selesai atau pilih Redeploy dari dashboard.
 6. **Perbarui Auth URL:** pastikan domain Vercel yang sama masih tercantum pada Supabase Authentication → URL Configuration (Site URL dan Redirect URLs).
 7. **Uji login dan data lama:** login dengan akun Admin yang sudah ada, pastikan catatan lama masih terlihat, lalu coba buat album dan unggah satu foto serta satu video uji.
 
-`SUPABASE_SECRET_KEY` diisi dengan Supabase Secret key (`sb_secret_...`) dan hanya boleh disimpan di Vercel server Environment Variables. 
-> Kompatibilitas: kode juga masih menerima nama variabel lama `SUPABASE_SERVICE_ROLE_KEY`. Jika memakai API key Supabase baru, utamakan `SUPABASE_SECRET_KEY` dengan nilai `sb_secret_...`.
-
-`CRON_SECRET` adalah token acak panjang yang kamu buat sendiri; jangan masukkan keduanya ke GitHub atau browser. Setelah mengubah Environment Variables, lakukan redeploy agar function Vercel membaca nilainya.
+`SUPABASE_SERVICE_ROLE_KEY` diisi dengan Supabase Secret key (`sb_secret_...`) atau legacy `service_role` key dan hanya boleh disimpan di Vercel server Environment Variables. `CRON_SECRET` adalah token acak panjang yang kamu buat sendiri; jangan masukkan keduanya ke GitHub atau browser. Setelah mengubah Environment Variables, lakukan redeploy agar function Vercel membaca nilainya.
 
 Jika URL deployment sebelumnya masih `https://cloud-apps.vercel.app`, kamu dapat mempertahankan URL itu; tidak perlu membuat domain baru selama project Vercel yang sama masih terhubung ke repository.
 
@@ -64,7 +61,7 @@ Jika URL deployment sebelumnya masih `https://cloud-apps.vercel.app`, kamu dapat
    |---|---|
    | `SUPABASE_URL` | Project URL Supabase |
    | `SUPABASE_PUBLISHABLE_KEY` | Publishable key Supabase |
-   | `SUPABASE_SECRET_KEY` | Supabase Secret key (`sb_secret_...`); server-only |
+   | `SUPABASE_SERVICE_ROLE_KEY` | Supabase Secret key (`sb_secret_...`, disarankan) atau legacy `service_role`; server-only |
    | `CRON_SECRET` | String acak panjang yang kamu buat sendiri; server-only |
 
 5. Tandai Production, Preview, dan Development sesuai kebutuhan. Dua variable terakhir hanya digunakan oleh API Cron dan jangan diekspos ke browser.
@@ -73,9 +70,9 @@ Jika URL deployment sebelumnya masih `https://cloud-apps.vercel.app`, kamu dapat
 
 ## 6. Aktifkan penghapusan otomatis 30 hari
 
-`vercel.json` sudah mendaftarkan `/api/purge-trash` sekali sehari pada 03:17 UTC. Endpoint memeriksa `Authorization: Bearer <CRON_SECRET>` sebelum menggunakan `SUPABASE_SECRET_KEY` untuk membersihkan objek Storage dan baris database yang sudah berada di sampah selama 30 hari.
+`vercel.json` sudah mendaftarkan `/api/purge-trash` sekali sehari pada 03:17 UTC. Endpoint memeriksa `Authorization: Bearer <CRON_SECRET>` sebelum menggunakan `SUPABASE_SERVICE_ROLE_KEY` untuk membersihkan objek Storage dan baris database yang sudah berada di sampah selama 30 hari.
 
-- Pastikan `SUPABASE_SECRET_KEY` dan `CRON_SECRET` telah diisi di Vercel sebelum deployment.
+- Pastikan `SUPABASE_SERVICE_ROLE_KEY` dan `CRON_SECRET` telah diisi di Vercel sebelum deployment.
 - Jangan menambahkan kedua nilai ini ke file frontend.
 - Kamu dapat memeriksa hasil Cron dari **Vercel → Project → Logs / Cron Jobs**.
 - Jika variabel server belum diisi, website tetap dapat dipakai, tetapi endpoint pembersihan akan merespons 503 dan pembersihan otomatis tidak aktif.

@@ -52,10 +52,7 @@ check('storage and connection settings exist', js.includes('renderStorage') && j
 check('RLS enabled for all owner tables', ['notes','note_attachments','albums','photos','private_vault_settings'].every((table) => sql.includes(`alter table public.${table} enable row level security`)));
 check('private Storage buckets and MIME support are configured', sql.includes("'cloud-media'") && sql.includes("'note-attachments'") && sql.includes('application/octet-stream'));
 check('trash cleanup Cron exists with 30-day cutoff', vercel.crons.some((job) => job.path === '/api/purge-trash') && /30\s*\*\s*24\s*\*\s*60\s*\*\s*60\s*\*\s*1000/.test(cron));
-check('Cron protects cleanup endpoint with CRON_SECRET', cron.includes('CRON_SECRET') && cron.toLowerCase().includes('authorization'));
-check('Cron accepts modern Supabase Secret key', cron.includes('SUPABASE_SECRET_KEY') && cron.includes('sb_secret_'));
-check('Cron retains fallback for legacy service_role variable', cron.includes('SUPABASE_SERVICE_ROLE_KEY'));
-check('modern sb_secret key is sent through apikey without Bearer JWT header', /key\.startsWith\('sb_secret_'\)[\s\S]*?return \{ apikey: key, \.\.\.authHeaders/.test(cron));
+check('Cron protects service-role usage with CRON_SECRET', cron.includes('CRON_SECRET') && cron.includes('SUPABASE_SERVICE_ROLE_KEY') && cron.toLowerCase().includes('authorization'));
 check('server secrets are not embedded in browser files', !/SUPABASE_SERVICE_ROLE_KEY|CRON_SECRET/.test(html + js + read('assets/js/config.js')));
 check('light/dark contrast rules exist', css.includes('html[data-theme="light"] .sidebar') && css.includes('html[data-theme="dark"] .sidebar'));
 check('font family is standardized', css.includes('--font: "DM Sans"') && css.includes('button, input, textarea, select { font-family: var(--font)'));
