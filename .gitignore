@@ -1,8 +1,19 @@
-.DS_Store
-Thumbs.db
+# Secrets and local environment
 .env
 .env.*
 !.env.example
-.vercel
-node_modules/
+
+# Local Supabase/browser configuration
 assets/js/config.local.js
+
+# Dependencies and deployment metadata
+node_modules/
+.vercel/
+.DS_Store
+Thumbs.db
+
+# Local logs and test artifacts
+*.log
+coverage/
+playwright-report/
+test-results/

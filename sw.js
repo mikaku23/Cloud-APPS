@@ -1,13 +1,13 @@
-const CACHE_NAME = "aura-shell-v2";
+const CACHE_NAME = "cloudin-shell-v3";
 const APP_SHELL = [
   "/",
   "/manifest.webmanifest",
   "/assets/css/app.css",
   "/assets/js/config.js",
   "/assets/js/app.js",
-  "/assets/icons/aura-mark.svg",
-  "/assets/icons/aura-192.png",
-  "/assets/icons/aura-512.png"
+  "/assets/icons/cloudin-mark.svg",
+  "/assets/icons/cloudin-192.png",
+  "/assets/icons/cloudin-512.png"
 ];
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL)).then(() => self.skipWaiting()));

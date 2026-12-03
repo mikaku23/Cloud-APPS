@@ -5,8 +5,8 @@
  * Only the Supabase publishable/anon key belongs here; never use service_role.
  */
 (() => {
-  const local = window.AURA_LOCAL_CONFIG || {};
-  window.AURA_CONFIG = {
+  const local = window.CLOUDIN_LOCAL_CONFIG || window.AURA_LOCAL_CONFIG || {};
+  window.CLOUDIN_CONFIG = {
     url: local.url || "",
     anonKey: local.anonKey || "",
     async load() {

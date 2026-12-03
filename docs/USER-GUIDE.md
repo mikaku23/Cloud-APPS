@@ -1,0 +1,50 @@
+# Panduan penggunaan Cloud-in
+
+## Navigasi dan interaksi Liquid
+
+- Ketuk menu sidebar/dock untuk berpindah halaman.
+- Tekan dan tahan menu untuk membuka menu tindakan cepat.
+- Saat masih menahan, geser ke menu lain untuk berpindah dengan efek liquid.
+- Tekan dan tahan kartu catatan, media, tumpukan harian, atau album untuk membuka menu konteks.
+- Klik ikon plus pada dock untuk membuat catatan atau mengunggah media.
+
+## Catatan
+
+- Menu Catatan menampilkan catatan aktif.
+- Menu cepat Catatan menyediakan Catatan baru, Draf, Pinned catatan, Arsip, dan Sampah.
+- Tahan kartu catatan untuk menjadikannya draf, pinned, diarsipkan, atau dipindahkan ke sampah.
+- Lampiran tersimpan pada bucket private `note-attachments`.
+
+## Foto & video
+
+- Secara otomatis tersedia album Foto dan Video. File akan masuk ke album berdasarkan MIME type.
+- Tekan Album untuk membuat album tambahan.
+- Buka album untuk melihat tumpukan tanggal. Sampul menampilkan maksimal tiga media paling baru pada hari itu.
+- Buka tanggal untuk melihat semua media pada hari tersebut.
+- Tahan satu media untuk Detail, Pinned, Arsip, atau Hapus.
+- Tahan tumpukan tanggal untuk Pinned, Arsipkan semua, atau Hapus semua.
+- Tahan album untuk mengubah nama, Pinned, Arsip, Enkripsi, atau Hapus.
+- Tombol Unduh memungkinkan pemilihan hari pada tampilan tumpukan atau pemilihan file pada tampilan grid. Pilihan dikemas menjadi ZIP.
+
+## Pinned, Arsip, dan Sampah
+
+- Pinned menampilkan catatan serta tumpukan foto/video yang disematkan. Filter bisa memisahkan catatan dan media.
+- Menu cepat Pinned menyediakan Pinned catatan, Pinned foto, dan Pinned album.
+- Arsip dan Sampah menggabungkan catatan, media tunggal, tumpukan media per album/tanggal, serta album.
+- Sampah mempertahankan item hingga 30 hari. Penghapusan permanen dilakukan oleh Vercel Cron harian setelah konfigurasi server lengkap.
+
+## Ruang Pribadi
+
+- Tahan menu Foto & video lalu pilih Pribadi.
+- Buat PIN, password, atau pola 3×3 dan pertanyaan/jawaban pemulihan.
+- Buat album dengan opsi pribadi atau tahan album biasa lalu pilih Enkripsi.
+- File dienkripsi pada perangkat sebelum upload. Saat meninggalkan halaman pribadi, kunci dibersihkan dan akses berikutnya meminta kredensial lagi.
+- Bila lupa, gunakan pertanyaan keamanan untuk membuat kredensial baru.
+- Simpan kredensial dan jawaban pemulihan dengan aman. Keduanya tidak dapat diambil dari server.
+
+## Penyimpanan dan Pengaturan
+
+- Klik kartu Cloud storage di sidebar untuk melihat rincian ruang.
+- Saran file terbesar menampilkan kandidat yang dapat dipindahkan ke sampah. Periksa terlebih dahulu sebelum menghapus.
+- Pengaturan menyediakan tema, pratinjau perangkat, keamanan pribadi, kapasitas tampilan, tes koneksi database, logout, dan Danger Zone.
+- Logout tidak menghapus data cloud. Penghapusan seluruh data memerlukan konfirmasi dua kali.

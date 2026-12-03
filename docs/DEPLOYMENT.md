@@ -1,88 +1,109 @@
-# Setup Supabase, GitHub, dan Vercel
+# Panduan setup dan deploy Cloud-in
 
-## A. Buat project Supabase
+## Jika Supabase dan Vercel sudah pernah disiapkan
 
-1. Buka [Supabase Dashboard](https://supabase.com/dashboard), lalu buat project baru.
-2. Tunggu sampai status project siap.
-3. Masuk ke **SQL Editor → New query**.
-4. Buka file `supabase/schema.sql` di VS Code, salin seluruh isinya, tempel ke SQL Editor, lalu tekan **Run**.
-5. Pastikan tabel `notes`, `note_attachments`, dan `photos` muncul di Table Editor.
-6. Buka **Storage** dan pastikan bucket `cloud-photos` serta `note-attachments` tersedia. Keduanya harus Private, bukan Public.
+Tidak perlu membuat project Supabase atau project Vercel baru. Untuk memperbarui deployment AURA Cloud/Cloud-in yang sudah ada:
 
-Schema membuat RLS, policy tabel, policy Storage, trigger `updated_at`, serta RPC `get_photo_days()` untuk ringkasan galeri harian.
+1. **Backup dulu:** di Supabase, buat backup database jika project berisi data penting. Jangan hapus tabel atau bucket lama.
+2. **Migrasikan database:** buka `supabase/schema.sql` dari ZIP revisi, salin seluruh isinya ke SQL Editor pada project Supabase lama, lalu klik Run. Skrip ini memakai `create ... if not exists`, `alter ... add column if not exists`, dan policy yang di-recreate; tujuannya mempertahankan catatan/foto lama sambil menambahkan album, dukungan video, dan Private Vault. Tetap lakukan backup sebelum menjalankan migrasi.
+3. **Perbarui source:** ekstrak ZIP, salin seluruh isi folder `cloud-in` ke folder repository yang terhubung ke Vercel, timpa file versi lama, lalu commit dan push ke branch repository. Jangan commit `.env` atau `assets/js/config.local.js`.
+4. **Periksa Environment Variables di Vercel:** pastikan `SUPABASE_URL` dan `SUPABASE_PUBLISHABLE_KEY` sudah benar. Tambahkan `SUPABASE_SERVICE_ROLE_KEY` dan `CRON_SECRET` bila belum ada.
+5. **Redeploy:** setelah push, tunggu deployment otomatis Vercel selesai atau pilih Redeploy dari dashboard.
+6. **Perbarui Auth URL:** pastikan domain Vercel yang sama masih tercantum pada Supabase Authentication → URL Configuration (Site URL dan Redirect URLs).
+7. **Uji login dan data lama:** login dengan akun Admin yang sudah ada, pastikan catatan lama masih terlihat, lalu coba buat album dan unggah satu foto serta satu video uji.
 
-## B. Buat satu akun Admin
+`SUPABASE_SERVICE_ROLE_KEY` diisi dengan Supabase Secret key (`sb_secret_...`) atau legacy `service_role` key dan hanya boleh disimpan di Vercel server Environment Variables. `CRON_SECRET` adalah token acak panjang yang kamu buat sendiri; jangan masukkan keduanya ke GitHub atau browser. Setelah mengubah Environment Variables, lakukan redeploy agar function Vercel membaca nilainya.
 
-1. Buka **Authentication → Users**.
-2. Pilih **Add user** / **Create new user**.
-3. Masukkan email Admin dan password kuat. Simpan password secara aman; jangan masukkan ke file proyek.
-4. Bila tersedia, aktifkan status email confirmed untuk akun Admin yang dibuat manual.
-5. Buka **Authentication → Settings → User Signups** lalu nonaktifkan **Enable new user signups**.
-6. (Opsional) Jalankan `supabase/activate-admin.sql` untuk memeriksa identitas yang sudah dibuat.
+Jika URL deployment sebelumnya masih `https://cloud-apps.vercel.app`, kamu dapat mempertahankan URL itu; tidak perlu membuat domain baru selama project Vercel yang sama masih terhubung ke repository.
 
-Aplikasi tidak memiliki menu daftar akun. User yang dapat login hanyalah akun Auth yang sudah dibuat oleh pemilik project.
+---
 
-## C. Konfigurasi Vercel
+## 1. Buat project Supabase
 
-1. Push folder `aura-cloud` ke repository GitHub baru.
-2. Buka [Vercel Dashboard](https://vercel.com/dashboard) → **Add New → Project**.
-3. Import repository tersebut. Framework preset: **Other**.
-4. Root Directory harus menunjuk ke folder yang berisi `index.html`, `api/`, dan `vercel.json`.
-5. Build Command dan Output Directory boleh dibiarkan kosong/default; frontend tidak membutuhkan proses build.
-6. Buka **Project Settings → Environment Variables** dan tambahkan:
+1. Buka Supabase dan buat project baru.
+2. Simpan database password di password manager. Password ini tidak diperlukan di frontend.
+3. Buka **Project Settings → API** dan salin `Project URL` serta `Publishable key` (atau legacy anon key bila project masih menggunakannya).
 
-   | Name | Value |
+## 2. Import database dan Storage policy
+
+1. Buka project → **SQL Editor → New query**.
+2. Buka file `supabase/schema.sql` dari ZIP Cloud-in.
+3. Salin seluruh isinya ke SQL Editor lalu klik **Run**.
+4. Pastikan hasil pemeriksaan terakhir menunjukkan RLS aktif untuk tabel `notes`, `note_attachments`, `albums`, `photos`, dan `private_vault_settings`.
+5. Buka **Storage**. Bucket `cloud-media`, `cloud-photos`, dan `note-attachments` harus berstatus **Private**. Skema membuat bucket dan policy tersebut.
+
+`schema.sql` mempertahankan tabel catatan/foto dari versi sebelumnya, menambahkan tabel album dan pengaturan vault, dan mengaitkan foto lama yang belum memiliki album ke album default Foto.
+
+## 3. Buat akun Admin
+
+1. Buka **Authentication → Users → Add user**.
+2. Masukkan email dan password Admin.
+3. Pastikan akun dibuat dan dapat login.
+4. Buka **Authentication → URL Configuration**. Tambahkan domain Vercel ke Site URL dan Redirect URLs, misalnya `https://cloud-in.vercel.app/**` serta domain custom jika ada.
+5. Matikan **Allow new users to sign up / Enable sign ups** pada Authentication settings. Buat akun berikutnya hanya melalui dashboard Supabase.
+
+## 4. Upload ke GitHub
+
+1. Ekstrak ZIP.
+2. Buat repository GitHub baru, misalnya `cloud-in`.
+3. Upload semua isi folder proyek ke root repository.
+4. Jangan upload `.env`, `assets/js/config.local.js`, service-role key, database password, ataupun `CRON_SECRET`.
+5. `.gitignore` sudah mengecualikan file konfigurasi lokal dan environment file.
+
+## 5. Deploy ke Vercel
+
+1. Login ke Vercel dan pilih **Add New → Project**.
+2. Import repository GitHub `cloud-in`.
+3. Framework preset: **Other**. Build command dan output directory tidak diperlukan untuk frontend statis; `vercel.json` menangani routing dan fungsi API.
+4. Pada **Environment Variables**, masukkan:
+
+   | Variable | Value |
    |---|---|
-   | `SUPABASE_URL` | Project URL dari Supabase → Project Settings → API |
-   | `SUPABASE_PUBLISHABLE_KEY` | Publishable key (atau legacy anon key) dari Supabase → Project Settings → API |
+   | `SUPABASE_URL` | Project URL Supabase |
+   | `SUPABASE_PUBLISHABLE_KEY` | Publishable key Supabase |
+   | `SUPABASE_SERVICE_ROLE_KEY` | Supabase Secret key (`sb_secret_...`, disarankan) atau legacy `service_role`; server-only |
+   | `CRON_SECRET` | String acak panjang yang kamu buat sendiri; server-only |
 
-7. Pilih environment Production, Preview, dan Development sesuai kebutuhan. Klik Save.
-8. Jalankan Deploy / Redeploy agar function membaca environment variable terbaru.
+5. Tandai Production, Preview, dan Development sesuai kebutuhan. Dua variable terakhir hanya digunakan oleh API Cron dan jangan diekspos ke browser.
+6. Klik **Deploy**.
+7. Setelah berhasil, buka domain Vercel dan uji login, catatan, unggah foto, unggah video, album, dan unduh ZIP.
 
-`/api/config` mengirim kedua nilai tersebut ke browser. Publishable/anon key bukan secret; RLS adalah lapisan keamanan yang wajib.
+## 6. Aktifkan penghapusan otomatis 30 hari
 
-## D. Konfigurasi URL Auth
+`vercel.json` sudah mendaftarkan `/api/purge-trash` sekali sehari pada 03:17 UTC. Endpoint memeriksa `Authorization: Bearer <CRON_SECRET>` sebelum menggunakan `SUPABASE_SERVICE_ROLE_KEY` untuk membersihkan objek Storage dan baris database yang sudah berada di sampah selama 30 hari.
 
-Pada Supabase Dashboard buka **Authentication → URL Configuration**.
+- Pastikan `SUPABASE_SERVICE_ROLE_KEY` dan `CRON_SECRET` telah diisi di Vercel sebelum deployment.
+- Jangan menambahkan kedua nilai ini ke file frontend.
+- Kamu dapat memeriksa hasil Cron dari **Vercel → Project → Logs / Cron Jobs**.
+- Jika variabel server belum diisi, website tetap dapat dipakai, tetapi endpoint pembersihan akan merespons 503 dan pembersihan otomatis tidak aktif.
 
-- Site URL: domain produksi Vercel, misalnya `https://nama-project.vercel.app`.
-- Redirect URLs: tambahkan domain produksi dan URL preview/local yang memang digunakan, misalnya `https://nama-project.vercel.app/**` dan `http://localhost:5500/**`.
+## 7. Pasang sebagai aplikasi Chrome
 
-Sesuaikan domain dengan alamat aktual project. Jangan menyalin contoh URL secara mentah.
+1. Buka URL HTTPS Cloud-in melalui Chrome.
+2. Buka menu ⋮.
+3. Pilih **Install app** atau **Tambahkan ke layar utama**.
+4. Konfirmasi pemasangan.
+5. Jika perangkat masih memakai ikon aplikasi versi lama, hapus shortcut lama lalu pasang ulang setelah service worker dan manifest versi baru terunduh.
 
-## E. Pengujian setelah deploy
+## 8. Pengaturan tampilan dan kuota
 
-1. Buka URL Vercel. Halaman login AURA harus tampil.
-2. Login menggunakan akun Admin yang dibuat di Supabase.
-3. Buat catatan baru, ketik teks, lampirkan gambar, tutup, lalu buka kembali. Pastikan draf tersimpan.
-4. Klik Simpan catatan, sematkan, arsipkan, pulihkan dari Sampah, lalu uji hapus permanen menggunakan data uji.
-5. Unggah satu foto, kemudian pilih beberapa foto sekaligus.
-6. Pastikan foto dikelompokkan berdasarkan tanggal dan sampul harian menumpuk maksimal tiga foto.
-7. Buka satu hari, pilih beberapa foto, klik Konfirmasi, dan uji unduh ZIP.
-8. Kembali ke semua hari, pilih lebih dari satu hari, lalu uji unduh ZIP untuk semua foto hari tersebut.
-9. Coba pada Chrome desktop, Chrome Android, tablet, serta mode portrait/landscape.
-10. Pastikan browser private/incognito meminta login dan tidak menampilkan data sebelum autentikasi.
+- Tema terang/gelap tersimpan secara lokal pada perangkat.
+- Pratinjau Auto/Mobile/Tablet/Desktop hanya mengubah tampilan, tidak mengubah data.
+- Kapasitas pada menu Penyimpanan adalah kapasitas visual yang diatur pengguna. Sesuaikan di Pengaturan berdasarkan paket Supabase yang digunakan; jangan menganggapnya sebagai pembacaan kuota server secara real time.
 
-## F. Local development
+## 9. Pengujian setelah deploy
 
-```bash
-cp assets/js/config.local.example.js assets/js/config.local.js
-```
+Gunakan akun Admin dan tes setidaknya:
 
-Isi Supabase URL dan publishable/anon key di `assets/js/config.local.js`, lalu jalankan:
+1. Login, logout, dan login kembali.
+2. Membuat catatan, mengubahnya, membuat draf, pinned, arsip, sampah, dan pemulihan.
+3. Upload beberapa gambar ke album Foto.
+4. Upload satu atau lebih video ke album Video.
+5. Buka album, buka grup tanggal, tekan-tahan file dan album.
+6. Pilih beberapa hari/file dan unduh ZIP.
+7. Buat PIN/password/pola ruang pribadi, buat album private, unggah file, keluar dari ruang pribadi, lalu masuk ulang.
+8. Tes pertanyaan pemulihan ruang pribadi.
+9. Periksa status koneksi database pada Pengaturan.
+10. Hapus item uji dan pastikan pemulihan/retensi sampah berjalan.
 
-```bash
-python -m http.server 5500
-```
-
-Buka `http://localhost:5500`. File `config.local.js` diabaikan Git.
-
-## G. Update project
-
-```bash
-git add .
-git commit -m "feat: update AURA Cloud"
-git push
-```
-
-Vercel akan membuat deployment baru dari branch yang terhubung.
+Tes cloud nyata harus dilakukan pada project Supabase dan domain Vercel milik pemilik aplikasi; pemeriksaan lokal tidak dapat menggantikan pengujian akun dan Storage produksi.

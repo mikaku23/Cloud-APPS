@@ -1,8 +1,8 @@
-# AURA Cloud - UI system
+# Cloud-in — Sistem Antarmuka
 
 ## Brand direction
 
-- Brand: **AURA Cloud** — a personal cloud with a soft, liquid-glass identity.
+- Brand: **Cloud-in** — a personal cloud with a soft, liquid-glass identity.
 - Mark: an abstract water/glass loop built as SVG so it remains crisp as a favicon, app icon, or brand mark.
 - Typography: DM Sans with system fallbacks.
 - Light theme: pale blue-grey glass surfaces, deep blue text, cyan/blue/violet accents.
