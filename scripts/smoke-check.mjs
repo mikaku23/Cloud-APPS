@@ -38,6 +38,20 @@ const vercel = JSON.parse(read('vercel.json'));
 const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map((match) => match[1]);
 
 check('static HTML IDs are unique', new Set(ids).size === ids.length);
+check('navbar Select button is placed immediately before Online status', html.indexOf('id="topbarSelectButton"') >= 0 && html.indexOf('id="topbarSelectButton"') < html.indexOf('class="cloud-status"'));
+check('navbar has dedicated plus, Archive-restore, and Trash-empty controls', ['topbarAddButton','topbarArchiveRestoreButton','topbarTrashEmptyButton'].every((id)=>ids.includes(id)) && html.includes('data-action="archive-restore-all"') && html.includes('data-action="trash-empty-all"'));
+check('navbar add control is restricted to Notes/Drafts and Gallery views', /const canAddNote = view === "notes" \|\| view === "drafts";/.test(js) && /const canAddMedia = view === "gallery";/.test(js) && /add\.classList\.toggle\("is-hidden", !\(canAddNote \|\| canAddMedia\)\)/.test(js));
+check('Archive and Trash topbar controls are icon-only buttons', /id="topbarArchiveRestoreButton"[^>]*>\s*<span data-icon="refresh"><\/span>\s*<\/button>/.test(html) && /id="topbarTrashEmptyButton"[^>]*>\s*<span data-icon="trash"><\/span>\s*<\/button>/.test(html));
+check('gallery empty states direct users to navbar add instead of duplicate add buttons', js.includes('Gunakan tombol Tambah di navbar') && !js.includes('data-action="upload-photos">＋ Tambah foto'));
+check('gallery album root has a back control and preserves the originating library', js.includes('function addGalleryAlbumBackControl()') && js.includes('function returnToAlbumLibrary()') && js.includes('state.galleryRootMode = state.privateGallery ? "private"') && js.includes('data-action="gallery-album-back"'));
+check('day stacks provide parent-level back navigation in normal and Vault galleries', js.includes('data-action="gallery-back"') && js.includes('const backLabel = state.currentAlbum ? "Kembali ke album" : state.privateGallery ? "Kembali ke ruang pribadi"'));
+check('photo detail returns to the current gallery level', js.includes('data-action="close-modal" aria-label="Kembali ke galeri"') && js.includes('function renderLightbox'));
+check('Vault authentication resumes the exact pending media/day/album operation', js.includes('state.pendingVaultAction = { type, id }') && js.includes('if (pending.type === "media") return moveMediaToVault(pending.id)') && js.includes('if (pending.type === "day") return moveDayToVault(pending.id)') && js.includes('if (pending.type === "album") return encryptAlbum(pending.id)'));
+check('private media conversion marks rows encrypted and detaches them from public albums', js.includes('object_path:newPath,bucket_id:"cloud-media",is_encrypted:true') && js.includes('album_id:keepAlbum?item.album_id:null') && js.includes('await state.supabase.storage.from(sourceBucket).remove([item.object_path])'));
+check('media, day, and album transfer request authentication before moving content', js.includes('requestVaultForAction("media", id)') && js.includes('requestVaultForAction("day", dayKey)') && js.includes('requestVaultForAction("album", id)'));
+check('private upload menu remains separate from ordinary media upload menu', js.includes('Tambah foto / video pribadi') && js.includes('Tambah foto / video') && js.includes('upload-private-media'));
+check('small-screen cards use compact icon/placeholder treatment', css.includes('.media-placeholder') && css.includes('@media(max-width:600px)') && css.includes('.note-card-icon'));
+
 check('Cloud-in login, loading screen, and PWA mount points exist', ['appSplash','loginScreen','appShell','contextMenuRoot','modalRoot'].every((id) => ids.includes(id)));
 check('notes, gallery, storage, settings views and pinned filters exist', ['notesView','galleryView','storageView','settingsView','pinnedFilters','storageContent','settingsContent'].every((id) => ids.includes(id)));
 check('five main dock menu targets exist', ['notes','pinned','create','gallery','more'].every((name) => html.includes(`data-menu="${name}"`)));
@@ -51,7 +65,7 @@ check('leaving Vault scrubs decrypted metadata and temporary object URLs', js.in
 check('leaving Vault reloads normal gallery day groups', js.includes('Public gallery refresh after Vault') && /if \(leavingPrivate\) void loadPhotoDays\(\)/.test(js));
 check('bulk actions fetch large Trash datasets in stable pages', js.includes('async function fetchAllCloudRows(queryFactory, pageSize = 500)') && js.includes('.range(offset, offset + pageSize - 1)'));
 check('mixed cards anchor selection markers to the card', css.includes('.mixed-card { position:relative; }'));
-check('PWA shell cache is bumped for v1.6', read('sw.js').includes('cloudin-shell-v4'));
+check('PWA shell cache is bumped for v1.6.1', read('sw.js').includes('cloudin-shell-v5'));
 check('client and Cron cleanup exclude encrypted Vault files', js.includes('.eq("is_encrypted",false).lt("deleted_at",expired)') && cron.includes('is_encrypted=eq.false'));
 check('Vault media and day stacks cannot be sent to ordinary Archive or Trash', js.includes('Media pribadi') && js.includes('Tumpukan pribadi') && js.includes('if (media.is_encrypted)'));
 
@@ -67,12 +81,12 @@ check('existing encrypted rows have clear capture dates replaced by Vault-entry 
 check('moving media to Vault detaches it from public albums', js.includes('async function moveMediaToVault') && js.includes('album_id:keepAlbum?item.album_id:null') && js.includes('context-media-encrypt'));
 check('Vault conversion rolls back if the clear source object cannot be removed', js.includes('const rollback = {') && js.includes('discardError') && js.includes('salinan terenkripsi dibatalkan'));
 check('day stack can be moved into the Vault', js.includes('async function moveDayToVault') && js.includes('context-day-encrypt'));
-check('private Vault has its own upload control and input', html.includes('id="privateUploadButton"') && html.includes('id="privatePhotoInput"') && js.includes('action === \"upload-private-media\"'));
+check('Private Vault upload is provided by the shared topbar add menu and private file input', html.includes('id="topbarAddButton"') && html.includes('id="privatePhotoInput"') && js.includes('Tambah foto / video pribadi') && js.includes('action === \"upload-private-media\"'));
 check('ordinary archive and trash never render encrypted media', /const media = state\.allMedia\.filter\(\(item\) => !item\.is_encrypted/.test(js));
 check('daily RPC splits private and ordinary media', js.includes('p_private_only: privateOnly') && js.includes('p_unassigned_only: unassignedOnly') && /p\.is_encrypted\s*=\s*coalesce\(p_private_only, false\)/.test(sql));
 check('Vault metadata migration exists and is rerunnable', sql.includes('add column if not exists private_metadata text') && exists('supabase/migrations/20261204_cloudin_v16_private_bulk.sql'));
 check('archive and trash render notes, media, and album sections with media stack actions', js.includes('renderMixedState') && js.includes('mixed-grid') && js.includes('context-day-archive') && js.includes('context-day-trash'));
-check('bulk selection is available for notes, gallery, archive, and trash', html.includes('data-action="bulk-start-notes"') && html.includes('data-action="bulk-start-gallery"') && js.includes('function beginBulkSelection') && js.includes('function applyBulkAction'));
+check('bulk selection is launched from the navbar for notes, gallery, pinned, Archive, and Trash', html.includes('id="topbarSelectButton"') && html.includes('data-action="topbar-toggle-selection"') && js.includes('function toggleTopbarSelection') && js.includes('function beginBulkSelection') && js.includes('function applyBulkAction'));
 check('bulk selection has select-all and confirmed bulk actions', js.includes('bulk-select-all') && js.includes('confirmDialog(names[action]') && js.includes('bulk-apply'));
 check('Archive has restore-all and Trash has permanent empty-all controls', html.includes('data-action="archive-restore-all"') && html.includes('data-action="trash-empty-all"') && js.includes('async function restoreAllArchived') && js.includes('async function emptyTrashPermanently'));
 check('bulk permanent deletion removes storage objects before database rows', js.includes('async function removeMediaPermanently') && js.includes('storage.from(item.bucket_id||"cloud-media").remove'));
@@ -89,6 +103,7 @@ check('modern sb_secret key is sent through apikey without Bearer JWT header', /
 check('server secrets are not embedded in browser files', !/SUPABASE_SERVICE_ROLE_KEY|CRON_SECRET/.test(html + js + read('assets/js/config.js')));
 check('light/dark contrast rules exist', css.includes('html[data-theme="light"] .sidebar') && css.includes('html[data-theme="dark"] .sidebar'));
 check('font family is standardized', css.includes('--font: "DM Sans"') && css.includes('button, input, textarea, select { font-family: var(--font)'));
+check('package version is Cloud-in 1.6.1', JSON.parse(read('package.json')).version === '1.6.1');
 check('PWA manifest declares Cloud-in and maskable icons', manifest.name.includes('Cloud-in') && manifest.icons.some((icon) => icon.src.includes('cloudin-512') && icon.purpose.includes('maskable')));
 
 for (const [file, expected] of [['assets/icons/cloudin-192.png',192],['assets/icons/cloudin-512.png',512]]) {

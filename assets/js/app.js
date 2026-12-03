@@ -332,7 +332,7 @@ function renderNotes() {
   });
   if (!notes.length) {
     const messages = {
-      notes: ["✧", "Mulai dari satu catatan.", "Tulis ide, simpan informasi, atau lampirkan gambar yang ingin kamu ingat.", `<button class="primary-button liquid" data-action="new-note">＋ Catatan baru</button>`],
+      notes: [iconMarkup("note"), "Mulai dari satu catatan.", "Tulis ide, simpan informasi, atau lampirkan gambar yang ingin kamu ingat.", `<button class="primary-button liquid" data-action="new-note">${iconMarkup("plus")} Catatan baru</button>`],
       pinned: ["✧", "Belum ada yang disematkan.", "Sematkan catatan penting agar mudah ditemukan di sini.", ""],
       drafts: ["◷", "Draf masih kosong.", "Catatan yang belum kamu tandai selesai akan tersimpan di sini.", `<button class="primary-button liquid" data-action="new-note">＋ Buat draf</button>`],
       archive: ["▣", "Arsip masih kosong.", "Arsipkan catatan yang tidak perlu tampil di halaman utama.", ""],
@@ -350,7 +350,7 @@ function renderNoteCard(note) {
   const chip = note.deleted_at ? "Sampah" : note.is_draft ? "Draf" : tags[0] || (note.is_archived ? "Arsip" : "Catatan");
   const pin = note.is_pinned && !note.deleted_at ? `<span class="pin-mark" title="Disematkan">${iconMarkup("pin")}</span>` : "";
   return `<article class="note-card liquid" data-action="open-note" data-id="${escapeHTML(note.id)}" tabindex="0" role="button" aria-label="Buka catatan ${escapeHTML(note.title || "Tanpa judul")}">
-    <div class="note-card-head"><h3>${escapeHTML(note.title || "Catatan tanpa judul")}</h3>${pin}</div>
+    <div class="note-card-head"><span class="note-card-icon">${iconMarkup("note")}</span><h3>${escapeHTML(note.title || "Catatan tanpa judul")}</h3>${pin}</div>
     <p class="note-excerpt">${escapeHTML(text || (note.body_html ? "Konten catatan" : "Belum ada isi catatan."))}</p>
     <div class="note-card-foot"><span class="note-chip">${escapeHTML(chip)}</span><time>${escapeHTML(when)}</time></div>
   </article>`;
@@ -617,7 +617,7 @@ function renderGallery() {
   } else {
     const days = visiblePhotoDays();
     if (!days.length) {
-      container.innerHTML = emptyState("▧", "Galeri masih kosong.", "Unggah foto satu per satu atau pilih beberapa foto sekaligus. Foto akan dikelompokkan otomatis berdasarkan tanggal.", `<button class="primary-button liquid" data-action="upload-photos">＋ Tambah foto</button>`);
+      container.innerHTML = emptyState(iconMarkup("gallery"), "Galeri masih kosong.", "Gunakan tombol Tambah di navbar untuk mengunggah foto, video, atau membuat album.", "");
     } else {
       container.innerHTML = `<div class="gallery-days ${state.selectionMode ? "selection-mode" : ""}">${days.map(renderDayCard).join("")}</div>`;
     }
@@ -1049,7 +1049,8 @@ Object.assign(state, {
   pressInteraction: null, patternInput: [], storageQuotaBytes: Number(localStorage.getItem("cloudin-quota") || 2147483648),
   deviceMode: localStorage.getItem("cloudin-device") || "auto", storageStats: null,
   bulkMode: false, bulkScope: null, bulkSelection: new Map(),
-  contextMenuAnchor: null, suppressClickTarget: null, suppressClickUntil: 0, suppressNativeContextUntil: 0
+  contextMenuAnchor: null, suppressClickTarget: null, suppressClickUntil: 0, suppressNativeContextUntil: 0,
+  pendingVaultAction: null, galleryRootMode: null
 });
 
 const CLOUDIN_ICONS = {
@@ -1080,6 +1081,7 @@ const CLOUDIN_ICONS = {
   image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9" r="1.5"/><path d="m5 18 5-5 3 3 2-2 4 4"/>',
   file: '<path d="M7 3h7l5 5v13H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/><path d="M14 3v6h6M9 14h6m-6 4h6"/>',
   check: '<path d="m5 12 4 4L19 6"/>',
+  checkSquare: '<rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="m7.5 12 3 3 6-6"/>',
   close: '<path d="m6 6 12 12M18 6 6 18"/>'
 };
 function iconMarkup(name, className = "") {
@@ -1422,7 +1424,7 @@ renderGallery = function() {
   if (isDay) renderDayDetail();
   else {
     const days = visiblePhotoDays();
-    if (!days.length) container.innerHTML = emptyState(iconMarkup("gallery"), "Belum ada media di album ini.", "Tambahkan foto atau video. Semua media akan dikelompokkan berdasarkan tanggal.", `<button class="primary-button liquid" data-action="upload-photos">${iconMarkup("upload")} Tambah media</button>`);
+    if (!days.length) container.innerHTML = emptyState(iconMarkup("gallery"), "Album masih kosong.", "Gunakan tombol Tambah di navbar untuk memasukkan foto atau video ke album ini.", "");
     else container.innerHTML = `<div class="gallery-days ${state.selectionMode ? "selection-mode" : ""}">${days.map(renderDayCard).join("")}</div>`;
   }
   updateSelectionBar();
@@ -1488,7 +1490,8 @@ renderDayDetail = function() {
   const label = dateLabel(state.galleryDay);
   const total = state.dayPinnedOnly ? media.length : Number(state.photoDays.find((day) => day.day_key === state.galleryDay)?.photo_count || media.length);
   const itemType = state.currentAlbum?.media_type === "video" ? "video" : state.dayPinnedOnly ? "media" : "foto";
-  const heading = `<div class="gallery-day-heading"><button class="back-button liquid" data-action="gallery-back" aria-label="Kembali ke album">${iconMarkup("chevronLeft")}</button><div><h2>${escapeHTML(label)}</h2><p>${total} ${itemType} · ${escapeHTML(dateShort(state.galleryDay))}</p></div><button class="selection-cancel liquid ${state.selectionMode ? "" : "is-hidden"}" style="margin-left:auto" data-action="selection-cancel">Batal pilih</button></div>`;
+  const backLabel = state.currentAlbum ? "Kembali ke album" : state.privateGallery ? "Kembali ke ruang pribadi" : "Kembali ke galeri";
+  const heading = `<div class="gallery-day-heading"><button class="back-button liquid" data-action="gallery-back" aria-label="${backLabel}" title="${backLabel}">${iconMarkup("chevronLeft")}</button><div><h2>${escapeHTML(label)}</h2><p>${total} ${itemType} · ${escapeHTML(dateShort(state.galleryDay))}</p></div><button class="selection-cancel liquid ${state.selectionMode ? "" : "is-hidden"}" style="margin-left:auto" data-action="selection-cancel">Batal pilih</button></div>`;
   if (!media.length) container.innerHTML = `${heading}${emptyState(iconMarkup("gallery"), `Belum ada ${itemType} pada tanggal ini.`, "Tambahkan media untuk tanggal ini melalui tombol Tambah media.", "")}`;
   else container.innerHTML = `${heading}<div class="photo-grid ${state.selectionMode ? "selection-mode" : ""}">${media.map(renderPhotoCard).join("")}</div>`;
   $("#galleryLoadMore").classList.toggle("is-hidden", !state.dayHasMore);
@@ -1496,9 +1499,12 @@ renderDayDetail = function() {
 }
 renderPhotoCard = function(item) {
   const selected = state.selectedPhotos.has(item.id);
-  const visual = item.media_type === "video" ? `<video src="${escapeHTML(item.signedUrl || "")}" muted playsinline preload="metadata"></video><span class="media-type-badge">${iconMarkup("video")}</span>` : `<img src="${escapeHTML(item.signedUrl || "")}" alt="${escapeHTML(item.file_name)}" loading="lazy">`;
+  const visual = item.media_type === "video"
+    ? (item.signedUrl ? `<video src="${escapeHTML(item.signedUrl)}" muted playsinline preload="metadata"></video>` : `<span class="media-placeholder">${iconMarkup("video")}</span>`)
+    : (item.signedUrl ? `<img src="${escapeHTML(item.signedUrl)}" alt="${escapeHTML(item.file_name)}" loading="lazy">` : `<span class="media-placeholder">${iconMarkup("image")}</span>`);
+  const mediaBadge = item.media_type === "video" ? `<span class="media-type-badge">${iconMarkup("video")}</span>` : "";
   return `<article class="photo-card liquid ${selected ? "is-selected" : ""}" data-action="open-photo" data-id="${escapeHTML(item.id)}" data-context-type="media" data-context-id="${escapeHTML(item.id)}" tabindex="0" role="button" aria-label="Buka ${escapeHTML(item.file_name)}">
-    ${visual}<span class="photo-check" data-action="toggle-photo" data-id="${escapeHTML(item.id)}">${iconMarkup("check")}</span><span class="photo-time">${escapeHTML(formatTime(item.taken_at))}</span></article>`;
+    ${visual}${mediaBadge}<span class="photo-check" data-action="toggle-photo" data-id="${escapeHTML(item.id)}">${iconMarkup("check")}</span><span class="photo-time">${escapeHTML(formatTime(item.taken_at))}</span></article>`;
 }
 
 function pinnedMediaGroups() {
@@ -1802,7 +1808,7 @@ renderLightbox = function() {
   if (index < 0) return;
   const item = collection[index];
   const media = item.media_type === "video" ? `<video class="lightbox-video" src="${escapeHTML(item.signedUrl || "")}" controls playsinline></video>` : `<img src="${escapeHTML(item.signedUrl || "")}" alt="${escapeHTML(item.file_name)}">`;
-  setModal(`<div class="modal-head"><div><h2>${escapeHTML(item.file_name)}</h2><p>${escapeHTML(dateLabel(item.day_key))} · ${escapeHTML(formatTime(item.taken_at))} · ${humanSize(item.size_bytes)}</p></div><button class="modal-close" data-action="close-modal" aria-label="Tutup">×</button></div>
+  setModal(`<div class="modal-head"><div><h2>${escapeHTML(item.file_name)}</h2><p>${escapeHTML(dateLabel(item.day_key))} · ${escapeHTML(formatTime(item.taken_at))} · ${humanSize(item.size_bytes)}</p></div><button class="modal-close lightbox-back" data-action="close-modal" aria-label="Kembali ke galeri" title="Kembali ke galeri">${iconMarkup("chevronLeft")}</button></div>
     <div class="lightbox-image-wrap">${media}<button class="lightbox-nav prev" data-action="lightbox-prev" aria-label="Sebelumnya">‹</button><button class="lightbox-nav next" data-action="lightbox-next" aria-label="Berikutnya">›</button></div>
     <div class="modal-foot"><span class="lightbox-index">${index + 1} / ${collection.length}</span><div><button class="secondary-button liquid" data-action="download-one" data-id="${escapeHTML(item.id)}">${iconMarkup("download")} Unduh</button><button class="secondary-button liquid" data-action="archive-media" data-id="${escapeHTML(item.id)}">${iconMarkup("archive")} Arsip</button><button class="secondary-button liquid" data-action="trash-media" data-id="${escapeHTML(item.id)}">${iconMarkup("trash")} Hapus</button></div></div>`, "lightbox-card");
   hydrateIcons($("#modalRoot"));
@@ -2080,7 +2086,7 @@ function openCreateMenu(element) { openNavigationMenu(element||$("[data-menu='cr
 
 /* Click actions that are new in Cloud-in. The original note-editor handlers remain active. */
 const CLOUDIN_ACTIONS = new Set([
-  "open-create-menu","create-album","save-album","refresh-storage","settings-vault","test-connection","settings-logout","delete-all-data","save-vault-setup","vault-unlock","vault-forgot","vault-recover","pattern-dot","private-vault","pinned-albums","pinned-album-open","storage-trash-media","context-note-draft","context-note-pin","context-note-archive","context-note-unarchive","context-note-trash","context-note-restore","context-note-permanent","context-media-detail","context-media-archive","context-media-pin","context-media-unarchive","context-media-restore","context-day-pin","context-media-trash","context-media-permanent","context-day-archive","context-day-trash","context-album-rename","context-album-pin","context-album-archive","context-album-unarchive","context-album-restore","context-album-encrypt","context-album-trash","context-album-permanent","archive-media","trash-media","restore-media"
+  "open-create-menu","topbar-add","topbar-toggle-selection","gallery-album-back","create-private-album","create-album","save-album","refresh-storage","settings-vault","test-connection","settings-logout","delete-all-data","save-vault-setup","vault-unlock","vault-forgot","vault-recover","pattern-dot","private-vault","pinned-albums","pinned-album-open","storage-trash-media","context-note-draft","context-note-pin","context-note-archive","context-note-unarchive","context-note-trash","context-note-restore","context-note-permanent","context-media-detail","context-media-archive","context-media-pin","context-media-unarchive","context-media-restore","context-day-pin","context-media-trash","context-media-permanent","context-day-archive","context-day-trash","context-album-rename","context-album-pin","context-album-archive","context-album-unarchive","context-album-restore","context-album-encrypt","context-album-trash","context-album-permanent","archive-media","trash-media","restore-media"
 ]);
 [
   "refresh-storage","settings-vault","settings-logout","delete-all-data","test-connection",
@@ -2091,6 +2097,10 @@ const CLOUDIN_ACTIONS = new Set([
 async function handleCloudInAction(action,id,element,event) {
   switch(action){
     case "open-create-menu":openCreateMenu(element);break;
+    case "topbar-add":openTopbarAddMenu(element);break;
+    case "topbar-toggle-selection":toggleTopbarSelection();break;
+    case "gallery-album-back":await returnToAlbumLibrary();break;
+    case "create-private-album":createPrivateAlbum();break;
     case "create-album":createAlbum();break;
     case "save-album":await saveAlbum();break;
     case "refresh-storage":await refreshStorageStats();toast("Statistik penyimpanan diperbarui.");break;
@@ -2104,13 +2114,13 @@ async function handleCloudInAction(action,id,element,event) {
       if(mode==="pin"&&!/^\d{6,12}$/.test(credential))return $("#vaultMessage").textContent="PIN harus 6–12 angka.";
       if(mode==="password"&&credential.length<8)return $("#vaultMessage").textContent="Password minimal 8 karakter.";
       if(!question||answer.trim().length<3)return $("#vaultMessage").textContent="Isi pertanyaan dan jawaban pemulihan.";
-      try{await createVaultSetup(mode,credential,question,answer);clearModal();showPrivateVault();toast("Keamanan ruang pribadi berhasil dibuat.");}catch(error){$("#vaultMessage").textContent=error.message||"Gagal menyimpan keamanan.";}break;
+      try{await createVaultSetup(mode,credential,question,answer);clearModal();await completeVaultAuthentication();toast("Keamanan ruang pribadi berhasil dibuat.");}catch(error){$("#vaultMessage").textContent=error.message||"Gagal menyimpan keamanan.";}break;
     }
     case "vault-unlock":{
       const mode=state.vaultSettings.credential_mode;const credential=credentialForMode(mode);
       if(mode==="pattern"&&state.patternInput.length<4)return $("#vaultMessage").textContent="Masukkan pola minimal 4 titik.";
       if(!credential)return $("#vaultMessage").textContent="Masukkan kunci keamanan.";
-      try{await unlockVault(credential);clearModal();showPrivateVault();toast("Ruang pribadi berhasil dibuka.");}catch(_){$("#vaultMessage").textContent="Kunci tidak cocok. Coba lagi atau gunakan pemulihan.";}break;
+      try{await unlockVault(credential);clearModal();await completeVaultAuthentication();toast("Ruang pribadi berhasil dibuka.");}catch(_){$("#vaultMessage").textContent="Kunci tidak cocok. Coba lagi atau gunakan pemulihan.";}break;
     }
     case "vault-forgot":openVaultRecoveryModal();break;
     case "vault-recover":{
@@ -2121,7 +2131,7 @@ async function handleCloudInAction(action,id,element,event) {
       try{
         const key=await unlockVaultRecovery(answer);const main=await wrapVaultKey(await crypto.subtle.exportKey("raw",key),credential);
         const {error}=await state.supabase.from("private_vault_settings").update({credential_mode:mode,key_salt:main.salt,key_iv:main.iv,wrapped_key:main.wrapped}).eq("owner_id",state.user.id);
-        if(error)throw error;state.privateKey=key;state.privateUnlocked=true;await loadVaultSettings();clearModal();showPrivateVault();toast("Kunci baru berhasil disimpan.");
+        if(error)throw error;state.privateKey=key;state.privateUnlocked=true;await loadVaultSettings();clearModal();await completeVaultAuthentication();toast("Kunci baru berhasil disimpan.");
       }catch(error){$("#vaultMessage").textContent=error.message.includes("decrypt")?"Jawaban pemulihan tidak cocok.":error.message;}break;
     }
     case "pattern-dot":{
@@ -2377,6 +2387,7 @@ document.addEventListener("click", async (event) => {
   if (action === "open-album") {
     const album = state.albums.find((row) => row.id === id); if (!album) return;
     if (album.is_encrypted && (!state.privateUnlocked || !state.privateKey)) { await requireVault(); return; }
+    state.galleryRootMode = state.privateGallery ? "private" : (state.galleryMode || "albums");
     state.currentAlbum = album; state.privateGallery = Boolean(album.is_encrypted); state.galleryMode = "albums"; state.galleryDay = null; state.dayPinnedOnly = false; state.galleryDateFilter = "";
     await loadPhotoDays(); return;
   }
@@ -2424,6 +2435,7 @@ document.addEventListener("click", async (event) => {
       if (state.galleryReturnView === "pinned") { state.galleryReturnView = null; switchView("pinned"); }
       else renderGallery();
       break;
+    case "gallery-album-back": await returnToAlbumLibrary(); break;
     case "selection-cancel": cancelSelection(); break;
     case "selection-confirm": await confirmDownloadSelection(); break;
     case "load-more-photos": await loadDayPhotos(false); break;
@@ -2645,6 +2657,7 @@ loadDayPhotos = async function(reset = false) {
 showPrivateVault = async function() {
   if (!vaultIsOpen()) return openVaultUnlockModal();
   state.currentAlbum = null;
+  state.galleryRootMode = null;
   state.galleryDay = null;
   state.dayPhotos = [];
   state.dayPinnedOnly = false;
@@ -2656,6 +2669,37 @@ showPrivateVault = async function() {
   renderGallery();
 };
 
+// Resume the selected encryption operation only after PIN/password/pattern is valid.
+async function completeVaultAuthentication() {
+  const pending = state.pendingVaultAction;
+  state.pendingVaultAction = null;
+  if (!pending) return showPrivateVault();
+  if (pending.type === "media") return moveMediaToVault(pending.id);
+  if (pending.type === "day") return moveDayToVault(pending.id);
+  if (pending.type === "album") return encryptAlbum(pending.id);
+  return showPrivateVault();
+}
+async function requestVaultForAction(type, id) {
+  state.pendingVaultAction = { type, id };
+  await loadVaultSettings();
+  if (!state.vaultSettings) openVaultSetupModal();
+  else if (!vaultIsOpen()) openVaultUnlockModal();
+  else await completeVaultAuthentication();
+}
+async function returnToAlbumLibrary() {
+  const rootMode = state.galleryRootMode || (state.privateGallery ? "private" : "albums");
+  state.currentAlbum = null;
+  state.galleryDay = null;
+  state.dayPhotos = [];
+  state.dayPage = 0;
+  state.dayPinnedOnly = false;
+  state.galleryMode = rootMode;
+  state.privateGallery = rootMode === "private";
+  state.galleryRootMode = null;
+  await loadPhotoDays();
+  renderGallery();
+}
+
 function renderPrivateLibrary() {
   const container = $("#galleryContainer");
   const privateAlbums = state.albums.filter((album) => album.is_encrypted && !album.deleted_at && !album.is_archived);
@@ -2663,9 +2707,8 @@ function renderPrivateLibrary() {
   renderAlbumLibraryV152();
   const albumMarkup = privateAlbums.length ? container.innerHTML : "";
   const dayMarkup = looseDays.length ? `<section class="private-loose-media"><h2 class="content-subtitle">File pribadi</h2><div class="gallery-days">${looseDays.map(renderDayCard).join("")}</div></section>` : "";
-  const actions = `<div class="private-library-actions"><button class="secondary-button liquid" data-action="create-private-album">${iconMarkup("folderPlus")} Album pribadi</button></div>`;
   const albumsSection = albumMarkup ? `<section class="private-albums-section"><h2 class="content-subtitle">Album pribadi</h2>${albumMarkup}</section>` : "";
-  container.innerHTML = `${actions}${albumsSection}${dayMarkup}${!albumsSection&&!dayMarkup?emptyState(iconMarkup("lock"),"Ruang pribadi masih kosong.","Tambahkan media dari sini atau buat album pribadi. Hanya media yang ditambahkan dari ruang ini atau dipindahkan ke enkripsi yang akan tampil di sini.",""):""}`;
+  container.innerHTML = `${albumsSection}${dayMarkup}${!albumsSection&&!dayMarkup?emptyState(iconMarkup("lock"),"Ruang pribadi masih kosong.","Tambahkan foto, video, atau album pribadi melalui tombol Tambah pada navbar.",""):""}`;
   hydrateIcons(container);
   decorateBulkCards(container);
 }
@@ -2819,7 +2862,7 @@ encryptAlbum = async function(id) {
   const album=state.albums.find((item)=>item.id===id);
   if(!album)return;
   if(album.is_encrypted)return toast("Album ini sudah menjadi album pribadi.");
-  if(!vaultIsOpen()){await requireVault();return toast("Buka ruang pribadi, lalu ulangi tindakan Enkripsi album.","warning");}
+  if(!vaultIsOpen()){await requestVaultForAction("album", id);return;}
   const items=state.allMedia.filter((row)=>row.album_id===id&&!row.is_encrypted&&!row.deleted_at&&!row.is_archived);
   const ok=await confirmDialog("Enkripsi album?",`Album ${album.name} dan ${items.length} file di dalamnya akan dipindahkan ke Ruang pribadi. Nama file dan tipe MIME juga dienkripsi.`,"Enkripsi album");
   if(!ok)return;
@@ -2830,6 +2873,7 @@ encryptAlbum = async function(id) {
     const {error}=await state.supabase.from("albums").update({is_encrypted:true}).eq("id",id);if(error)throw error;
     await Promise.all([loadAlbums(),loadAllMedia()]);await loadPhotoDays();
     updateProgressDialog(100,"Album berhasil dienkripsi",`${done} file sekarang hanya dapat dibuka dari Ruang pribadi.`,true);
+    await showPrivateVault();
   }catch(error){
     // A partially encrypted album remains an ordinary album; successfully converted files are moved to the Vault root.
     if(completed.length){const {error:detachError}=await state.supabase.from("photos").update({album_id:null}).in("id",completed);if(detachError)console.warn("Detach partial Vault items:",detachError.message);}
@@ -2841,7 +2885,7 @@ encryptAlbum = async function(id) {
 async function moveMediaToVault(id) {
   const item = state.allMedia.find((row) => row.id === id);
   if (!item || item.is_encrypted || item.deleted_at || item.is_archived) return toast("Media ini tidak tersedia untuk dipindahkan ke ruang pribadi.","error");
-  if (!vaultIsOpen()) { await requireVault(); return toast("Buka ruang pribadi dengan PIN, lalu ulangi tindakan ini.","warning"); }
+  if (!vaultIsOpen()) { await requestVaultForAction("media", id); return; }
   const ok = await confirmDialog("Jadikan media pribadi?","Media akan dienkripsi dan dihapus dari album serta galeri biasa. Setelah dipindahkan, file hanya terlihat dari Ruang pribadi.","Enkripsi dan pindahkan");
   if (!ok) return;
   setProgressDialog("Mengenkripsi media",`Memindahkan ${item.file_name || "media"}...`,"File dienkripsi di perangkat sebelum objek biasa dihapus.");
@@ -2850,10 +2894,11 @@ async function moveMediaToVault(id) {
     await Promise.all([loadAllMedia(),loadAlbums()]);
     await loadPhotoDays();
     updateProgressDialog(100,"Media berhasil dijadikan pribadi","File tidak lagi muncul di galeri biasa.",true);
+    await showPrivateVault();
   } catch (error) { updateProgressDialog(100,"Enkripsi gagal",error.message||"Media tidak dapat dienkripsi.",false,true); }
 }
 async function moveDayToVault(dayKey) {
-  if (!vaultIsOpen()) { await requireVault(); return toast("Buka ruang pribadi dengan PIN, lalu ulangi tindakan ini.","warning"); }
+  if (!vaultIsOpen()) { await requestVaultForAction("day", dayKey); return; }
   let query = state.supabase.from("photos").select("*").eq("day_key",dayKey).eq("is_encrypted",false).is("deleted_at",null).eq("is_archived",false);
   if (state.currentAlbum?.id) query = query.eq("album_id",state.currentAlbum.id);
   if (state.dayPinnedOnly) query = query.eq("is_pinned",true);
@@ -2873,6 +2918,7 @@ async function moveDayToVault(dayKey) {
   await Promise.all([loadAllMedia(),loadAlbums()]);
   await loadPhotoDays();
   updateProgressDialog(100,failed?"Sebagian media belum dipindahkan":"Tumpukan berhasil dienkripsi",`${rows.length-failed} berhasil${failed?` · ${failed} gagal`:""}.`,!failed,Boolean(failed));
+  if (!failed) await showPrivateVault();
 }
 
 // Hide encrypted rows from public Archive/Trash even after Vault has been unlocked.
@@ -2888,6 +2934,61 @@ renderMixedState = function(view) {
   const content = section("Catatan",noteCards)+section("Foto & video",mediaCards)+section("Album",albumCards);
   return content || emptyState(iconMarkup(deleted?"trash":"archive"),deleted?"Sampah kosong.":"Arsip kosong.",deleted?"Item di sampah akan dihapus permanen setelah 30 hari.":"Catatan, media, dan album yang diarsipkan akan muncul di sini.","");
 };
+
+/* ------------------------------ Contextual topbar actions ------------------------------ */
+function updateTopbarControls() {
+  const select = $("#topbarSelectButton"), add = $("#topbarAddButton");
+  const restore = $("#topbarArchiveRestoreButton"), empty = $("#topbarTrashEmptyButton");
+  const view = state.activeView;
+  const selectable = ["notes","drafts","pinned","archive","trash"].includes(view) || view === "gallery";
+  const canAddNote = view === "notes" || view === "drafts";
+  const canAddMedia = view === "gallery";
+  if (select) {
+    select.classList.toggle("is-hidden", !selectable);
+    select.classList.toggle("is-active", Boolean(state.bulkMode));
+    select.innerHTML = `${iconMarkup(state.bulkMode ? "check" : "checkSquare")}<span class="topbar-tool-label">${state.bulkMode ? "Selesai" : "Pilih"}</span>`;
+    select.setAttribute("aria-label", state.bulkMode ? "Selesai memilih" : "Pilih item");
+  }
+  if (add) {
+    add.classList.toggle("is-hidden", !(canAddNote || canAddMedia));
+    const label = canAddNote ? "Catatan baru" : (state.privateGallery || state.currentAlbum?.is_encrypted) ? "Tambah pribadi" : "Tambah media";
+    add.innerHTML = `${iconMarkup("plus")}<span class="topbar-tool-label">${label}</span>`;
+    add.setAttribute("aria-label", canAddNote ? "Buat catatan baru" : "Tambah foto atau video");
+  }
+  restore?.classList.toggle("is-hidden", view !== "archive");
+  empty?.classList.toggle("is-hidden", view !== "trash");
+  $("#notesSelectButton")?.classList.add("is-hidden");
+  $("#gallerySelectButton")?.classList.add("is-hidden");
+  $("#archiveRestoreAllButton")?.classList.add("is-hidden");
+  $("#trashEmptyAllButton")?.classList.add("is-hidden");
+}
+function toggleTopbarSelection() {
+  if (state.bulkMode) return cancelBulkSelection();
+  if (state.activeView === "gallery") return beginBulkSelection("gallery");
+  if (["notes","drafts","pinned","archive","trash"].includes(state.activeView)) return beginBulkSelection(state.activeView);
+}
+function openTopbarAddMenu(anchor) {
+  if (["notes","drafts"].includes(state.activeView)) return createNote();
+  if (state.activeView !== "gallery") return;
+  const privateMode = Boolean(state.privateGallery || state.currentAlbum?.is_encrypted);
+  const entries = privateMode
+    ? [{label:"Tambah foto / video pribadi",action:"upload-private-media",icon:"lock"},{label:"Buat album pribadi",action:"create-private-album",icon:"folderPlus"}]
+    : [{label:"Tambah foto / video",action:"upload-photos",icon:"upload"},{label:"Buat album",action:"create-album",icon:"folderPlus"}];
+  createContextMenu(privateMode ? "Tambah ke Ruang pribadi" : "Tambah ke galeri", entries, anchor);
+}
+function addGalleryAlbumBackControl() {
+  const container = $("#galleryContainer");
+  if (!container || state.activeView !== "gallery" || !state.currentAlbum || state.galleryDay) {
+    container?.querySelector(":scope > .gallery-album-heading")?.remove();
+    return;
+  }
+  if (container.querySelector(":scope > .gallery-album-heading")) return;
+  const heading = document.createElement("div");
+  heading.className = "gallery-album-heading";
+  heading.innerHTML = `<button class="icon-button liquid" type="button" data-action="gallery-album-back" aria-label="Kembali ke album">${iconMarkup("chevronLeft")}</button><div><strong>${escapeHTML(state.currentAlbum.name || (state.currentAlbum.is_encrypted ? "Album pribadi" : "Album"))}</strong><small>${state.currentAlbum.is_encrypted ? "Ruang pribadi" : "Foto & video"}</small></div>`;
+  container.prepend(heading);
+  hydrateIcons(heading);
+}
 
 /* ------------------------------ Multi-select for notes, media, Archive and Trash ------------------------------ */
 function bulkKey(kind,id) { return `${kind}:${id}`; }
@@ -2946,18 +3047,19 @@ function updateEntityBulkBar() {
     ? [["Pulihkan","restore"],["Pindahkan ke sampah","trash"]]
     : view === "trash"
       ? [["Pulihkan","restore"],["Hapus permanen","permanent"]]
-      : [["Arsipkan","archive"],["Pindahkan ke sampah","trash"]];
+      : view === "vault"
+        ? [["Hapus permanen","permanent"]]
+        : [["Arsipkan","archive"],["Pindahkan ke sampah","trash"]];
   if (actions) actions.innerHTML = `<button class="secondary-button liquid" data-action="bulk-select-all">Pilih semua</button>${specs.map(([label,action])=>`<button class="${action==="permanent"?"danger-button":"secondary-button"} liquid" data-action="bulk-apply" data-bulk-action="${action}" ${selected.length?"":"disabled"}>${label}</button>`).join("")}`;
 }
 function renderBulkAwareNotes() {
   renderNotesV152();
-  const isArchive=state.activeView==="archive", isTrash=state.activeView==="trash";
-  $("#notesSelectButton")?.classList.toggle("is-hidden",!(state.activeView==="notes"||state.activeView==="drafts"||state.activeView==="pinned"||isArchive||isTrash));
-  if($("#notesSelectButton")) $("#notesSelectButton").textContent=state.bulkMode?"Mode pilih aktif":"Pilih";
-  $("#archiveRestoreAllButton")?.classList.toggle("is-hidden",!isArchive);
-  $("#trashEmptyAllButton")?.classList.toggle("is-hidden",!isTrash);
+  $("#notesSelectButton")?.classList.add("is-hidden");
+  $("#archiveRestoreAllButton")?.classList.add("is-hidden");
+  $("#trashEmptyAllButton")?.classList.add("is-hidden");
   decorateBulkCards($("#notesContainer"));
   updateEntityBulkBar();
+  updateTopbarControls();
 }
 renderNotes = renderBulkAwareNotes;
 function renderBulkAwareGallery() {
@@ -2966,21 +3068,22 @@ function renderBulkAwareGallery() {
 const renderGalleryV16Previous = renderGallery;
 renderGallery = function() {
   renderGalleryV16Previous();
-  const privateView=Boolean(state.privateGallery||state.currentAlbum?.is_encrypted);
-  $("#gallerySelectButton")?.classList.toggle("is-hidden",privateView);
+  $("#gallerySelectButton")?.classList.add("is-hidden");
   decorateBulkCards($("#galleryContainer"));
+  addGalleryAlbumBackControl();
   updateEntityBulkBar();
+  updateTopbarControls();
 };
 function beginBulkSelection(scope) {
   if (state.selectionMode) cancelSelection();
   state.bulkMode=true;
-  state.bulkScope=scope;
+  state.bulkScope=scope === "gallery" && (state.privateGallery || state.currentAlbum?.is_encrypted) ? "vault" : scope;
   state.bulkSelection=new Map();
   closeContextMenu();
   renderBulkScope();
 }
 function renderBulkScope() {
-  if (state.bulkScope==="gallery") renderGallery();
+  if (state.activeView === "gallery" || state.bulkScope === "gallery" || state.bulkScope === "vault") renderGallery();
   else renderNotes();
 }
 function cancelBulkSelection() {
@@ -3018,6 +3121,7 @@ async function removeMediaPermanently(id) {
 async function applyBulkAction(action) {
   const selected=[...state.bulkSelection.values()];
   if(!selected.length)return toast("Pilih setidaknya satu item.","warning");
+  if (state.bulkScope === "vault" && action !== "permanent") return toast("Media pribadi hanya dapat dihapus permanen dari dalam Vault.","warning");
   const names={archive:"Arsipkan item terpilih?",trash:"Pindahkan item terpilih ke sampah?",restore:"Pulihkan item terpilih?",permanent:"Hapus item terpilih secara permanen?"};
   const messages={archive:"Item yang dipilih akan dipindahkan ke Arsip.",trash:"Item yang dipilih akan masuk ke Sampah.",restore:"Item yang dipilih akan dikembalikan ke lokasi normal.",permanent:"File storage dan data terpilih akan dihapus. Tindakan ini tidak dapat dibatalkan."};
   const ok=await confirmDialog(names[action]||"Konfirmasi tindakan",`${messages[action]} Total ${selected.length} item.`,action==="permanent"?"Hapus permanen":action==="restore"?"Pulihkan":action==="archive"?"Arsipkan":"Pindahkan ke sampah");
@@ -3039,15 +3143,26 @@ async function applyBulkAction(action) {
           const {error}=await state.supabase.from("photos").update(patch).eq("id",item.id).eq("is_encrypted",false);if(error)throw error;
         }
       } else if(item.kind==="day") {
-        if(!["archive","trash"].includes(action)) continue;
-        let q=state.supabase.from("photos").update(action==="archive"?{is_archived:true}:{deleted_at:new Date().toISOString(),is_archived:false}).eq("day_key",item.id).eq("is_encrypted",false).is("deleted_at",null);
-        if(state.currentAlbum?.id)q=q.eq("album_id",state.currentAlbum.id);
-        if(state.dayPinnedOnly)q=q.eq("is_pinned",true);
-        const {error}=await q;if(error)throw error;
+        if (state.bulkScope === "vault" && action === "permanent") {
+          const media = await fetchAllCloudRows(() => state.supabase.from("photos")
+            .select("id,object_path,bucket_id").eq("day_key",item.id).eq("is_encrypted",true).is("deleted_at",null));
+          const buckets = new Map();
+          for (const row of media) { const bucket=row.bucket_id||"cloud-media"; if(!buckets.has(bucket))buckets.set(bucket,[]); buckets.get(bucket).push(row); }
+          for (const [bucket,rows] of buckets) for(let i=0;i<rows.length;i+=100){const {error}=await state.supabase.storage.from(bucket).remove(rows.slice(i,i+100).map(row=>row.object_path));if(error)throw error;}
+          const ids=media.map(row=>row.id);
+          for(let i=0;i<ids.length;i+=100){const {error}=await state.supabase.from("photos").delete().in("id",ids.slice(i,i+100)).eq("is_encrypted",true);if(error)throw error;}
+        } else {
+          if(!["archive","trash"].includes(action)) continue;
+          let q=state.supabase.from("photos").update(action==="archive"?{is_archived:true}:{deleted_at:new Date().toISOString(),is_archived:false}).eq("day_key",item.id).eq("is_encrypted",false).is("deleted_at",null);
+          if(state.currentAlbum?.id)q=q.eq("album_id",state.currentAlbum.id);
+          if(state.dayPinnedOnly)q=q.eq("is_pinned",true);
+          const {error}=await q;if(error)throw error;
+        }
       } else if(item.kind==="album") {
+        const privateOnly = state.bulkScope === "vault";
         if(action==="permanent"){
           const media = await fetchAllCloudRows(() => state.supabase.from("photos")
-            .select("id,object_path,bucket_id").eq("album_id",item.id).eq("is_encrypted",false));
+            .select("id,object_path,bucket_id").eq("album_id",item.id).eq("is_encrypted",privateOnly));
           const buckets = new Map();
           for (const row of media) { const bucket=row.bucket_id||"cloud-media"; if(!buckets.has(bucket))buckets.set(bucket,[]); buckets.get(bucket).push(row); }
           for (const [bucket,rows] of buckets) {
@@ -3055,8 +3170,8 @@ async function applyBulkAction(action) {
             for(let i=0;i<paths.length;i+=100){const {error}=await state.supabase.storage.from(bucket).remove(paths.slice(i,i+100));if(error)throw error;}
           }
           const mediaIds=media.map(row=>row.id);
-          for(let i=0;i<mediaIds.length;i+=100){const {error}=await state.supabase.from("photos").delete().in("id",mediaIds.slice(i,i+100)).eq("is_encrypted",false);if(error)throw error;}
-          const {error:delAlbum}=await state.supabase.from("albums").delete().eq("id",item.id).eq("is_encrypted",false);if(delAlbum)throw delAlbum;
+          for(let i=0;i<mediaIds.length;i+=100){const {error}=await state.supabase.from("photos").delete().in("id",mediaIds.slice(i,i+100)).eq("is_encrypted",privateOnly);if(error)throw error;}
+          const {error:delAlbum}=await state.supabase.from("albums").delete().eq("id",item.id).eq("is_encrypted",privateOnly);if(delAlbum)throw delAlbum;
         } else {
           const patch=action==="archive"?{is_archived:true}:action==="trash"?{deleted_at:new Date().toISOString(),is_archived:false}:{deleted_at:null,is_archived:false};
           const {error}=await state.supabase.from("albums").update(patch).eq("id",item.id).eq("is_encrypted",false);if(error)throw error;
@@ -3203,19 +3318,22 @@ pinnedMediaGroups = function() {
 const renderNotesBeforeBulkV16 = renderNotes;
 renderNotes = function() {
   renderNotesBeforeBulkV16();
-  const scope=state.activeView;
-  $("#notesSelectButton")?.classList.toggle("is-hidden",!(scope==="notes"||scope==="drafts"||scope==="pinned"||scope==="archive"||scope==="trash"));
-  if($("#notesSelectButton"))$("#notesSelectButton").textContent=state.bulkMode?"Pilih item":"Pilih";
-  $("#archiveRestoreAllButton")?.classList.toggle("is-hidden",scope!=="archive");
-  $("#trashEmptyAllButton")?.classList.toggle("is-hidden",scope!=="trash");
+  $("#notesSelectButton")?.classList.add("is-hidden");
+  $("#archiveRestoreAllButton")?.classList.add("is-hidden");
+  $("#trashEmptyAllButton")?.classList.add("is-hidden");
   decorateBulkCards($("#notesContainer"));
   updateEntityBulkBar();
+  updateTopbarControls();
 };
 
 // Capture phase owns all revision actions so the old click delegate cannot double-run them.
 document.addEventListener("click", async (event) => {
   const actionEl=event.target.closest("[data-action]");
   const action=actionEl?.dataset.action;
+  if (action === "topbar-toggle-selection") {event.preventDefault();event.stopImmediatePropagation();toggleTopbarSelection();return;}
+  if (action === "topbar-add") {event.preventDefault();event.stopImmediatePropagation();openTopbarAddMenu(actionEl);return;}
+  if (action === "gallery-album-back") {event.preventDefault();event.stopImmediatePropagation();await returnToAlbumLibrary();return;}
+  if (action === "close-modal" && state.pendingVaultAction) state.pendingVaultAction=null;
   if (action === "bulk-start-notes") {event.preventDefault();event.stopImmediatePropagation();beginBulkSelection(state.activeView);return;}
   if (action === "bulk-start-gallery") {event.preventDefault();event.stopImmediatePropagation();if(state.privateGallery||state.currentAlbum?.is_encrypted)return toast("Pemilihan massal galeri biasa tidak tersedia di ruang pribadi.","warning");beginBulkSelection("gallery");return;}
   if (action === "upload-private-media") {event.preventDefault();event.stopImmediatePropagation();openPrivateUploadPicker();return;}
@@ -3279,12 +3397,13 @@ switchView = function(view, load = true) {
   const result = switchViewBeforeVaultAndBulkCleanup(view, load);
   // Restore normal gallery day groups after leaving Vault (its prior list was private-only).
   if (leavingPrivate) void loadPhotoDays().catch((error) => console.warn("Public gallery refresh after Vault:", error));
+  updateTopbarControls();
   return result;
 };
 
 // Wrap the render functions once more after declarations so cards always receive select markers.
 const renderGalleryFinalBase = renderGallery;
-renderGallery = function() { renderGalleryFinalBase(); if(state.activeView==="gallery")decorateBulkCards($("#galleryContainer")); updateEntityBulkBar(); };
+renderGallery = function() { renderGalleryFinalBase(); if(state.activeView==="gallery"){decorateBulkCards($("#galleryContainer"));addGalleryAlbumBackControl();} updateEntityBulkBar(); updateTopbarControls(); };
 
 
 boot();

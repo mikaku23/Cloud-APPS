@@ -892,3 +892,60 @@ html[data-theme="dark"] .bulk-check{background:rgba(15,29,48,.96);color:#f1f7ff;
 
 /* Anchor multi-select markers to each mixed Archive/Trash card. */
 .mixed-card { position:relative; }
+
+/* Cloud-in v1.6.1: compact topbar actions and mobile-first media placeholders. */
+.topbar-tool-button,.topbar-add-button {
+  min-height:36px;display:inline-flex;align-items:center;justify-content:center;gap:7px;
+  padding:0 11px;border:1px solid var(--line);border-radius:12px;color:var(--ink);
+  background:var(--glass-strong);font-size:10px;font-weight:750;white-space:nowrap;cursor:pointer;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.62),0 4px 12px rgba(42,80,110,.05);
+  transition:transform .2s var(--ease-spring),background .2s,border-color .2s;
+}
+.topbar-tool-button .icon-svg,.topbar-add-button .icon-svg{width:16px;height:16px;flex:0 0 16px}
+.topbar-add-button{border-color:rgba(69,151,197,.24);background:linear-gradient(135deg,rgba(121,211,224,.23),rgba(143,151,229,.18));}
+.topbar-tool-button.is-active{color:var(--blue);border-color:rgba(72,169,189,.48);background:rgba(94,178,208,.15)}
+.topbar-actions{gap:9px}
+.gallery-album-heading{display:flex;align-items:center;gap:11px;margin:0 0 17px;padding:2px 0}
+.gallery-album-heading>div{min-width:0;display:grid;gap:3px}
+.gallery-album-heading strong{overflow:hidden;color:var(--ink);font-size:13px;font-weight:750;text-overflow:ellipsis;white-space:nowrap}
+.gallery-album-heading small{color:var(--muted2);font-size:9px}
+.gallery-album-heading .icon-button{flex:0 0 36px;color:var(--ink)}
+.note-card-head{align-items:center}
+.note-card-icon{width:29px;height:29px;flex:0 0 29px;display:grid;place-items:center;border:1px solid var(--edge);border-radius:10px;color:var(--blue);background:rgba(96,174,201,.11)}
+.note-card-icon .icon-svg{width:15px;height:15px}
+.note-card h3{flex:1;min-width:0}
+.media-placeholder{width:100%;height:100%;min-height:74px;display:grid;place-items:center;color:rgba(255,255,255,.94);background:linear-gradient(145deg,#4a90b5,#6978b1 66%,#8c80b7)}
+.media-placeholder .icon-svg{width:30px;height:30px;filter:drop-shadow(0 3px 6px rgba(0,0,0,.22))}
+.lightbox-back .icon-svg{width:18px;height:18px}
+html[data-theme="light"] .topbar-tool-button,html[data-theme="light"] .topbar-add-button{color:#121e2b}
+html[data-theme="dark"] .topbar-tool-button,html[data-theme="dark"] .topbar-add-button{color:#f4f8ff;border-color:rgba(196,222,244,.2);background:rgba(18,39,61,.78)}
+html[data-theme="dark"] .topbar-add-button{background:linear-gradient(135deg,rgba(57,145,185,.24),rgba(104,100,185,.24))}
+@media(max-width:600px){
+  .topbar{gap:6px;padding-inline:9px}
+  .topbar-left,.topbar-actions{gap:5px}
+  .topbar-tool-button,.topbar-add-button{width:34px;min-width:34px;height:34px;min-height:34px;padding:0;border-radius:11px;gap:0}
+  .topbar-tool-label{display:none}
+  .topbar-actions .cloud-status{gap:0;margin:0 1px}
+  .topbar-actions .cloud-status span{display:none}
+  .topbar-actions .icon-button{width:34px;height:34px;min-width:34px;border-radius:11px}
+  .topbar-actions .top-avatar{display:none}
+  .gallery-album-heading{margin-bottom:11px}
+  .gallery-album-heading strong{font-size:12px}
+  .note-card{min-height:132px;padding:12px;border-radius:15px}
+  .note-card-head{gap:7px}
+  .note-card-icon{width:25px;height:25px;flex-basis:25px;border-radius:8px}
+  .note-card-icon .icon-svg{width:13px;height:13px}
+  .note-card h3{font-size:12px;line-height:1.3}
+  .note-excerpt{margin:7px 0 11px;font-size:9px;line-height:1.5;-webkit-line-clamp:2}
+  .note-card-foot{font-size:8px}
+  .note-chip{padding:3px 6px;font-size:7px}
+  .media-placeholder{min-height:66px}
+  .media-placeholder .icon-svg{width:25px;height:25px}
+}
+@media(max-width:370px){
+  .topbar{padding-inline:7px}
+  .topbar-actions{gap:4px}
+  .topbar-tool-button,.topbar-add-button,.topbar-actions .icon-button{width:31px;min-width:31px;height:31px;min-height:31px}
+  .breadcrumb{gap:5px;font-size:7px}
+  .breadcrumb strong{font-size:9px}
+}

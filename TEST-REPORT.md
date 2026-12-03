@@ -1,6 +1,6 @@
 # Cloud-in — Test Report
 
-**Build:** Cloud-in 1.6.0 (Unified long-press menus, Private Vault separation, and bulk Archive/Trash actions)
+**Build:** Cloud-in 1.6.1 (Topbar selection, hierarchical gallery back-navigation, and Vault transfer continuation)
 
 ## Checks included in the project
 
@@ -8,7 +8,7 @@ Run `npm run check` from the project root. The script verifies required files, J
 
 ## Checks performed while assembling this revision
 
-- `npm run check` completed successfully: **78 assertions passed**, including six JavaScript syntax checks.
+- `npm run check` completed successfully: **92 assertions passed**, including six JavaScript syntax checks.
 - ZIP archive integrity was checked with Python `zipfile.testzip()` after packaging.
 
 - JavaScript syntax checks were run for the app module, configuration module, Vercel API handlers, and service worker after edits.
@@ -31,7 +31,7 @@ This workspace does not have access to the owner's Supabase project, Admin crede
 The UI and source are prepared for these flows, but a successful local syntax check is not proof that production integrations have passed. Follow `docs/DEPLOYMENT.md` and `docs/USER-GUIDE.md` for the live acceptance test.
 
 
-### v1.6.0 regression coverage
+### v1.6.1 regression coverage
 
 - A single unified opener handles pointer long-press and browser `contextmenu`, preventing native/JavaScript menu overlap; early browser events preserve drag navigation.
 - Context menus are idempotent for the same anchor; only one delegated pointerdown controller exists.
@@ -47,4 +47,17 @@ The UI and source are prepared for these flows, but a successful local syntax ch
 - Client-side and Vercel Cron trash cleanup exclude encrypted Vault media.
 - Private media/albums do not expose ordinary Archive/Trash actions.
 
-The 78 checks are local static/syntax regression checks. They do not replace live testing against the owner's Supabase project or device testing.
+The 92 checks are local static/syntax regression checks. They do not replace live testing against the owner's Supabase project or device testing.
+
+
+### v1.6.1 UI and navigation regression coverage
+
+- Select is positioned immediately before the Online connection indicator in the topbar.
+- The shared Add (+) control is shown only for Notes/Drafts and Photo/Video (including the private gallery); Archive and Trash use icon-only restore-all/permanent-delete controls.
+- Gallery empty states direct users to the topbar Add control instead of rendering duplicate upload buttons.
+- Back navigation follows the hierarchy from photo detail to day stack, from day stack to its album or gallery root, and from an album to the normal library or Private Vault root.
+- PIN/password/pattern authentication stores and resumes the exact pending single-media, day-stack, or album encryption operation.
+- Successful Vault transfer marks the row encrypted, detaches ordinary items from public albums, and removes the clear Storage object; the prior release's rollback guard remains in place.
+- Mobile note and media cards use compact icon/placeholder styles, and the PWA shell cache identifier is bumped to v5.
+
+No SQL migration is required when upgrading from v1.6.0 to v1.6.1 because this release does not change the database schema.

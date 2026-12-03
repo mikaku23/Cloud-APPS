@@ -1,7 +1,16 @@
-# Cloud-in 1.6.0 — Personal Cloud
+# Cloud-in 1.6.1 — Personal Cloud
 
 
 Cloud-in adalah personal cloud berbasis web yang dapat dipasang dari Chrome (PWA). Versi ini berfokus pada dua ruang utama: **Catatan** dan **Foto & Video**, dengan Supabase sebagai layanan autentikasi, database, dan object storage.
+
+## Catatan versi 1.6.1
+
+- Tombol Pilih berada di topbar tepat sebelum indikator Online.
+- Tombol Tambah terpusat di topbar pada Catatan/Draf dan Foto & Video, termasuk Vault.
+- Arsip dan Sampah menggunakan kontrol ikon untuk Pulihkan semua dan Hapus permanen.
+- Navigasi kembali Album → tumpukan tanggal → detail media mengikuti tingkat halaman sebelumnya.
+- Setelah PIN berhasil diverifikasi, aksi menjadikan media/tumpukan/album pribadi dilanjutkan otomatis.
+- Tidak ada migrasi SQL tambahan dari v1.6.0.
 
 ## Fitur utama
 

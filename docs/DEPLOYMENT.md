@@ -120,3 +120,18 @@ Tes cloud nyata harus dilakukan pada project Supabase dan domain Vercel milik pe
 5. Redeploy Vercel and test normal upload, Vault upload, conversion to private, Archive/Trash selection, and restore/permanent deletion.
 
 Private media uploads are encrypted in the browser and their filename/MIME metadata is encrypted separately. Ordinary albums and daily stacks query only `is_encrypted = false`; the Vault queries only `is_encrypted = true`.
+
+
+## Upgrade from Cloud-in v1.6.0 to v1.6.1
+
+Version 1.6.1 changes navigation, topbar actions, gallery back-navigation, and the post-authentication continuation of Vault encryption actions. It does **not** change the database schema, Storage bucket layout, or Environment Variable names. No SQL migration is required when upgrading from v1.6.0.
+
+1. Keep the existing Supabase project and data. A database backup is still recommended before any production update.
+2. Replace the GitHub repository files with the contents of the `cloud-in` folder from the v1.6.1 ZIP. Do not upload `.env` or local configuration files.
+3. Keep the existing Vercel Production variables: `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, and `CRON_SECRET`.
+4. Commit and push the replacement files to the connected GitHub branch.
+5. In Vercel, confirm the new deployment is Ready. If automatic deployment is disabled, redeploy manually.
+6. Close and reopen the installed PWA or refresh the website. The service-worker cache was bumped to `cloudin-shell-v5` so clients can fetch the new assets.
+7. Verify the navbar Select/Add buttons, Archive restore-all, Trash permanent-delete, album/day/photo back navigation, and moving a normal photo, day stack, and album into the Vault after unlocking.
+
+Do not run `supabase/schema.sql` or the v1.6.0 migration again for this UI-only update.

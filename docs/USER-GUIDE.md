@@ -6,7 +6,9 @@
 - Tekan dan tahan menu untuk membuka menu tindakan cepat.
 - Saat masih menahan, geser ke menu lain untuk berpindah dengan efek liquid.
 - Tekan dan tahan kartu catatan, media, tumpukan harian, atau album untuk membuka menu konteks.
-- Klik ikon plus pada dock untuk membuat catatan atau mengunggah media.
+- Gunakan tombol **Pilih** pada topbar untuk memilih banyak item. Tombol ini berada di sebelah kiri indikator koneksi.
+- Tombol **Tambah (+)** pada topbar hanya tampil di Catatan/Draf dan Foto & Video, termasuk Ruang Pribadi.
+- Di Arsip hanya tersedia aksi ikon **Pulihkan semua**; di Sampah hanya tersedia aksi ikon **Hapus permanen**. Operasi massal tetap memakai tombol Pilih dan dialog konfirmasi.
 
 ## Catatan
 
@@ -19,8 +21,9 @@
 
 - Secara otomatis tersedia album Foto dan Video. File akan masuk ke album berdasarkan MIME type.
 - Tekan Album untuk membuat album tambahan.
-- Buka album untuk melihat tumpukan tanggal. Sampul menampilkan maksimal tiga media paling baru pada hari itu.
-- Buka tanggal untuk melihat semua media pada hari tersebut.
+- Buka album untuk melihat tumpukan tanggal. Sampul menampilkan maksimal tiga media paling baru pada hari itu. Tombol kembali di bagian atas mengarah ke pustaka album.
+- Buka tanggal untuk melihat semua media pada hari tersebut. Tombol kembali mengarah ke album yang sedang dibuka, atau ke pustaka Foto/Video jika tidak sedang berada di album.
+- Buka media untuk melihat detail; tombol kembali menutup detail dan kembali ke tumpukan tanggal.
 - Tahan satu media untuk Detail, Pinned, Arsip, atau Hapus.
 - Tahan tumpukan tanggal untuk Pinned, Arsipkan semua, atau Hapus semua.
 - Tahan album untuk mengubah nama, Pinned, Arsip, Enkripsi, atau Hapus.
@@ -59,10 +62,10 @@
 
 ## Pemilihan massal
 
-1. Tekan **Pilih** pada halaman Catatan atau Foto & Video, atau pilih **Pilih** pada halaman Arsip/Sampah.
+1. Tekan **Pilih** pada topbar di halaman Catatan, Foto & Video, Pinned, Arsip, atau Sampah.
 2. Ketuk kartu untuk menandai atau membatalkan tanda. Tombol **Pilih semua** menandai semua item yang terlihat pada halaman tersebut.
 3. Gunakan Arsipkan, Pindahkan ke sampah, Pulihkan, atau Hapus permanen. Tindakan selalu meminta konfirmasi sebelum dikirim.
-4. Pada Arsip tersedia **Kembalikan semua**; pada Sampah tersedia **Hapus semua permanen**.
+4. Pada Arsip tersedia tombol ikon **Pulihkan semua**; pada Sampah tersedia tombol ikon **Hapus permanen**.
 
 
 ## Memilih dan mengelola banyak item
