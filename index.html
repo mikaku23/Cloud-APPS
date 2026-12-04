@@ -9,13 +9,13 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Cloud-in">
   <link rel="manifest" href="/manifest.webmanifest">
-  <link rel="icon" href="/assets/icons/cloudin-mark.svg" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="/assets/icons/cloudin-192.png">
+  <link rel="icon" href="/assets/icons/cloudin-favicon-192.png?v=1.9.1" type="image/png" sizes="192x192">
+  <link rel="apple-touch-icon" href="/assets/icons/cloudin-192.png?v=1.9.1">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;650;700;750;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/assets/css/app.css?v=1.8.3">
-  <title>Cloud-in — Personal Cloud</title>
+  <link rel="stylesheet" href="/assets/css/app.css?v=1.9.1">
+  <title>Cloud-in — Your Personal Cloud</title>
 </head>
 <body>
   <div class="ambient ambient-a" aria-hidden="true"></div>
@@ -26,7 +26,7 @@
     <div class="login-layout">
       <div class="login-story">
         <a class="brand brand-large" href="#" aria-label="Cloud-in">
-          <span class="brand-mark"><img src="/assets/icons/cloudin-mark.svg" alt=""></span>
+          <span class="brand-mark"><img src="/assets/icons/cloudin-512.png" alt=""></span>
           <span><strong>Cloud-in</strong><small>PERSONAL CLOUD</small></span>
         </a>
         <div class="login-copy">
@@ -45,7 +45,7 @@
       <div class="login-panel-wrap">
         <div class="login-panel glass-panel">
           <div class="mobile-brand brand">
-            <span class="brand-mark"><img src="/assets/icons/cloudin-mark.svg" alt=""></span><span><strong>Cloud-in</strong><small>PERSONAL CLOUD</small></span>
+            <span class="brand-mark"><img src="/assets/icons/cloudin-512.png" alt=""></span><span><strong>Cloud-in</strong><small>PERSONAL CLOUD</small></span>
           </div>
           <div class="login-heading"><span class="eyebrow">WELCOME BACK</span><h2>Masuk ke <em>ruangmu.</em></h2><p>Gunakan akun Admin untuk melanjutkan.</p></div>
           <form id="loginForm" class="login-form" autocomplete="on">
@@ -68,19 +68,20 @@
   <div id="appShell" class="app-shell is-hidden">
     <aside class="sidebar glass-panel" id="sidebar">
       <a class="brand" href="#home" aria-label="Cloud-in beranda">
-        <span class="brand-mark"><img src="/assets/icons/cloudin-mark.svg" alt=""></span>
+        <span class="brand-mark"><img src="/assets/icons/cloudin-512.png" alt=""></span>
         <span><strong>Cloud-in</strong><small>PERSONAL CLOUD</small></span>
       </a>
       <div class="sidebar-caption">RUANG KERJA</div>
       <nav class="side-nav" aria-label="Navigasi utama">
-        <button type="button" class="nav-link is-active liquid" data-view="notes" data-menu="notes"><span class="nav-icon" data-icon="note"></span><span>Catatan</span><span class="nav-count" id="notesCount">0</span><span id="draftsCount" class="is-hidden">0</span></button>
+        <button type="button" class="nav-link is-active liquid" data-view="dashboard"><span class="nav-icon" data-icon="home"></span><span>Dashboard</span></button>
+        <button type="button" class="nav-link liquid" data-view="notes" data-menu="notes"><span class="nav-icon" data-icon="note"></span><span>Catatan</span><span class="nav-count" id="notesCount">0</span><span id="draftsCount" class="is-hidden">0</span></button>
         <button type="button" class="nav-link liquid" data-view="pinned" data-menu="pinned"><span class="nav-icon" data-icon="pin"></span><span>Pinned</span></button>
         <button type="button" class="nav-link liquid" data-view="gallery" data-menu="gallery"><span class="nav-icon" data-icon="gallery"></span><span>Foto &amp; video</span><span class="nav-count" id="photosCount">0</span></button>
-        <button type="button" class="nav-link liquid" data-view="storage" data-menu="storage"><span class="nav-icon" data-icon="cloud"></span><span>Penyimpanan</span></button>
         <button type="button" class="nav-link liquid" data-view="finance" data-menu="finance"><span class="nav-icon" data-icon="wallet"></span><span>Keuangan</span></button>
         <button type="button" class="nav-link liquid" data-view="assistant" data-menu="assistant"><span class="nav-icon" data-icon="sparkles"></span><span>Asisten AI</span><span class="nav-tag">AI</span></button>
         <div class="nav-separator"></div>
         <div class="sidebar-caption">PENGELOLAAN</div>
+        <button type="button" class="nav-link liquid" data-view="storage" data-menu="storage"><span class="nav-icon" data-icon="cloud"></span><span>Penyimpanan</span></button>
         <button type="button" class="nav-link liquid" data-view="archive" data-menu="archive"><span class="nav-icon" data-icon="archive"></span><span>Arsip</span></button>
         <button type="button" class="nav-link liquid" data-view="trash" data-menu="trash"><span class="nav-icon" data-icon="trash"></span><span>Sampah</span><span class="nav-count" id="trashCount">0</span></button>
         <button type="button" class="nav-link liquid" data-view="settings" data-menu="settings"><span class="nav-icon" data-icon="settings"></span><span>Pengaturan</span></button>
@@ -118,6 +119,10 @@
       </header>
 
       <main class="content-area" id="contentArea">
+        <section id="dashboardView" class="view-panel is-hidden">
+          <div class="page-intro dashboard-intro"><div><span class="eyebrow">YOUR PERSONAL SPACE</span><h1>Selamat datang di <em>Cloud-in.</em></h1><p>Semua hal penting, tersusun rapi dalam satu ruang.</p></div><span class="dashboard-date" id="dashboardDate"></span></div>
+          <div id="dashboardContent" class="dashboard-content"><div class="loading-state"><span class="loader"></span><p>Menyiapkan dashboard...</p></div></div>
+        </section>
         <section id="notesView" class="view-panel">
           <div class="page-intro">
             <div><span class="eyebrow" id="notesEyebrow">YOUR THOUGHTS, YOUR SPACE</span><h1 id="notesHeading">Catatan <em>pribadi.</em></h1><p id="notesSubheading">Simpan ide, rencana, dan hal penting dalam satu tempat.</p></div>
@@ -164,10 +169,10 @@
       </main>
 
       <nav class="mobile-dock glass-panel" aria-label="Navigasi bawah">
-        <button class="dock-btn is-active liquid" data-view="notes" data-menu="notes"><span data-icon="note"></span><small>Catatan</small></button>
-        <button class="dock-btn liquid" data-view="pinned" data-menu="pinned"><span data-icon="pin"></span><small>Pinned</small></button>
+        <button class="dock-btn is-active liquid" data-view="dashboard" aria-label="Dashboard"><span data-icon="home"></span><small>Dashboard</small></button>
+        <button class="dock-btn liquid" data-action="toggle-primary-menu" data-menu="menu" aria-label="Buka menu"><span data-icon="layoutGrid"></span><small>Menu</small></button>
         <button class="dock-create liquid" data-action="open-create-menu" data-menu="create" aria-label="Tambah"><span data-icon="plus"></span></button>
-        <button class="dock-btn liquid" data-view="gallery" data-menu="gallery"><span data-icon="gallery"></span><small>Foto</small></button>
+        <button class="dock-btn liquid" data-view="pinned" data-menu="pinned"><span data-icon="pin"></span><small>Pinned</small></button>
         <button class="dock-btn liquid" data-action="toggle-more" data-menu="more"><span data-icon="more"></span><small>Lainnya</small></button>
       </nav>
     </div>
@@ -182,11 +187,12 @@
 
   <div id="modalRoot"></div>
   <div id="contextMenuRoot"></div>
+  <div id="floatingResultRoot" aria-live="polite"></div>
   <div id="appSplash" class="app-splash" aria-hidden="true"><div class="splash-mark"><img src="/assets/icons/cloudin-512.png" alt=""></div><span>Cloud-in</span><div class="splash-loader"><i></i></div></div>
   <div id="toastStack" class="toast-stack" aria-live="polite" aria-atomic="true"></div>
 
-  <script src="/assets/js/config.local.js?v=1.8.3" onerror="this.remove()"></script>
-  <script src="/assets/js/config.js?v=1.8.3"></script>
-  <script type="module" src="/assets/js/app.js?v=1.8.3"></script>
+  <script src="/assets/js/config.local.js?v=1.9.1" onerror="this.remove()"></script>
+  <script src="/assets/js/config.js?v=1.9.1"></script>
+  <script type="module" src="/assets/js/app.js?v=1.9.1"></script>
 </body>
 </html>

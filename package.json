@@ -1,9 +1,9 @@
 {
   "name": "aura-cloud-personal-cloud",
-  "version": "1.8.3",
+  "version": "1.9.1",
   "private": true,
   "type": "module",
-  "description": "Personal cloud with notes, media, private vault, personal finance, and server-side AI assistant.",
+  "description": "Personal cloud with dashboard, notes, media, private vault, finance, and AI assistant.",
   "scripts": {
     "check": "node scripts/smoke-check.mjs",
     "check:syntax": "node --check assets/js/app.js && node --check assets/js/config.js && node --check api/config.js && node --check api/purge-trash.js && node --check api/assistant.js"

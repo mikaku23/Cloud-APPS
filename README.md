@@ -1,3 +1,17 @@
+# Aura Cloud / Cloud-in — v1.9.1
+
+Versi ini mempertahankan seluruh modul Cloud-in sebelumnya dan menyempurnakan dock, animasi liquid, chat AI mobile, serta notifikasi hasil Smart Cleanup.
+
+## Perubahan v1.9.1
+- Ikon aplikasi menggunakan artwork awan liquid yang diberikan pemilik proyek; favicon menggunakan versi lingkaran transparan.
+- Dock mobile: Dashboard, Menu, Tambah, Pinned, Lainnya.
+- Menu tahan untuk Finance dan AI; penyimpanan berada dalam kelompok Pengelolaan.
+- Dashboard menjadi halaman default dan halaman terakhir dipulihkan setelah refresh.
+- Bahasa antarmuka Indonesia/English melalui Pengaturan.
+- Hasil analisis AI penyimpanan tampil sebagai notifikasi kaca mengambang yang dapat dibuka dan ditutup dengan klik luar.
+- Chat AI mobile memakai tinggi adaptif agar kolom pesan dan composer tetap terlihat di atas dock.
+- Context menu memperoleh animasi buka/tutup berbasis anchor, dengan dukungan prefers-reduced-motion.
+
 # Aura Cloud / Cloud-in 1.8.3 — Personal Cloud
 
 Aura Cloud (nama aplikasi: **Cloud-in**) adalah personal cloud berbasis web yang dapat dipasang dari Chrome sebagai PWA. Aplikasi menggabungkan Catatan, Foto & Video, Private Vault, Penyimpanan, Keuangan, dan Asisten AI dalam satu aplikasi responsif.

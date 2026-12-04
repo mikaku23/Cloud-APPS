@@ -1,11 +1,11 @@
-const CACHE_NAME = "cloudin-shell-v12";
+const CACHE_NAME = "cloudin-shell-v14";
 const APP_SHELL = [
   "/",
   "/manifest.webmanifest",
-  "/assets/css/app.css?v=1.8.3",
-  "/assets/js/config.js?v=1.8.3",
-  "/assets/js/app.js?v=1.8.3",
-  "/assets/icons/cloudin-mark.svg",
+  "/assets/css/app.css?v=1.9.1",
+  "/assets/js/config.js?v=1.9.1",
+  "/assets/js/app.js?v=1.9.1",
+  "/assets/icons/cloudin-favicon-192.png",
   "/assets/icons/cloudin-192.png",
   "/assets/icons/cloudin-512.png"
 ];

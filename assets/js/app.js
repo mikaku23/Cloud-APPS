@@ -34,6 +34,7 @@ const state = {
 };
 
 const viewTitles = {
+  dashboard: ["Dashboard", "YOUR PERSONAL SPACE", "Dashboard", "Semua yang penting dalam satu tempat."],
   notes: ["Catatan", "YOUR THOUGHTS, YOUR SPACE", "Catatan", "Semua yang ingin kamu simpan."],
   pinned: ["Disematkan", "QUICK ACCESS", "Disematkan", "Hal penting yang selalu ingin kamu temukan."],
   drafts: ["Draf", "WORK IN PROGRESS", "Draf", "Catatan yang masih kamu susun."],
@@ -1091,7 +1092,10 @@ const CLOUDIN_ICONS = {
   file: '<path d="M7 3h7l5 5v13H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/><path d="M14 3v6h6M9 14h6m-6 4h6"/>',
   check: '<path d="m5 12 4 4L19 6"/>',
   checkSquare: '<rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="m7.5 12 3 3 6-6"/>',
-  close: '<path d="m6 6 12 12M18 6 6 18"/>'
+  close: '<path d="m6 6 12 12M18 6 6 18"/>',
+  home: '<path d="m3 10 9-7 9 7v10a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 20Z"/><path d="M9 21v-7h6v7"/>',
+  layoutGrid: '<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>',
+  walletCards: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18M7 15h4"/>'
 };
 function iconMarkup(name, className = "") {
   const paths = CLOUDIN_ICONS[name] || CLOUDIN_ICONS.file;
@@ -1178,7 +1182,9 @@ enterWorkspace = async function(user) {
   await Promise.all([loadNotes(), loadAllMedia(), loadAlbums(), loadVaultSettings()]);
   await Promise.all([loadPhotoDays(), refreshStorageStats(), purgeExpiredTrashClient()]);
   applyDeviceMode(state.deviceMode);
-  switchView("notes", false);
+  const allowedLastViews=["dashboard","notes","pinned","drafts","gallery","storage","finance","assistant","archive","trash","settings"];
+  const lastView=localStorage.getItem("cloudin-last-view");
+  switchView(allowedLastViews.includes(lastView)?lastView:"dashboard", true);
 }
 logout = async function() {
   const confirmed = await confirmDialog("Keluar dari Cloud-in?", "Akun akan keluar dari perangkat ini. Semua catatan, album, foto, dan video tetap tersimpan di cloud.", "Ya, logout");
@@ -1970,6 +1976,7 @@ function renderSettings() {
   const vaultLabel=state.vaultSettings?"Keamanan telah dibuat":"Belum ada kunci pribadi";
   const connection= navigator.onLine ? "Terhubung ke internet" : "Perangkat sedang offline";
   $("#settingsContent").innerHTML=`<div class="settings-grid"><section class="settings-card glass-panel"><div class="settings-card-title">${iconMarkup("sun")}<div><strong>Tampilan</strong><small>Tema dan tata letak perangkat</small></div></div><div class="settings-row"><span>Mode warna</span><div class="segmented-filter"><button data-theme-choice="light" class="${state.localTheme==="light"?"is-selected":""}">Terang</button><button data-theme-choice="dark" class="${state.localTheme==="dark"?"is-selected":""}">Gelap</button></div></div><div class="settings-row"><span>Pratinjau perangkat</span><select id="deviceModeSelect"><option value="auto">Otomatis</option><option value="mobile">Mobile</option><option value="tablet">Tablet</option><option value="desktop">Desktop</option></select></div></section>
+  <section class="settings-card glass-panel" id="languageSettingsCard"><div class="settings-card-title">${iconMarkup("globe")}<div><strong>Bahasa / Language</strong><small>Bahasa seluruh antarmuka aplikasi</small></div></div><div class="settings-row"><span>Bahasa aplikasi</span><select id="languageSelect"><option value="id">Bahasa Indonesia</option><option value="en">English</option></select></div><p class="settings-help">Preferensi bahasa disimpan di perangkat ini.</p></section>
   <section class="settings-card glass-panel"><div class="settings-card-title">${iconMarkup("lock")}<div><strong>Keamanan pribadi</strong><small>PIN, password, pola, dan pemulihan</small></div></div><div class="settings-row"><span>${vaultLabel}</span><span class="connection-state ${state.vaultSettings?"good":"warning"}">${state.vaultSettings?"Aktif":"Belum dibuat"}</span></div><p class="settings-help">${state.vaultSettings?`Jenis kunci: ${escapeHTML(state.vaultSettings.credential_mode)}. File pribadi dienkripsi di browser dengan AES-GCM.`:"Buat keamanan sekali saja. Pertanyaan keamanan digunakan untuk memulihkan kunci."}</p><button class="secondary-button liquid" data-action="settings-vault">${state.vaultSettings?"Buka ruang pribadi":"Buat PIN / password / pola"}</button></section>
   <section class="settings-card glass-panel"><div class="settings-card-title">${iconMarkup("cloud")}<div><strong>Kapasitas penyimpanan</strong><small>Atur kapasitas yang ditampilkan pada dashboard</small></div></div><div class="settings-row"><span>Kapasitas tampilan</span><select id="quotaSelect"><option value="1073741824">1 GB</option><option value="2147483648">2 GB</option><option value="5368709120">5 GB</option><option value="10737418240">10 GB</option><option value="21474836480">20 GB</option></select></div><p class="settings-help">Pilih sesuai kuota paket Supabase. Nilai ini hanya untuk visualisasi kapasitas, bukan pengunci upload di sisi Supabase.</p></section>
   <section class="settings-card glass-panel"><div class="settings-card-title">${iconMarkup("refresh")}<div><strong>Koneksi database</strong><small>Periksa koneksi Cloud-in ke Supabase</small></div></div><div class="settings-row"><span>Status koneksi</span><span id="databaseStatus" class="connection-state">Belum diperiksa</span></div><button class="secondary-button liquid" data-action="test-connection">Tes koneksi</button><p class="settings-help">${connection}</p></section>
@@ -1977,6 +1984,7 @@ function renderSettings() {
   <section class="settings-card danger-card"><div class="settings-card-title">${iconMarkup("trash")}<div><strong>Danger Zone</strong><small>Penghapusan permanen</small></div></div><p class="settings-help">Hapus seluruh catatan, lampiran, album, foto, video, arsip, sampah, dan pengaturan ruang pribadi milik akun ini.</p><button class="danger-button liquid" data-action="delete-all-data">Hapus semua data</button></section></div>`;
   $("#deviceModeSelect").value=state.deviceMode;
   $("#quotaSelect").value=String(state.storageQuotaBytes);
+  const languageSelect=$("#languageSelect");if(languageSelect)languageSelect.value=state.language||localStorage.getItem("cloudin-language")||"id";
   hydrateIcons($("#settingsContent"));
 }
 async function testDatabaseConnection() {
@@ -2016,12 +2024,21 @@ async function purgeExpiredTrashClient() {
 }
 
 /* Menus */
-function closeContextMenu() { state.contextMenuOpen=false; state.contextMenuAnchor=null; const root=$("#contextMenuRoot"); if(root) root.innerHTML=""; }
+function closeContextMenu(immediate = false) {
+  state.contextMenuOpen = false;
+  state.contextMenuAnchor = null;
+  const root = $("#contextMenuRoot");
+  const menu = root?.firstElementChild;
+  if (!root || !menu) { if (root) root.innerHTML = ""; return; }
+  if (immediate || menu.classList.contains("is-closing")) { root.innerHTML = ""; return; }
+  menu.classList.add("is-closing");
+  window.setTimeout(() => { if (root.firstElementChild === menu) root.innerHTML = ""; }, 190);
+}
 function createContextMenu(title, entries, anchor) {
   const root = $("#contextMenuRoot");
   if (!root || !entries?.length) return;
   if (state.contextMenuOpen && state.contextMenuAnchor === anchor && root.firstElementChild) return;
-  closeContextMenu();
+  closeContextMenu(true);
   const menu = document.createElement("div");
   menu.className = "context-menu glass-panel";
   menu.setAttribute("role", "menu");
@@ -2036,9 +2053,27 @@ function createContextMenu(title, entries, anchor) {
   const y = rect ? Math.min(window.innerHeight - menuRect.height - 12, Math.max(12, rect.top - menuRect.height - 9)) : window.innerHeight - menuRect.height - 90;
   menu.style.left = `${x}px`;
   menu.style.top = `${y}px`;
+  if (rect) {
+    const originX = Math.max(8, Math.min(menuRect.width - 8, rect.left + rect.width / 2 - x));
+    const originY = Math.max(8, Math.min(menuRect.height - 8, rect.top + rect.height / 2 - y));
+    menu.style.setProperty("--morph-origin-x", `${originX}px`);
+    menu.style.setProperty("--morph-origin-y", `${originY}px`);
+  }
 }
 
 function menuEntriesFor(menuKey, target) {
+  if(menuKey==="menu")return [
+    {label:"Dashboard",view:"dashboard",icon:"home"},{label:"Catatan",view:"notes",icon:"note"},{label:"Foto / video",view:"gallery",icon:"gallery"},{label:"Keuangan",view:"finance",icon:"wallet"},{label:"Asisten AI",view:"assistant",icon:"sparkles"}
+  ];
+  if(menuKey==="dashboard")return [
+    {label:"Catatan",view:"notes",icon:"note"},{label:"Foto / video",view:"gallery",icon:"gallery"},{label:"Keuangan",view:"finance",icon:"wallet"},{label:"Asisten AI",view:"assistant",icon:"sparkles"}
+  ];
+  if(menuKey==="finance")return [
+    {label:"+ Pemasukan",action:"finance-add-income",icon:"arrowDownLeft"},{label:"+ Pengeluaran",action:"finance-add-expense",icon:"arrowUpRight"},{label:"Riwayat transaksi",action:"finance-open-transactions",icon:"list"},{label:"Pengaturan keuangan",action:"finance-open-settings",icon:"settings"}
+  ];
+  if(menuKey==="assistant")return [
+    {label:"Reset chat",action:"assistant-reset",icon:"refresh",danger:true}
+  ];
   if(menuKey==="notes")return [
     {label:"Catatan baru",action:"new-note",icon:"plus"},{label:"Draf",view:"drafts",icon:"note"},{label:"Pinned catatan",view:"pinned-notes",icon:"pin"},{label:"Arsip",view:"archive",icon:"archive"},{label:"Sampah",view:"trash",icon:"trash"}
   ];
@@ -2058,12 +2093,14 @@ function menuEntriesFor(menuKey, target) {
   if(menuKey==="trash")return [{label:"Lihat sampah",view:"trash",icon:"trash"},{label:"Penyimpanan",view:"storage",icon:"cloud"}];
   if(menuKey==="settings")return [{label:"Pengaturan",view:"settings",icon:"settings"},{label:"Logout",action:"settings-logout",icon:"logout",danger:true}];
   return [
-    {label:"Arsip",view:"archive",icon:"archive"},{label:"Sampah",view:"trash",icon:"trash"},{label:"Penyimpanan",view:"storage",icon:"cloud"},{label:"Pengaturan",view:"settings",icon:"settings"},{label:"Logout",action:"settings-logout",icon:"logout",danger:true}
+    {label:"Arsip",view:"archive",icon:"archive"},{label:"Sampah",view:"trash",icon:"trash"},{label:"Penyimpanan",view:"storage",icon:"cloud"},
+    {label:"Enkripsi / Ruang pribadi",action:"private-vault",icon:"lock"},{label:"Pengaturan keuangan",action:"finance-open-settings",icon:"settings"},
+    {label:"Bahasa / Language",action:"open-language-settings",icon:"globe"},{label:"Pengaturan aplikasi",view:"settings",icon:"settings"},{label:"Logout",action:"settings-logout",icon:"logout",danger:true}
   ];
 }
 function openNavigationMenu(element) {
   const key=element.dataset.menu||"more";
-  const title={notes:"Menu catatan",pinned:"Menu pinned",create:"Tambah baru",gallery:"Foto & video",storage:"Penyimpanan",settings:"Pengaturan",more:"Lainnya",archive:"Arsip",trash:"Sampah"}[key]||"Menu";
+  const title={menu:"Menu",dashboard:"Dashboard",notes:"Menu catatan",pinned:"Menu pinned",create:"Tambah baru",gallery:"Foto & video",finance:"Menu keuangan",assistant:"Menu Asisten AI",storage:"Penyimpanan",settings:"Pengaturan",more:"Lainnya",archive:"Arsip",trash:"Sampah"}[key]||"Menu";
   createContextMenu(title,menuEntriesFor(key,element),element);
 }
 function openCardContextMenu(type,id,element) {
@@ -2106,13 +2143,19 @@ const CLOUDIN_ACTIONS = new Set([
   "open-create-menu","topbar-add","topbar-toggle-selection","gallery-album-back","create-private-album","create-album","save-album","refresh-storage","settings-vault","test-connection","settings-logout","delete-all-data","save-vault-setup","vault-unlock","vault-forgot","vault-recover","pattern-dot","private-vault","pinned-albums","pinned-album-open","storage-trash-media","context-note-draft","context-note-pin","context-note-archive","context-note-unarchive","context-note-trash","context-note-restore","context-note-permanent","context-media-detail","context-media-archive","context-media-pin","context-media-unarchive","context-media-restore","context-day-pin","context-media-trash","context-media-permanent","context-day-archive","context-day-trash","context-album-rename","context-album-pin","context-album-archive","context-album-unarchive","context-album-restore","context-album-encrypt","context-album-trash","context-album-permanent","archive-media","trash-media","restore-media"
 ]);
 [
-  "refresh-storage","settings-vault","settings-logout","delete-all-data","test-connection",
+  "refresh-storage","settings-vault","settings-logout","delete-all-data","test-connection","toggle-primary-menu","finance-add-income","finance-add-expense","finance-open-transactions","finance-open-settings","open-language-settings",
   "context-note-restore","context-media-pin","context-media-unarchive","context-media-restore","context-day-pin",
   "context-stack-restore","context-stack-trash","context-stack-permanent","context-album-restore"
 ].forEach((action)=>CLOUDIN_ACTIONS.add(action));
 
 async function handleCloudInAction(action,id,element,event) {
   switch(action){
+    case "toggle-primary-menu": if(state.contextMenuOpen){closeContextMenu();}else{openNavigationMenu(element);} break;
+    case "finance-add-income":
+    case "finance-add-expense": switchView("finance",false); await loadFinanceData(); renderFinance(); financeTransactionModal(action==="finance-add-income"?"income":"expense"); break;
+    case "finance-open-transactions": switchView("finance",false); await loadFinanceData(); state.financePage="transactions"; state.financePageStack=["dashboard"]; renderFinance(); break;
+    case "finance-open-settings": switchView("finance",false); await loadFinanceData(); state.financePage="settings"; state.financePageStack=["dashboard"]; renderFinance(); break;
+    case "open-language-settings": switchView("settings"); setTimeout(()=>{const card=$("#languageSettingsCard");card?.scrollIntoView({behavior:"smooth",block:"center"});$("#languageSelect")?.focus();},120); break;
     case "open-create-menu":openCreateMenu(element);break;
     case "topbar-add":openTopbarAddMenu(element);break;
     case "topbar-toggle-selection":toggleTopbarSelection();break;
@@ -2313,6 +2356,7 @@ document.addEventListener("contextmenu", (event) => {
 }, true);
 
 /* Add small, consistent SVG symbols for menu entries that use legacy names. */
+CLOUDIN_ICONS.chevronDown='<path d="m6 9 6 6 6-6"/>';
 CLOUDIN_ICONS.chevronLeft='<path d="m15 18-6-6 6-6"/>';
 CLOUDIN_ICONS.sparkles='<path d="m12 3 1.6 5.4L19 10l-5.4 1.6L12 17l-1.6-5.4L5 10l5.4-1.6L12 3ZM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16Z"/>';
 CLOUDIN_ICONS.mail='<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/>';
@@ -2325,6 +2369,7 @@ CLOUDIN_ICONS.arrowDownLeft='<path d="M7 7 17 17M17 7v10H7"/>';
 CLOUDIN_ICONS.repeat='<path d="m17 2 4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4m14-1v2a3 3 0 0 1-3 3H3"/>';
 CLOUDIN_ICONS.chart='<path d="M4 19V5m0 14h17M8 15l3-4 3 2 5-7"/>';
 CLOUDIN_ICONS.arrowUp='<path d="M12 19V5m-6 6 6-6 6 6"/>';
+CLOUDIN_ICONS.globe='<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/>';
 
 // Hydrate dynamic icon tags after the application DOM is ready.
 hydrateIcons();
@@ -2340,6 +2385,7 @@ document.addEventListener("input", (event) => {
 document.addEventListener("change", (event) => {
   if (event.target.id === "noteAttachmentInput") { uploadNoteFiles([...event.target.files]); event.target.value = ""; }
   if (event.target.id === "deviceModeSelect") applyDeviceMode(event.target.value);
+  if (event.target.id === "languageSelect") setCloudinLanguageV190(event.target.value);
   if (event.target.id === "quotaSelect") {
     state.storageQuotaBytes = Number(event.target.value) || 2147483648;
     localStorage.setItem("cloudin-quota", String(state.storageQuotaBytes));
@@ -3967,7 +4013,7 @@ function buildStorageCandidatesV172() {
 }
 async function analyzeStorageWithAIV172() {
   if(state.storageAiBusy)return;
-  state.storageAiBusy=true;renderStorage();
+  state.storageAiBusy=true;state.storageAiResults=null;state.storageAiExpanded=false;state.storageAiSelectMode=false;state.storageAiSelected=new Set();renderStorage();
   try {
     await refreshStorageStats();
     const candidates=buildStorageCandidatesV172();
@@ -3979,6 +4025,7 @@ async function analyzeStorageWithAIV172() {
     const prompt="Analisis seluruh inventaris metadata yang disediakan dari hasil pembacaan Supabase bertahap. Gunakan hanya nama, ukuran, jenis, tanggal, dan status yang benar-benar ada. Beri prioritas pada media berukuran besar, catatan/lampiran besar, arsip yang tidak aktif, dan kapasitas sampah yang masih terpakai. Bedakan kandidat aktif yang dapat dipilih untuk dipindahkan ke sampah dari item yang sudah berada di sampah. Jangan mengarang nama, ukuran, atau penghematan. Nyatakan estimasi penghematan dari jumlah byte yang benar-benar tersedia, dan ingatkan pengguna agar meninjau pilihan sebelum pemindahan.";
     const answer=await requestCloudAssistantV172(prompt,context,[]);
     state.storageAiResults={answer,candidates,trashBytes:totalTrashBytes,createdAt:new Date().toISOString()};
+    state.storageAiExpanded=false;
     state.storageAiSelectMode=false;state.storageAiSelected=new Set();
     toast("Analisis AI penyimpanan selesai.");
   } catch(error) { state.storageAiResults=null;toast(error.message||"Analisis AI gagal.","error"); }
@@ -4059,7 +4106,7 @@ document.addEventListener("click",async event=>{
   if(action==="finance-ai-analyze"){switchView("assistant");await askAssistant("Analisis keuangan saya berdasarkan seluruh ringkasan transaksi, saldo dompet, tren pengeluaran kategori, dan anggaran. Jelaskan risiko overbudget berdasarkan data yang tersedia.");return;}
   if(action==="assistant-reset"){resetAssistantChatV172();return;}
   if(action==="storage-ai-analyze"){await analyzeStorageWithAIV172();return;}
-  if(action==="storage-ai-clear"){state.storageAiResults=null;state.storageAiSelectMode=false;state.storageAiSelected=new Set();renderStorage();updateTopbarControls();return;}
+  if(action==="storage-ai-clear"){state.storageAiResults=null;state.storageAiExpanded=false;state.storageAiSelectMode=false;state.storageAiSelected=new Set();renderStorage();updateTopbarControls();return;}
   if(action==="storage-ai-cancel"){state.storageAiSelectMode=false;state.storageAiSelected=new Set();renderStorage();updateTopbarControls();return;}
   if(action==="storage-ai-trash-selected"){await moveStorageAISelectionToTrashV172();return;}
 },true);
@@ -4110,13 +4157,66 @@ switchView = function(view, load=true) {
   return switchViewV172(view,load);
 };
 
+
+
+function animateCloudinViewV190(view) {
+  const panel = $(`#${view}View`);
+  if (!panel || panel.classList.contains("is-hidden") || !panel.animate || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const origin = state.navigationAnchor?.getBoundingClientRect?.();
+  const box = panel.getBoundingClientRect();
+  const x = origin ? Math.max(0, Math.min(1, (origin.left + origin.width / 2 - box.left) / Math.max(1, box.width))) : 0.5;
+  const y = origin ? Math.max(0, Math.min(1, (origin.top + origin.height / 2 - box.top) / Math.max(1, box.height))) : 0.14;
+  panel.animate([
+    { opacity: 0, transform: `translate3d(0,10px,0) scale(.985)`, borderRadius: "34px", clipPath: `circle(0% at ${x*100}% ${y*100}%)` },
+    { opacity: 1, transform: "translate3d(0,0,0) scale(1)", borderRadius: "0px", clipPath: "circle(150% at 50% 50%)" }
+  ], { duration: 255, easing: "cubic-bezier(.2,.85,.25,1)", fill: "both" });
+  state.navigationAnchor = null;
+}
+
+/* ============================== AURA CLOUD v1.9 DASHBOARD ============================== */
+function renderDashboardV190() {
+  const root = $("#dashboardContent");
+  if (!root) return;
+  const activeNotes = (state.notes || []).filter((item) => !item.deleted_at && !item.is_archived);
+  const activeMedia = (state.allMedia || []).filter((item) => !item.is_encrypted && !item.deleted_at && !item.is_archived);
+  const photos = activeMedia.filter((item) => (item.media_type || item.mime_type || "").startsWith("image/") || item.media_type === "image").length;
+  const videos = activeMedia.length - photos;
+  const used = Number(state.storageStats?.used || 0);
+  const quota = Number(state.storageQuotaBytes || 0);
+  const latestNotes = activeNotes.slice(0, 3).map((note) => `<button class="dashboard-recent-row liquid" data-action="open-note" data-id="${escapeHTML(note.id)}"><span class="dashboard-recent-icon">${iconMarkup("note")}</span><span><b>${escapeHTML(note.title || "Catatan tanpa judul")}</b><small>${escapeHTML(formatDate(note.updated_at || note.created_at))}</small></span><span class="dashboard-row-arrow">${iconMarkup("chevronRight")}</span></button>`).join("");
+  const latestDays = (state.photoDays || []).slice(0, 3).map((day) => `<button class="dashboard-day-row liquid" data-view="gallery"><span class="dashboard-day-icon">${iconMarkup("gallery")}</span><span><b>${escapeHTML(dateLabel(day.day_key))}</b><small>${Number(day.photo_count || 0)} media · ${escapeHTML(dateShort(day.day_key))}</small></span><span class="dashboard-row-arrow">${iconMarkup("chevronRight")}</span></button>`).join("");
+  const userName = escapeHTML((state.user?.email || "Admin").split("@")[0].replace(/[._-]+/g," "));
+  const now = new Intl.DateTimeFormat(state.language === "en" ? "en-US" : "id-ID", { weekday:"long", day:"numeric", month:"long", year:"numeric" }).format(new Date());
+  root.innerHTML = `
+    <section class="dashboard-hero glass-panel"><div class="dashboard-hero-copy"><span class="eyebrow"><i class="live-dot"></i> PERSONAL CLOUD</span><h2>Halo, ${userName}.</h2><p>Ruang digitalmu siap digunakan. Lanjutkan aktivitas dari satu tempat.</p><small>${escapeHTML(now)}</small></div><div class="dashboard-hero-art" aria-hidden="true"><img src="/assets/icons/cloudin-512.png" alt=""></div></section>
+    <section class="dashboard-stat-grid" aria-label="Ringkasan Cloud-in">
+      <button class="dashboard-stat-card glass-panel liquid" data-view="notes"><span class="dashboard-stat-icon">${iconMarkup("note")}</span><small>Catatan aktif</small><strong>${activeNotes.length}</strong><span class="dashboard-stat-foot">Lihat catatan ${iconMarkup("chevronRight")}</span></button>
+      <button class="dashboard-stat-card glass-panel liquid" data-view="gallery"><span class="dashboard-stat-icon">${iconMarkup("gallery")}</span><small>Foto &amp; video</small><strong>${activeMedia.length}</strong><span class="dashboard-stat-foot">${photos} foto · ${videos} video</span></button>
+      <button class="dashboard-stat-card glass-panel liquid" data-view="storage"><span class="dashboard-stat-icon">${iconMarkup("cloud")}</span><small>Penyimpanan terpakai</small><strong>${humanSize(used)}</strong><span class="dashboard-stat-foot">dari ${humanSize(quota)} · ${quota?Math.min(100,used/quota*100).toFixed(0):0}%</span></button>
+      <button class="dashboard-stat-card glass-panel liquid" data-view="finance"><span class="dashboard-stat-icon">${iconMarkup("wallet")}</span><small>Keuangan</small><strong>Buka</strong><span class="dashboard-stat-foot">Dompet, transaksi, laporan</span></button>
+    </section>
+    <section class="dashboard-shortcuts"><div class="dashboard-section-head"><div><span class="eyebrow">QUICK ACCESS</span><h2>Pintasan</h2></div></div><div class="dashboard-shortcut-grid">
+      <button class="dashboard-shortcut glass-panel liquid" data-view="notes"><span>${iconMarkup("note")}</span><b>Catatan</b><small>Ide dan hal penting</small></button>
+      <button class="dashboard-shortcut glass-panel liquid" data-view="gallery"><span>${iconMarkup("gallery")}</span><b>Foto &amp; video</b><small>Kenangan dan album</small></button>
+      <button class="dashboard-shortcut glass-panel liquid" data-view="finance"><span>${iconMarkup("wallet")}</span><b>Keuangan</b><small>Atur pemasukan dan pengeluaran</small></button>
+      <button class="dashboard-shortcut glass-panel liquid" data-view="assistant"><span>${iconMarkup("sparkles")}</span><b>Asisten AI</b><small>Tanya dan analisis cloud</small></button>
+      <button class="dashboard-shortcut glass-panel liquid" data-view="pinned"><span>${iconMarkup("pin")}</span><b>Pinned</b><small>Akses item penting</small></button>
+      <button class="dashboard-shortcut glass-panel liquid" data-view="storage"><span>${iconMarkup("cloud")}</span><b>Penyimpanan</b><small>Kelola ruang cloud</small></button>
+    </div></section>
+    <section class="dashboard-lower-grid"><article class="dashboard-panel glass-panel"><div class="dashboard-section-head"><div><span class="eyebrow">RECENT NOTES</span><h2>Catatan terbaru</h2></div><button class="text-action" data-view="notes">Lihat semua</button></div>${latestNotes || `<p class="dashboard-empty">Belum ada catatan. Mulai dengan membuat catatan pertamamu.</p>`}</article><article class="dashboard-panel glass-panel"><div class="dashboard-section-head"><div><span class="eyebrow">RECENT MEMORIES</span><h2>Aktivitas galeri</h2></div><button class="text-action" data-view="gallery">Buka galeri</button></div>${latestDays || `<p class="dashboard-empty">Belum ada foto atau video yang diunggah.</p>`}</article></section>
+    <section class="dashboard-ai-banner glass-panel"><span class="dashboard-ai-icon">${iconMarkup("sparkles")}</span><div><b>Butuh bantuan mengelola Cloud-in?</b><p>Asisten AI dapat membantu mencari catatan, menganalisis penyimpanan, dan membaca ringkasan keuangan.</p></div><button class="secondary-button liquid" data-view="assistant">Buka Asisten AI</button></section>`;
+  hydrateIcons(root);
+  const date = $("#dashboardDate"); if (date) date.textContent = now;
+}
+
 /* Aura Cloud mobile navigation fix: one deterministic route owner for every view. */
 const legacySwitchViewCore = switchViewBeforeVaultAndBulkCleanup;
 let financeViewLoadSequence = 0;
 switchView = function(view, load = true) {
+  const isDashboard = view === "dashboard";
   const isFinance = view === "finance";
   const isAssistant = view === "assistant";
-  const isNewModule = isFinance || isAssistant;
+  const isNewModule = isFinance || isAssistant || isDashboard;
   const enteringFinance = isFinance && state.activeView !== "finance";
 
   // Keep Vault and bulk-selection cleanup identical regardless of device or entry point.
@@ -4135,9 +4235,12 @@ switchView = function(view, load = true) {
   }
 
   if (!isNewModule) {
+    $("#dashboardView")?.classList.add("is-hidden");
     $("#financeView")?.classList.add("is-hidden");
     $("#assistantView")?.classList.add("is-hidden");
     const result = legacySwitchViewCore(view, load);
+    localStorage.setItem("cloudin-last-view", view);
+    animateCloudinViewV190(view);
     updateTopbarControls();
     return result;
   }
@@ -4161,7 +4264,20 @@ switchView = function(view, load = true) {
   });
   $("#breadcrumbTitle").textContent = isFinance ? "Keuangan" : "Asisten AI";
 
-  if (isFinance) {
+  if (isDashboard) {
+    const wasPrivate = Boolean(state.privateGallery || state.currentAlbum?.is_encrypted);
+    if (wasPrivate && typeof lockVaultAndScrubMemory === "function") {
+      lockVaultAndScrubMemory();
+      void loadPhotoDays().catch((error) => console.warn("Public gallery refresh:", error));
+    }
+    state.activeView = "dashboard";
+    $$(".view-panel").forEach((panel) => panel.classList.toggle("is-hidden", panel.id !== "dashboardView"));
+    $$(".nav-link[data-view]").forEach((button) => button.classList.toggle("is-active", button.dataset.view === "dashboard"));
+    $$(".dock-btn[data-view]").forEach((button) => button.classList.toggle("is-active", button.dataset.view === "dashboard"));
+    $$(".dock-btn[data-menu='menu']").forEach((button) => button.classList.remove("is-active"));
+    $("#breadcrumbTitle").textContent = "Dashboard";
+    renderDashboardV190();
+  } else if (isFinance) {
     if (enteringFinance) {
       state.financePage = "dashboard";
       state.financePageStack = [];
@@ -4187,9 +4303,22 @@ switchView = function(view, load = true) {
     });
   }
 
+  if (view !== "dashboard" && view !== "pinned") {
+    $(".dock-btn[data-menu='menu']")?.classList.add("is-active");
+  } else {
+    $(".dock-btn[data-menu='menu']")?.classList.remove("is-active");
+  }
+  localStorage.setItem("cloudin-last-view", view);
+  animateCloudinViewV190(view);
   updateTopbarControls();
   return true;
 };
+
+/* Keep the tapped navigation control as the spatial origin for the liquid view morph. */
+document.addEventListener("click", (event) => {
+  const origin = event.target.closest("[data-view], [data-menu], [data-action='toggle-sidebar']");
+  if (origin) state.navigationAnchor = origin;
+}, true);
 
 /* Mobile sidebar navigation: capture the tap before legacy delegated listeners. */
 document.addEventListener("click", (event) => {
@@ -4209,4 +4338,155 @@ document.addEventListener("click", (event) => {
   closeContextMenu();
   switchView(nav.dataset.view);
   $("[data-action='toggle-sidebar']")?.setAttribute("aria-expanded", "false");
+}, true);
+
+
+/* ============================== AURA CLOUD v1.9 LANGUAGE ============================== */
+const CLOUDIN_LANGUAGE_PAIRS_V190 = {
+  "Dashboard":"Dashboard", "Catatan":"Notes", "Catatan pribadi.":"Personal notes.", "Semua yang ingin kamu simpan.":"Everything you want to keep.",
+  "Pinned":"Pinned", "Disematkan":"Pinned", "Draf":"Drafts", "Foto & video":"Photos & videos", "Foto / video":"Photos / videos", "Foto":"Photos", "Video":"Videos",
+  "Galeri foto":"Photo gallery", "Penyimpanan":"Storage", "Cloud storage":"Cloud storage", "Keuangan":"Finance", "Asisten AI":"AI Assistant", "Arsip":"Archive", "Sampah":"Trash", "Pengaturan":"Settings", "Lainnya":"More",
+  "RUANG KERJA":"WORKSPACE", "PENGELOLAAN":"MANAGEMENT", "MY CLOUD":"MY CLOUD", "Online":"Online", "Offline":"Offline", "Pilih":"Select", "Selesai":"Done", "Tambah":"Add", "Batal":"Cancel", "Konfirmasi":"Confirm", "Kembali":"Back", "Tutup":"Close", "Keluar":"Log out", "Logout":"Log out",
+  "Selamat datang di":"Welcome to", "Selamat datang":"Welcome", "Pintasan":"Shortcuts", "Lihat semua":"View all", "Lihat Semua":"View all", "Buka":"Open", "Cari":"Search", "Cari judul atau isi catatan...":"Search note title or content...", "Cari transaksi...":"Search transactions...", "Cari album...":"Search albums...",
+  "Catatan aktif":"Active notes", "Penyimpanan terpakai":"Storage used", "Lihat catatan":"View notes", "Aktivitas galeri":"Gallery activity", "Catatan terbaru":"Recent notes", "Foto & video":"Photos & videos", "Keuangan":"Finance", "Dompet":"Wallets", "Riwayat transaksi":"Transaction history", "Pengaturan keuangan":"Finance settings", "Laporan":"Reports", "Pemasukan":"Income", "Pengeluaran":"Expenses", "Transfer":"Transfer", "Anggaran":"Budgets", "Target tabungan":"Savings goals",
+  "Catatan baru":"New note", "Buat catatan baru":"Create a new note", "Draf":"Drafts", "Pinned catatan":"Pinned notes", "Pinned foto":"Pinned photos", "Pinned album":"Pinned albums", "Menu catatan":"Notes menu", "Menu pinned":"Pinned menu", "Menu keuangan":"Finance menu", "Menu Asisten AI":"AI Assistant menu", "Menu":"Menu", "Menu utama":"Main menu", "Tambah baru":"Create new",
+  "Enkripsi / Ruang pribadi":"Encryption / Private Vault", "Bahasa / Language":"Language", "Pengaturan aplikasi":"App settings", "Bahasa aplikasi":"App language", "Bahasa Indonesia":"Indonesian", "English":"English", "Mode warna":"Color mode", "Terang":"Light", "Gelap":"Dark", "Pratinjau perangkat":"Device preview", "Otomatis":"Auto", "Mobile":"Mobile", "Tablet":"Tablet", "Desktop":"Desktop",
+  "Tampilan":"Appearance", "Keamanan pribadi":"Private security", "Kapasitas penyimpanan":"Storage capacity", "Koneksi database":"Database connection", "Status koneksi":"Connection status", "Tes koneksi":"Test connection", "Akun":"Account", "Danger Zone":"Danger zone", "Hapus semua data":"Delete all data", "Ruang pribadi":"Private Vault", "Buka ruang pribadi":"Open Private Vault", "Akses pribadi":"Private access",
+  "Penyimpanan cloud.":"Cloud storage.", "Ruang terpakai, file terbesar, dan ruang yang tersedia.":"Used space, largest files, and available space.", "YOUR THOUGHTS, YOUR SPACE":"YOUR THOUGHTS, YOUR SPACE", "YOUR LIFE IN MOMENTS":"YOUR LIFE IN MOMENTS", "STORAGE OVERVIEW":"STORAGE OVERVIEW", "PERSONAL FINANCE":"PERSONAL FINANCE", "CLOUD-IN INTELLIGENCE":"CLOUD-IN INTELLIGENCE",
+  "Ruang digitalmu siap digunakan. Lanjutkan aktivitas dari satu tempat.":"Your digital space is ready. Continue from one place.", "Semua hal penting, tersusun rapi dalam satu ruang.":"Everything important, neatly organized in one space.", "Butuh bantuan mengelola Cloud-in?":"Need help managing Cloud-in?", "Asisten AI dapat membantu mencari catatan, menganalisis penyimpanan, dan membaca ringkasan keuangan.":"AI can find notes, analyze storage, and review your finance summary.", "Belum ada catatan. Mulai dengan membuat catatan pertamamu.":"No notes yet. Start by creating your first note.", "Belum ada foto atau video yang diunggah.":"No photos or videos uploaded yet.",
+  "Memuat...":"Loading...", "Memuat data keuangan...":"Loading finance data...", "Memuat ringkasan keuangan...":"Loading finance summary...", "Memuat kenangan...":"Loading memories...", "Memuat catatan...":"Loading notes...", "Perbarui":"Refresh", "Unduh":"Download", "Unggah":"Upload", "Simpan":"Save", "Simpan perubahan":"Save changes", "Hapus":"Delete", "Pulihkan":"Restore", "Pulihkan semua":"Restore all", "Hapus permanen":"Delete permanently", "Hapus semua permanen":"Delete all permanently",
+  "Pencarian":"Search", "Filter":"Filter", "Semua":"All", "Hari ini":"Today", "Kemarin":"Yesterday", "Terbaru":"Newest", "Terlama":"Oldest", "Belum ada data":"No data yet", "Tidak ada transaksi":"No transactions", "Tidak ada catatan":"No notes", "Tidak ada hasil":"No results", "Pilih item":"Select items", "Dipilih":"Selected", "Selesaikan":"Finish",
+  "Ruang terpakai":"Used space", "Ruang tersedia":"Available space", "Saran penghematan ruang":"Space-saving suggestions", "Smart Cleanup":"Smart Cleanup", "Analisa AI":"AI analysis", "Analisis AI":"AI analysis", "Menganalisis...":"Analyzing...", "Hasil analisis":"Analysis results", "File terbesar yang bisa ditinjau":"Largest files to review", "Pindahkan ke sampah":"Move to Trash", "Sampah otomatis dibersihkan setelah 30 hari":"Trash is automatically cleared after 30 days",
+  "Ada yang bisa saya bantu?":"How can I help?", "Tanyakan sesuatu tentang Cloud-in...":"Ask something about Cloud-in...", "Reset chat":"Reset chat", "Analisis penyimpanan":"Analyze storage", "Analisis keuangan":"Analyze finances", "Cari catatan":"Find notes", "Sedang membaca konteks Cloud-in...":"Reading Cloud-in context...", "Isi catatan tidak dikirim ke layanan AI.":"Note content is not sent to the AI service.", "Catatanmu hanya dapat diakses oleh akun pemilik cloud.":"Your notes are only accessible to the cloud owner account.",
+  "Keuangan terkendali.":"Finances under control.", "Ringkasan keuangan pribadi dalam satu tempat.":"Your personal finance overview in one place.", "Catat transaksi":"Record transaction", "Semua transaksi":"All transactions", "Pengeluaran per kategori":"Expenses by category", "Arus kas bersih":"Net cash flow", "Pemasukan bulan ini":"Income this month", "Pengeluaran bulan ini":"Expenses this month", "Tidak ada transaksi yang cocok dengan filter.":"No transactions match the filters.",
+  "Pilih minimal satu foto/video atau tanggal.":"Select at least one photo/video or date.", "Buat album baru":"Create a new album", "Album":"Albums", "Tanggal tidak diketahui":"Unknown date", "Pindahkan pilihan ke sampah?":"Move selected items to Trash?", "Ya, lanjutkan":"Yes, continue", "Ketik persetujuan tidak tersedia pada dialog ini.":"Typed confirmation is not available in this dialog."
+};
+const CLOUDIN_EN_TO_ID_V190 = Object.fromEntries(Object.entries(CLOUDIN_LANGUAGE_PAIRS_V190).filter(([id,en])=>id!==en).map(([id,en])=>[en,id]));
+const CLOUDIN_ORIGINAL_TEXT_V190 = new WeakMap();
+const CLOUDIN_ORIGINAL_ATTRS_V190 = new WeakMap();
+let cloudinLanguageObserverV190 = null;
+let cloudinLanguageFrameV190 = 0;
+function translateCloudinStringV190(value, language) {
+  const source = String(value || "");
+  if (!source.trim()) return source;
+  const dictionary = language === "en" ? CLOUDIN_LANGUAGE_PAIRS_V190 : CLOUDIN_EN_TO_ID_V190;
+  const exact = dictionary[source.trim()];
+  if (exact) return source.replace(source.trim(), exact);
+  let output = source;
+  const entries = Object.entries(dictionary).sort((a,b)=>b[0].length-a[0].length);
+  for (const [from,to] of entries) {
+    if (from.length < 3) continue;
+    output = output.replaceAll(from,to);
+  }
+  return output;
+}
+function isUserContentNodeV190(node) {
+  const parent = node.parentElement;
+  return !parent || parent.closest("input,textarea,[contenteditable='true'],.assistant-message,.note-content,.note-excerpt,.note-card-body,.editor-content,.lightbox-caption,[data-user-content]");
+}
+function applyCloudinLanguageDomV190(root = document.body) {
+  if (!root) return;
+  const language = state.language || "id";
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  let node;
+  while ((node = walker.nextNode())) {
+    if (isUserContentNodeV190(node)) continue;
+    const current = node.nodeValue;
+    let record = CLOUDIN_ORIGINAL_TEXT_V190.get(node);
+    if (!record || (current !== record.translated && current !== record.original)) {
+      record = { original: current, translated: current };
+      CLOUDIN_ORIGINAL_TEXT_V190.set(node, record);
+    }
+    const translated = translateCloudinStringV190(record.original, language);
+    if (current !== translated) node.nodeValue = translated;
+    record.translated = translated;
+  }
+  const attrs = ["placeholder","aria-label","title","alt"];
+  root.querySelectorAll?.("[placeholder],[aria-label],[title],[alt]").forEach((element)=>{
+    for (const attr of attrs) {
+      if (!element.hasAttribute(attr)) continue;
+      let records = CLOUDIN_ORIGINAL_ATTRS_V190.get(element);
+      if (!records) { records = new Map(); CLOUDIN_ORIGINAL_ATTRS_V190.set(element,records); }
+      const current = element.getAttribute(attr);
+      let record = records.get(attr);
+      if (!record || (current !== record.translated && current !== record.original)) { record={original:current,translated:current};records.set(attr,record); }
+      const translated = translateCloudinStringV190(record.original,language);
+      if (current !== translated) element.setAttribute(attr,translated);
+      record.translated = translated;
+    }
+  });
+  document.documentElement.lang = language === "en" ? "en" : "id";
+}
+function scheduleCloudinTranslationV190() {
+  if (cloudinLanguageFrameV190) return;
+  cloudinLanguageFrameV190 = requestAnimationFrame(()=>{cloudinLanguageFrameV190=0;applyCloudinLanguageDomV190();});
+}
+function setCloudinLanguageV190(language) {
+  state.language = language === "en" ? "en" : "id";
+  localStorage.setItem("cloudin-language",state.language);
+  document.documentElement.lang = state.language;
+  applyCloudinLanguageDomV190();
+  const select=$("#languageSelect");if(select)select.value=state.language;
+  toast(state.language === "en" ? "Language changed to English." : "Bahasa diubah ke Indonesia.");
+}
+state.language = localStorage.getItem("cloudin-language") === "en" ? "en" : "id";
+if (typeof MutationObserver !== "undefined") {
+  cloudinLanguageObserverV190 = new MutationObserver(scheduleCloudinTranslationV190);
+  cloudinLanguageObserverV190.observe(document.body,{subtree:true,childList:true,characterData:true});
+}
+setTimeout(()=>applyCloudinLanguageDomV190(),0);
+
+
+
+/* ============================== AURA CLOUD v1.9.1 FLOATING AI RESULT ============================== */
+state.storageAiExpanded = Boolean(state.storageAiExpanded);
+const renderStorageBeforeFloatingV191 = renderStorage;
+function renderStorageFloatingResultV191() {
+  const floatRoot = $("#floatingResultRoot");
+  const contentRoot = $("#storageContent");
+  if (!floatRoot || !contentRoot) return;
+  const panel = contentRoot.querySelector(".storage-ai-results");
+  if (!state.storageAiResults || !panel) {
+    floatRoot.innerHTML = "";
+    return;
+  }
+  panel.remove();
+  if (!state.storageAiExpanded) {
+    floatRoot.innerHTML = `<button type="button" class="storage-ai-float-pill liquid" data-action="storage-ai-result-expand" aria-label="Buka hasil analisis AI"><span class="storage-ai-float-icon">${iconMarkup("sparkles")}</span><span><b>Analisis AI selesai</b><small>${state.storageAiResults.candidates.length} kandidat siap ditinjau</small></span><span class="storage-ai-float-chevron">${iconMarkup("chevronDown")}</span></button>`;
+    hydrateIcons(floatRoot);
+    return;
+  }
+  floatRoot.innerHTML = `<div class="storage-ai-float-backdrop" data-action="storage-ai-result-collapse" aria-hidden="true"></div><aside class="storage-ai-float-card glass-panel" role="dialog" aria-modal="false" aria-label="Hasil analisis penyimpanan"><div class="storage-ai-float-card-head"><span class="storage-ai-float-icon">${iconMarkup("sparkles")}</span><div><b>Hasil analisis AI</b><small>${state.storageAiResults.candidates.length} kandidat file</small></div><button type="button" class="icon-button liquid" data-action="storage-ai-result-collapse" aria-label="Tutup hasil">${iconMarkup("close")}</button></div><div class="storage-ai-float-card-body"></div></aside>`;
+  const body = floatRoot.querySelector(".storage-ai-float-card-body");
+  if (body) body.append(panel);
+  hydrateIcons(floatRoot);
+}
+renderStorage = function renderStorageV191() {
+  renderStorageBeforeFloatingV191();
+  renderStorageFloatingResultV191();
+};
+
+/* The floating result's origin is the Smart Cleanup button, so opening feels spatially connected. */
+document.addEventListener("click", (event) => {
+  const trigger = event.target.closest('[data-action="storage-ai-result-expand"]');
+  const close = event.target.closest('[data-action="storage-ai-result-collapse"]');
+  if (trigger) {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    state.storageAiExpanded = true;
+    renderStorage();
+    requestAnimationFrame(() => $(".storage-ai-float-card")?.classList.add("is-visible"));
+    return;
+  }
+  if (close) {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    state.storageAiExpanded = false;
+    renderStorage();
+    return;
+  }
+  if (state.storageAiExpanded && !event.target.closest(".storage-ai-float-card") && !event.target.closest("#topbarSelectButton")) {
+    state.storageAiExpanded = false;
+    renderStorage();
+  }
 }, true);
