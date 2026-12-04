@@ -1,4 +1,10 @@
-# Aura Cloud v1.9.4
+# Aura Cloud v1.9.5
+
+## Revisi v1.9.5
+- Sidebar mobile memakai area scroll internal untuk seluruh menu hingga Cloud Storage dan akun; scrollbar disembunyikan, gesture vertikal tetap aktif.
+- Notifikasi analisis AI memiliki indikator countdown 10 detik saat belum dibuka; membuka kartu menghentikan timer.
+- Menutup kartu atau mengetuk area luar menjalankan animasi suction kembali ke titik notifikasi, lalu notifikasi dihapus.
+- Cache PWA dinaikkan ke `cloudin-shell-v18`, URL CSS/JS dan ikon memakai versi `1.9.5`.
 
 ## Revisi v1.9.4
 - Optimasi animasi Liquid Glass: durasi lebih singkat, transform/opacity saja, dan pengurangan blur/backdrop compositing.

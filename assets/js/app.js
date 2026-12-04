@@ -4073,14 +4073,19 @@ function buildStorageCandidatesV172() {
   return candidates.sort((a,b)=>b.size-a.size).slice(0,80);
 }
 let storageAiNotificationTimerV194 = null;
+let storageAiNotificationCloseTimerV195 = null;
 function clearStorageAiNotificationTimerV194() {
   if (storageAiNotificationTimerV194) window.clearTimeout(storageAiNotificationTimerV194);
   storageAiNotificationTimerV194 = null;
 }
 function dismissStorageAiNotificationV194({ rerender = false } = {}) {
   clearStorageAiNotificationTimerV194();
+  if (storageAiNotificationCloseTimerV195) window.clearTimeout(storageAiNotificationCloseTimerV195);
+  storageAiNotificationCloseTimerV195 = null;
   state.storageAiResults = null;
   state.storageAiExpanded = false;
+  state.storageAiClosing = false;
+  state.storageAiNoticeOpened = false;
   state.storageAiSelectMode = false;
   state.storageAiSelected = new Set();
   const floatRoot = $("#floatingResultRoot");
@@ -4089,17 +4094,39 @@ function dismissStorageAiNotificationV194({ rerender = false } = {}) {
   updateTopbarControls();
   if (rerender && state.activeView === "storage") renderStorage();
 }
+function closeStorageAiNotificationWithSuctionV195({ rerender = true } = {}) {
+  if (!state.storageAiResults || state.storageAiClosing) return;
+  clearStorageAiNotificationTimerV194();
+  state.storageAiClosing = true;
+  const shell = $("#floatingResultRoot .storage-ai-float-shell");
+  const pill = $("#floatingResultRoot .storage-ai-float-pill");
+  if (pill) {
+    pill.classList.add("is-expiring");
+    storageAiNotificationCloseTimerV195 = window.setTimeout(() => dismissStorageAiNotificationV194({ rerender }), 180);
+    return;
+  }
+  if (shell) {
+    shell.classList.add("is-closing");
+    shell.setAttribute("aria-hidden", "true");
+    storageAiNotificationCloseTimerV195 = window.setTimeout(() => dismissStorageAiNotificationV194({ rerender }), 245);
+    return;
+  }
+  dismissStorageAiNotificationV194({ rerender });
+}
 function scheduleStorageAiNotificationExpiryV194() {
   clearStorageAiNotificationTimerV194();
+  state.storageAiNoticeOpened = false;
+  state.storageAiClosing = false;
   storageAiNotificationTimerV194 = window.setTimeout(() => {
-    dismissStorageAiNotificationV194();
+    if (state.storageAiExpanded || state.storageAiNoticeOpened) return;
+    closeStorageAiNotificationWithSuctionV195({ rerender: state.activeView === "storage" });
   }, 10000);
 }
 
 async function analyzeStorageWithAIV172() {
   if(state.storageAiBusy)return;
   clearStorageAiNotificationTimerV194();
-  state.storageAiBusy=true;state.storageAiResults=null;state.storageAiExpanded=false;state.storageAiSelectMode=false;state.storageAiSelected=new Set();renderStorage();
+  state.storageAiBusy=true;state.storageAiResults=null;state.storageAiExpanded=false;state.storageAiClosing=false;state.storageAiNoticeOpened=false;state.storageAiSelectMode=false;state.storageAiSelected=new Set();renderStorage();
   try {
     await refreshStorageStats();
     const candidates=buildStorageCandidatesV172();
@@ -4112,6 +4139,7 @@ async function analyzeStorageWithAIV172() {
     const answer=await requestCloudAssistantV172(prompt,context,[]);
     state.storageAiResults={answer,candidates,trashBytes:totalTrashBytes,createdAt:new Date().toISOString()};
     state.storageAiExpanded=false;
+    state.storageAiClosing=false;state.storageAiNoticeOpened=false;
     state.storageAiSelectMode=false;state.storageAiSelected=new Set();
     scheduleStorageAiNotificationExpiryV194();
     toast("Analisis AI penyimpanan selesai.");
@@ -4153,10 +4181,14 @@ updateTopbarControls = function() {
 const toggleTopbarSelectionV170 = toggleTopbarSelection;
 toggleTopbarSelection = function() {
   if(state.activeView==="storage"&&state.storageAiResults) {
+    if (!state.storageAiExpanded) {
+      clearStorageAiNotificationTimerV194();
+      state.storageAiNoticeOpened = true;
+      state.storageAiExpanded = true;
+    }
     state.storageAiSelectMode=!state.storageAiSelectMode;
     state.storageAiSelected=new Set();
-    if(state.storageAiSelectMode && !state.storageAiExpanded) {
-      state.storageAiExpanded=true;
+    if(state.storageAiExpanded && !$("#floatingResultRoot .storage-ai-float-card")) {
       renderStorage();
     } else {
       syncStorageAiSelectionUIV194();
@@ -4584,11 +4616,11 @@ function renderStorageFloatingResultV194() {
   }
   panel.remove();
   if (!state.storageAiExpanded) {
-    floatRoot.innerHTML = `<button type="button" class="storage-ai-float-pill liquid" data-action="storage-ai-result-expand" aria-label="Buka hasil analisis AI"><span class="storage-ai-float-icon">${iconMarkup("sparkles")}</span><span><b>Analisis AI selesai</b><small>${state.storageAiResults.candidates.length} kandidat siap ditinjau</small></span><span class="storage-ai-float-chevron">${iconMarkup("chevronDown")}</span></button>`;
+    floatRoot.innerHTML = `<button type="button" class="storage-ai-float-pill liquid" data-action="storage-ai-result-expand" aria-label="Buka hasil analisis AI"><span class="storage-ai-float-icon">${iconMarkup("sparkles")}</span><span><b>Analisis AI selesai</b><small>${state.storageAiResults.candidates.length} kandidat siap ditinjau</small></span><span class="storage-ai-float-chevron">${iconMarkup("chevronDown")}</span><span class="storage-ai-expiry-track" aria-hidden="true"><i class="storage-ai-expiry-fill"></i></span></button>`;
     hydrateIcons(floatRoot);
     return;
   }
-  floatRoot.innerHTML = `<div class="storage-ai-float-shell"><aside class="storage-ai-float-card glass-panel" role="dialog" aria-modal="false" aria-label="Hasil analisis penyimpanan"><div class="storage-ai-float-card-head"><span class="storage-ai-float-icon">${iconMarkup("sparkles")}</span><div><b>Hasil analisis AI</b><small>${state.storageAiResults.candidates.length} kandidat file</small></div><button type="button" class="icon-button liquid" data-action="storage-ai-result-collapse" aria-label="Tutup hasil">${iconMarkup("close")}</button></div><div class="storage-ai-float-card-body"></div></aside>${state.storageAiSelectMode ? storageAiSelectionMarkupV194() : ""}</div>`;
+  floatRoot.innerHTML = `<div class="storage-ai-float-shell${state.storageAiClosing ? " is-closing" : ""}"><aside class="storage-ai-float-card glass-panel" role="dialog" aria-modal="false" aria-label="Hasil analisis penyimpanan"><div class="storage-ai-float-card-head"><span class="storage-ai-float-icon">${iconMarkup("sparkles")}</span><div><b>Hasil analisis AI</b><small>${state.storageAiResults.candidates.length} kandidat file</small></div><button type="button" class="icon-button liquid" data-action="storage-ai-result-collapse" aria-label="Tutup hasil">${iconMarkup("close")}</button></div><div class="storage-ai-float-card-body"></div></aside>${state.storageAiSelectMode ? storageAiSelectionMarkupV194() : ""}</div>`;
   const body = floatRoot.querySelector(".storage-ai-float-card-body");
   if (body) body.append(panel);
   hydrateIcons(floatRoot);
@@ -4606,7 +4638,10 @@ document.addEventListener("click", (event) => {
   if (trigger) {
     event.preventDefault();
     event.stopImmediatePropagation();
+    clearStorageAiNotificationTimerV194();
+    state.storageAiNoticeOpened = true;
     state.storageAiExpanded = true;
+    state.storageAiClosing = false;
     renderStorage();
     requestAnimationFrame(() => $(".storage-ai-float-card")?.classList.add("is-visible"));
     return;
@@ -4614,11 +4649,11 @@ document.addEventListener("click", (event) => {
   if (close) {
     event.preventDefault();
     event.stopImmediatePropagation();
-    dismissStorageAiNotificationV194({rerender:true});
+    closeStorageAiNotificationWithSuctionV195({rerender:true});
     return;
   }
   if (state.storageAiExpanded && !event.target.closest(".storage-ai-float-shell") && !event.target.closest('[data-action="topbar-toggle-selection"]')) {
-    dismissStorageAiNotificationV194({rerender:true});
+    closeStorageAiNotificationWithSuctionV195({rerender:true});
   }
 }, true);
 
