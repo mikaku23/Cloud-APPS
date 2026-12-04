@@ -790,7 +790,7 @@ html[data-theme="dark"] .danger-card { background:linear-gradient(140deg,rgba(75
 
 /* The optional device preview changes the work area without changing account data. */
 #appShell.device-mobile { max-width:480px; grid-template-columns:minmax(0,1fr); }
-#appShell.device-mobile .sidebar { display:none; }
+#appShell.device-mobile .sidebar { display:flex; }
 #appShell.device-mobile .mobile-dock { display:grid; }
 #appShell.device-tablet { max-width:980px; grid-template-columns:210px minmax(0,1fr); }
 #appShell.device-desktop { max-width:100%; grid-template-columns:260px minmax(0,1fr); }
@@ -1176,3 +1176,23 @@ html[data-theme="dark"] .topbar-add-button{background:linear-gradient(135deg,rgb
 .finance-transaction-category b{font-size:9px;line-height:1.2;text-align:center;overflow-wrap:anywhere}
 .finance-transaction-category.is-active{border-color:var(--blue);background:rgba(83,130,205,.13);box-shadow:0 0 0 2px rgba(83,130,205,.12);color:var(--blue)}
 @media(max-width:600px){.finance-transaction-category-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.finance-transaction-category{min-height:66px;padding:6px 3px}.finance-transaction-category b{font-size:8px}}
+
+
+/* Cloud-in v1.8.1: keep sidebar-only modules reachable in Mobile device preview. */
+#appShell.device-mobile .sidebar {
+  display:flex;
+  position:fixed;
+  z-index:80;
+  top:10px;
+  bottom:10px;
+  left:max(10px, calc((100vw - min(480px, 100vw))/2 + 10px));
+  width:min(285px, calc(min(480px, 100vw) - 44px));
+  height:auto;
+  min-height:0;
+  transform:translateX(calc(-100% - 18px));
+  transition:transform .32s var(--ease-spring);
+  box-shadow:0 24px 70px rgba(0,15,30,.28);
+}
+#appShell.device-mobile .sidebar.is-open { transform:translateX(0); }
+#appShell.device-mobile .mobile-menu { display:grid; }
+#appShell.device-mobile .mobile-dock { display:flex; }

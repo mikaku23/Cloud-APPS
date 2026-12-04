@@ -1,6 +1,6 @@
-# Aura Cloud / Cloud-in 1.8.0 — Test Report
+# Aura Cloud / Cloud-in 1.8.1 — Test Report
 
-**Build:** Aura Cloud 1.8.0 (finance dashboard/report/settings refinement, icon category selector, paginated finance/storage inventory, grounded AI assistant, storage Smart Cleanup, and pinned mixed-content UI).
+**Build:** Aura Cloud 1.8.1 (finance dashboard/report/settings refinement, icon category selector, paginated finance/storage inventory, grounded AI assistant, storage Smart Cleanup, and pinned mixed-content UI).
 
 ## Local checks performed
 
@@ -24,3 +24,16 @@ This workspace does not have the owner's live Supabase credentials, OpenRouter k
 5. PWA installation and responsive visual inspection on real Android/iOS/tablet/desktop browsers.
 
 A passing local check verifies source structure and static behavior; it does not prove the connected cloud services or physical device experience have passed.
+
+
+## v1.8.1 mobile navigation regression
+
+- Added explicit view routing for the Finance and Assistant panels.
+- Finance navigation now loads Supabase finance records and renders the selected dashboard after completion.
+- Assistant navigation reveals the chat panel, hydrates icons, and scrolls to the newest message.
+- Mobile device preview keeps the sidebar available as an off-canvas drawer, including Finance and Assistant links.
+- Main navigation marks a click as handled so the later Finance/Assistant action listener does not dispatch the same route a second time.
+- Service worker cache changed to `cloudin-shell-v10`.
+
+
+**Final regression result:** `npm run check` passed with 129 checks; `npm run check:syntax` passed. The test suite includes explicit Finance/Assistant view routing and Mobile device-preview sidebar drawer checks. Live Supabase/OpenRouter/Vercel and physical-device behaviour still require deployment verification.

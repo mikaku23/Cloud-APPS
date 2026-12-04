@@ -1,4 +1,4 @@
-# Aura Cloud / Cloud-in 1.8.0 — Personal Cloud
+# Aura Cloud / Cloud-in 1.8.1 — Personal Cloud
 
 Aura Cloud (nama aplikasi: **Cloud-in**) adalah personal cloud berbasis web yang dapat dipasang dari Chrome sebagai PWA. Aplikasi menggabungkan Catatan, Foto & Video, Private Vault, Penyimpanan, Keuangan, dan Asisten AI dalam satu aplikasi responsif.
 
@@ -77,3 +77,12 @@ Build ini lulus 124 pemeriksaan statis/sintaks. Tes tersebut tidak menggantikan 
 - [Dokumentasi keamanan](docs/SECURITY.md)
 - [Sistem UI](docs/UI-SYSTEM.md)
 - [Laporan pengujian](TEST-REPORT.md)
+
+
+## v1.8.1 — Perbaikan navigasi mobile
+
+- Keuangan dan Asisten AI kini ditangani secara eksplisit oleh router tampilan sehingga panel benar-benar ditampilkan ketika dipilih dari sidebar.
+- Keuangan memuat data Supabase lalu merender dashboard setelah pemuatan selesai.
+- Asisten AI mempertahankan riwayat chat dan mengarahkan panel chat ke pesan terbaru ketika dibuka.
+- Pratinjau perangkat Mobile sekarang tetap menyediakan sidebar sebagai drawer melalui tombol hamburger; menu Keuangan dan AI tidak disembunyikan dari akses mobile.
+- Service Worker cache dinaikkan ke `cloudin-shell-v10` agar perbaikan segera terambil setelah deployment.

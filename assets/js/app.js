@@ -2376,7 +2376,8 @@ document.addEventListener("click", async (event) => {
   const navButton = event.target.closest("[data-view]");
   if (navButton) {
     event.preventDefault(); closeContextMenu();
-    if (window.matchMedia("(max-width: 820px)").matches) $("#sidebar")?.classList.remove("is-open");
+    event.__cloudinViewHandled = true;
+    if (window.matchMedia("(max-width: 820px)").matches || $("#appShell")?.classList.contains("device-mobile")) $("#sidebar")?.classList.remove("is-open");
     switchView(navButton.dataset.view); return;
   }
   const commandButton = event.target.closest("[data-command]");
@@ -2391,7 +2392,7 @@ document.addEventListener("click", async (event) => {
       if ($(".confirm-dialog")) return;
       if ($(".note-editor")) closeEditorSafely(); else clearModal();
     }
-    if (window.matchMedia("(max-width: 820px)").matches && !event.target.closest("#sidebar, [data-action='toggle-sidebar']")) $("#sidebar")?.classList.remove("is-open");
+    if ((window.matchMedia("(max-width: 820px)").matches || $("#appShell")?.classList.contains("device-mobile")) && !event.target.closest("#sidebar, [data-action='toggle-sidebar']")) $("#sidebar")?.classList.remove("is-open");
     return;
   }
   const action = actionElement.dataset.action;
@@ -3497,7 +3498,8 @@ function financeReport(){const t=financeTotals();const byCat={};state.financeTra
 
 
 document.addEventListener("click",(event)=>{
- const nav=event.target.closest('[data-view="finance"], [data-view="assistant"]');if(nav){event.preventDefault();event.stopImmediatePropagation();switchView(nav.dataset.view);return;}
+ if(event.__cloudinViewHandled)return;
+ const nav=event.target.closest('[data-view="finance"], [data-view="assistant"]');if(nav){event.preventDefault();event.__cloudinViewHandled=true;switchView(nav.dataset.view);return;}
  const prompt=event.target.closest("[data-ai-prompt]");if(prompt){switchView("assistant");$("#assistantInput").value=prompt.dataset.aiPrompt;return;}
  const a=event.target.closest("[data-action]")?.dataset.action;
  if(a==="finance-add"){event.preventDefault();event.stopImmediatePropagation();financeTransactionModal(event.target.closest("[data-type]")?.dataset.type||"expense");return;}
@@ -4106,3 +4108,60 @@ switchView = function(view, load=true) {
   }
   return switchViewV172(view,load);
 };
+
+/* Cloud-in v1.8.1: make sidebar-only Finance and Assistant views explicit in the shared view router. */
+const switchViewBeforeMobileFinanceFix = switchView;
+let financeViewLoadSequence = 0;
+switchView = function(view, load = true) {
+  const isFinance = view === "finance";
+  const isAssistant = view === "assistant";
+
+  if (isFinance || isAssistant) {
+    // Preserve shared cleanup (Vault lock, bulk-selection reset, sidebar close, and navigation state).
+    switchViewBeforeMobileFinanceFix(view, load);
+
+    // The legacy router predates these two panels, so it cannot reveal/hide them itself.
+    $$(".view-panel").forEach((panel) => {
+      panel.classList.toggle("is-hidden", panel.id !== `${view}View`);
+    });
+    state.activeView = view;
+    $$(".nav-link[data-view], .dock-btn[data-view]").forEach((button) => {
+      button.classList.toggle("is-active", button.dataset.view === view);
+    });
+    $("#breadcrumbTitle").textContent = isFinance ? "Keuangan" : "Asisten AI";
+
+    if (isFinance) {
+      const sequence = ++financeViewLoadSequence;
+      const root = $("#financeContent");
+      if (root && load) root.innerHTML = '<div class="loading-state"><span class="loader"></span><p>Memuat data keuangan...</p></div>';
+      const task = load ? loadFinanceData() : Promise.resolve();
+      Promise.resolve(task).then(() => {
+        if (sequence !== financeViewLoadSequence || state.activeView !== "finance") return;
+        renderFinance();
+      }).catch((error) => {
+        console.error("Finance view load failed:", error);
+        if (sequence !== financeViewLoadSequence || state.activeView !== "finance") return;
+        if (root) root.innerHTML = '<div class="empty-state"><h3>Keuangan belum dapat dimuat.</h3><p>Periksa koneksi database dan migrasi Keuangan, lalu coba lagi.</p><button class="secondary-button liquid" data-action="finance-refresh">Coba lagi</button></div>';
+        toast("Data Keuangan gagal dimuat. Periksa koneksi dan migrasi.", "error");
+      });
+    } else {
+      hydrateIcons($("#assistantView"));
+      requestAnimationFrame(() => {
+        const messages = $("#assistantMessages");
+        if (messages) messages.scrollTop = messages.scrollHeight;
+        $("#assistantInput")?.focus({ preventScroll: true });
+      });
+    }
+
+    updateTopbarControls();
+    return;
+  }
+
+  // Ensure the new panels never remain layered over an older page when navigating away.
+  $("#financeView")?.classList.add("is-hidden");
+  $("#assistantView")?.classList.add("is-hidden");
+  const result = switchViewBeforeMobileFinanceFix(view, load);
+  updateTopbarControls();
+  return result;
+};
+

@@ -74,7 +74,13 @@ check('leaving Vault scrubs decrypted metadata and temporary object URLs', js.in
 check('leaving Vault reloads normal gallery day groups', js.includes('Public gallery refresh after Vault') && /if \(leavingPrivate\) void loadPhotoDays\(\)/.test(js));
 check('bulk actions fetch large Trash datasets in stable pages', js.includes('async function fetchAllCloudRows(queryFactory, pageSize = 500)') && js.includes('.range(offset, offset + pageSize - 1)'));
 check('mixed cards anchor selection markers to the card', css.includes('.mixed-card { position:relative; }'));
-check('PWA shell cache is bumped for v1.8.0', read('sw.js').includes('cloudin-shell-v9'));
+check('PWA shell cache is bumped for v1.8.1', read('sw.js').includes('cloudin-shell-v10'));
+check('final router contains explicit Finance and Assistant view handling', js.includes('Cloud-in v1.8.1: make sidebar-only Finance and Assistant views explicit') && js.includes('const isFinance = view === "finance"') && js.includes('const isAssistant = view === "assistant"') && js.includes('panel.id !== `${view}View`'));
+check('Finance view loads Supabase data and renders after navigation', js.includes('const task = load ? loadFinanceData() : Promise.resolve()') && js.includes('renderFinance();'));
+check('Assistant view is revealed and chat scrolls to latest message', js.includes('hydrateIcons($("#assistantView"))') && js.includes('messages.scrollTop = messages.scrollHeight'));
+check('mobile device preview keeps sidebar-only Finance and AI accessible through drawer', css.includes('#appShell.device-mobile .sidebar {\n  display:flex;') && css.includes('#appShell.device-mobile .sidebar.is-open') && css.includes('#appShell.device-mobile .mobile-menu { display:grid; }'));
+check('mobile preview closes drawer on navigation and outside tap', js.includes('$("#appShell")?.classList.contains("device-mobile")') && js.includes('event.__cloudinViewHandled = true'));
+
 check('client and Cron cleanup exclude encrypted Vault files', js.includes('.eq("is_encrypted",false).lt("deleted_at",expired)') && cron.includes('is_encrypted=eq.false'));
 check('Vault media and day stacks cannot be sent to ordinary Archive or Trash', js.includes('Media pribadi') && js.includes('Tumpukan pribadi') && js.includes('if (media.is_encrypted)'));
 
@@ -112,7 +118,7 @@ check('modern sb_secret key is sent through apikey without Bearer JWT header', /
 check('server secrets are not embedded in browser files', !/SUPABASE_SERVICE_ROLE_KEY|CRON_SECRET/.test(html + js + read('assets/js/config.js')));
 check('light/dark contrast rules exist', css.includes('html[data-theme="light"] .sidebar') && css.includes('html[data-theme="dark"] .sidebar'));
 check('font family is standardized', css.includes('--font: "DM Sans"') && css.includes('button, input, textarea, select { font-family: var(--font)'));
-check('package version is Aura Cloud 1.8.0', JSON.parse(read('package.json')).version === '1.8.0');
+check('package version is Aura Cloud 1.8.1', JSON.parse(read('package.json')).version === '1.8.1');
 
 check('storage inventory reads every page of media and note attachments for complete analysis', /fetchAllCloudRows\(\(\) => state\.supabase\.from\("photos"\)/.test(js.slice(js.indexOf('async function refreshStorageStats'), js.indexOf('function renderStorage'))) && /fetchAllCloudRows\(\(\) => state\.supabase\.from\("note_attachments"\)/.test(js.slice(js.indexOf('async function refreshStorageStats'), js.indexOf('function renderStorage'))));
 

@@ -168,3 +168,13 @@ Versi 1.8.0 merapikan dashboard Keuangan, menambahkan laporan multi-periode dan 
 - Analisis Smart Cleanup mengirim metadata file (nama, tipe, ukuran, tanggal, status) dan tidak membaca isi foto/video. File hanya dipindahkan ke Sampah setelah pengguna memilih dan mengonfirmasi.
 
 Tidak ada migrasi SQL baru untuk perubahan UI/AI v1.8.0. Migrasi `finance_v2` hanya diperlukan bila belum pernah diterapkan pada database yang digunakan.
+
+
+## Upgrade Aura Cloud / Cloud-in 1.8.1
+
+Versi 1.8.1 memperbaiki navigasi halaman Keuangan dan Asisten AI pada mobile. Router kini menampilkan panel Finance/Assistant secara eksplisit; pratinjau perangkat Mobile mempertahankan sidebar sebagai drawer yang dapat dibuka dari tombol hamburger. Tidak ada perubahan skema database atau Environment Variables untuk perbaikan ini.
+
+1. Ganti source repository dengan seluruh isi folder `aura-cloud` dari paket v1.8.1.
+2. Commit dan push ke GitHub.
+3. Redeploy project Vercel.
+4. Tutup lalu buka ulang aplikasi. Service Worker cache diperbarui menjadi `cloudin-shell-v10`; bila perangkat masih menampilkan versi lama, tutup PWA/browser tab sepenuhnya lalu buka kembali.

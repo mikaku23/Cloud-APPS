@@ -1,4 +1,4 @@
-const CACHE_NAME = "cloudin-shell-v9";
+const CACHE_NAME = "cloudin-shell-v10";
 const APP_SHELL = [
   "/",
   "/manifest.webmanifest",
