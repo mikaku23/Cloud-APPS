@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "Aura Cloud",
-  "short_name": "Aura",
+  "name": "Cloud-in",
+  "short_name": "Cloud-in",
   "description": "Personal cloud untuk catatan, foto, video, keuangan, dan file.",
   "start_url": "/",
   "scope": "/",
