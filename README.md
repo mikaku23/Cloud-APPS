@@ -1,4 +1,10 @@
-# Aura Cloud v1.9.5
+# Aura Cloud v1.9.6
+
+## Revisi v1.9.6
+- Konfirmasi pemindahan kandidat hasil AI ke Sampah tampil di bagian atas kartu analisis, tidak lagi di modal global di luar kartu.
+- Klik Batal menutup panel konfirmasi saja; klik Ya menjalankan pemindahan dan kartu hasil baru ditutup setelah operasi berhasil. Kesalahan ditampilkan di panel agar dapat dicoba ulang.
+- Radius sudut seluruh tombol, tautan, kontrol ber-role button, kartu catatan/media/album, dompet/transaksi, dan baris file AI dikunci pada radius aktual saat pointer ditekan/ditahan.
+- Cache PWA dinaikkan ke `cloudin-shell-v19` dan URL aset memakai versi `1.9.6`.
 
 ## Revisi v1.9.5
 - Sidebar mobile memakai area scroll internal untuk seluruh menu hingga Cloud Storage dan akun; scrollbar disembunyikan, gesture vertikal tetap aktif.

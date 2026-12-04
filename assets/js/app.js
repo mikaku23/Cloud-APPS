@@ -30,7 +30,10 @@ const state = {
   localTheme: "light",
   moreMenuOpen: false,
   uploadBusy: false,
-  downloadBusy: false
+  downloadBusy: false,
+  storageAiTrashConfirmOpen: false,
+  storageAiTrashProcessing: false,
+  storageAiTrashConfirmError: ""
 };
 
 const viewTitles = {
@@ -2252,7 +2255,7 @@ function clearCloudinPress() {
   const press = state.pressInteraction;
   if (press?.timer) clearTimeout(press.timer);
   if (cloudinLiquidElement) {
-    cloudinLiquidElement.classList.remove("is-pressed");
+    cloudinLiquidElement.classList.remove("is-pressed", "cloudin-press-surface");
     cloudinLiquidElement.style.transform = "";
     cloudinLiquidElement.style.removeProperty("--press-original-radius");
     cloudinLiquidElement = null;
@@ -2263,7 +2266,7 @@ function clearCloudinPress() {
 document.addEventListener("pointerdown", (event) => {
   clearCloudinPress();
   const target = event.target.closest("[data-menu], [data-context-type]");
-  const liquid = event.target.closest(".liquid, select, .segmented-filter button");
+  const liquid = event.target.closest(".liquid, select, .segmented-filter button, button, a[href], [role='button'], [data-action], [data-view], [data-menu], [data-context-type], .note-card, .day-card, .photo-card, .album-card, .finance-quick-action, .finance-transaction-row, .finance-wallet-row, .storage-ai-file");
   if (liquid) {
     cloudinLiquidElement = liquid;
     const rect = liquid.getBoundingClientRect();
@@ -2271,7 +2274,7 @@ document.addEventListener("pointerdown", (event) => {
     liquid.style.setProperty("--press-original-radius", computedRadius || "14px");
     liquid.style.setProperty("--press-x", `${event.clientX - rect.left}px`);
     liquid.style.setProperty("--press-y", `${event.clientY - rect.top}px`);
-    liquid.classList.add("is-pressed");
+    liquid.classList.add("is-pressed", "cloudin-press-surface");
   }
   if (!target || event.button !== 0) return;
   const press = {
@@ -4088,6 +4091,9 @@ function dismissStorageAiNotificationV194({ rerender = false } = {}) {
   state.storageAiNoticeOpened = false;
   state.storageAiSelectMode = false;
   state.storageAiSelected = new Set();
+  state.storageAiTrashConfirmOpen = false;
+  state.storageAiTrashProcessing = false;
+  state.storageAiTrashConfirmError = "";
   const floatRoot = $("#floatingResultRoot");
   if (floatRoot) floatRoot.replaceChildren();
   $("#storageContent .storage-ai-results")?.remove();
@@ -4126,7 +4132,7 @@ function scheduleStorageAiNotificationExpiryV194() {
 async function analyzeStorageWithAIV172() {
   if(state.storageAiBusy)return;
   clearStorageAiNotificationTimerV194();
-  state.storageAiBusy=true;state.storageAiResults=null;state.storageAiExpanded=false;state.storageAiClosing=false;state.storageAiNoticeOpened=false;state.storageAiSelectMode=false;state.storageAiSelected=new Set();renderStorage();
+  state.storageAiBusy=true;state.storageAiResults=null;state.storageAiExpanded=false;state.storageAiClosing=false;state.storageAiNoticeOpened=false;state.storageAiSelectMode=false;state.storageAiSelected=new Set();state.storageAiTrashConfirmOpen=false;state.storageAiTrashProcessing=false;state.storageAiTrashConfirmError="";renderStorage();
   try {
     await refreshStorageStats();
     const candidates=buildStorageCandidatesV172();
@@ -4198,16 +4204,74 @@ toggleTopbarSelection = function() {
   }
   return toggleTopbarSelectionV170();
 };
+function storageAiTrashConfirmMarkupV196() {
+  const count = state.storageAiSelected?.size || 0;
+  const busy = Boolean(state.storageAiTrashProcessing);
+  return `<section class="storage-ai-trash-confirm" role="alertdialog" aria-modal="false" aria-busy="${busy}" aria-labelledby="storageAiTrashConfirmTitle" aria-describedby="storageAiTrashConfirmDescription">
+    <div class="storage-ai-trash-confirm-head"><span class="storage-ai-trash-confirm-icon">${iconMarkup("trash")}</span><div><span class="eyebrow">KONFIRMASI</span><h3 id="storageAiTrashConfirmTitle">Pindahkan ke Sampah?</h3></div></div>
+    <p id="storageAiTrashConfirmDescription">${count} item terpilih akan dipindahkan ke Sampah. File tidak dihapus permanen dan masih dapat dipulihkan.</p>
+    ${state.storageAiTrashConfirmError ? `<p class="storage-ai-trash-confirm-error" role="alert">${escapeHTML(state.storageAiTrashConfirmError)}</p>` : ""}
+    <div class="storage-ai-trash-confirm-actions"><button type="button" class="secondary-button liquid" data-action="storage-ai-trash-confirm-cancel" ${busy?"disabled":""}>Batal</button><button type="button" class="danger-button liquid" data-action="storage-ai-trash-confirm-yes" ${busy||!count?"disabled":""}>${iconMarkup(busy?"refresh":"trash")} ${busy?"Memindahkan...":"Ya, pindahkan ke Sampah"}</button></div>
+  </section>`;
+}
+function openStorageAiTrashConfirmV196() {
+  const selected = state.storageAiSelected || new Set();
+  if (!selected.size) return toast("Pilih minimal satu file terlebih dahulu.", "error");
+  const card = $("#floatingResultRoot .storage-ai-float-card");
+  if (!card) return;
+  state.storageAiTrashConfirmOpen = true;
+  state.storageAiTrashProcessing = false;
+  state.storageAiTrashConfirmError = "";
+  card.querySelector(".storage-ai-trash-confirm")?.remove();
+  card.insertAdjacentHTML("afterbegin", storageAiTrashConfirmMarkupV196());
+  hydrateIcons(card.querySelector(".storage-ai-trash-confirm"));
+}
+function closeStorageAiTrashConfirmV196() {
+  if (state.storageAiTrashProcessing) return;
+  state.storageAiTrashConfirmOpen = false;
+  state.storageAiTrashConfirmError = "";
+  $("#floatingResultRoot .storage-ai-trash-confirm")?.remove();
+}
 async function moveStorageAISelectionToTrashV172() {
+  openStorageAiTrashConfirmV196();
+}
+async function confirmStorageAISelectionTrashV196() {
+  if (state.storageAiTrashProcessing) return;
   const selected=[...(state.storageAiSelected||new Set())].map(key=>{const [kind,...parts]=key.split(":");return {kind,id:parts.join(":")};});
-  if(!selected.length)return;
-  const ok=await confirmDialog("Pindahkan pilihan ke sampah?",`${selected.length} item hasil analisis AI akan dipindahkan ke sampah. Tidak ada file yang dihapus permanen.`,"Pindahkan ke sampah");if(!ok)return;
+  if(!selected.length)return closeStorageAiTrashConfirmV196();
+  state.storageAiTrashProcessing = true;
+  state.storageAiTrashConfirmError = "";
+  const confirmPanel = $("#floatingResultRoot .storage-ai-trash-confirm");
+  if (confirmPanel) confirmPanel.outerHTML = storageAiTrashConfirmMarkupV196();
+  hydrateIcons($("#floatingResultRoot .storage-ai-trash-confirm"));
   const now=new Date().toISOString();
   const mediaIds=selected.filter(x=>x.kind==="media").map(x=>x.id),noteIds=selected.filter(x=>x.kind==="note").map(x=>x.id);
-  if(mediaIds.length){const {error}=await state.supabase.from("photos").update({deleted_at:now,is_archived:false}).in("id",mediaIds).eq("is_encrypted",false);if(error)return toast(error.message,"error");}
-  if(noteIds.length){const {error}=await state.supabase.from("notes").update({deleted_at:now,is_archived:false}).in("id",noteIds);if(error)return toast(error.message,"error");}
-  dismissStorageAiNotificationV194();
-  await Promise.all([loadNotes(),loadAllMedia()]);await refreshStorageStats();renderStorage();updateTopbarControls();toast(`${selected.length} item dipindahkan ke sampah.`);
+  let failure = null;
+  try {
+    if(mediaIds.length){const {error}=await state.supabase.from("photos").update({deleted_at:now,is_archived:false}).in("id",mediaIds).eq("is_encrypted",false);if(error)failure=error;}
+    if(!failure && noteIds.length){const {error}=await state.supabase.from("notes").update({deleted_at:now,is_archived:false}).in("id",noteIds);if(error)failure=error;}
+  } catch (error) {
+    failure = error;
+  }
+  if(failure) {
+    state.storageAiTrashProcessing = false;
+    state.storageAiTrashConfirmError = `Pemindahan belum selesai: ${failure.message || "koneksi terputus"}. Periksa Sampah dan coba lagi bila masih diperlukan.`;
+    const panel = $("#floatingResultRoot .storage-ai-trash-confirm");
+    if (panel) panel.outerHTML = storageAiTrashConfirmMarkupV196();
+    hydrateIcons($("#floatingResultRoot .storage-ai-trash-confirm"));
+    return;
+  }
+  state.storageAiTrashProcessing = false;
+  state.storageAiTrashConfirmOpen = false;
+  state.storageAiTrashConfirmError = "";
+  state.storageAiSelected = new Set();
+  state.storageAiSelectMode = false;
+  await Promise.all([loadNotes(),loadAllMedia()]);
+  await refreshStorageStats();
+  renderStorage();
+  updateTopbarControls();
+  toast(`${selected.length} item berhasil dipindahkan ke Sampah.`);
+  closeStorageAiNotificationWithSuctionV195({rerender:true});
 }
 
 /* Hide free-text search on Pinned: pinned is a mixed library filtered by content type instead. */
@@ -4237,6 +4301,8 @@ document.addEventListener("click",async event=>{
   if(action==="storage-ai-clear"){dismissStorageAiNotificationV194({rerender:true});return;}
   if(action==="storage-ai-cancel"){state.storageAiSelectMode=false;state.storageAiSelected=new Set();syncStorageAiSelectionUIV194();updateTopbarControls();return;}
   if(action==="storage-ai-trash-selected"){await moveStorageAISelectionToTrashV172();return;}
+  if(action==="storage-ai-trash-confirm-cancel"){closeStorageAiTrashConfirmV196();return;}
+  if(action==="storage-ai-trash-confirm-yes"){await confirmStorageAISelectionTrashV196();return;}
 },true);
 document.addEventListener("click",event=>{
   const iconChoice=event.target.closest("[data-finance-icon]");
@@ -4620,7 +4686,7 @@ function renderStorageFloatingResultV194() {
     hydrateIcons(floatRoot);
     return;
   }
-  floatRoot.innerHTML = `<div class="storage-ai-float-shell${state.storageAiClosing ? " is-closing" : ""}"><aside class="storage-ai-float-card glass-panel" role="dialog" aria-modal="false" aria-label="Hasil analisis penyimpanan"><div class="storage-ai-float-card-head"><span class="storage-ai-float-icon">${iconMarkup("sparkles")}</span><div><b>Hasil analisis AI</b><small>${state.storageAiResults.candidates.length} kandidat file</small></div><button type="button" class="icon-button liquid" data-action="storage-ai-result-collapse" aria-label="Tutup hasil">${iconMarkup("close")}</button></div><div class="storage-ai-float-card-body"></div></aside>${state.storageAiSelectMode ? storageAiSelectionMarkupV194() : ""}</div>`;
+  floatRoot.innerHTML = `<div class="storage-ai-float-shell${state.storageAiClosing ? " is-closing" : ""}"><aside class="storage-ai-float-card glass-panel" role="dialog" aria-modal="false" aria-label="Hasil analisis penyimpanan">${state.storageAiTrashConfirmOpen ? storageAiTrashConfirmMarkupV196() : ""}<div class="storage-ai-float-card-head"><span class="storage-ai-float-icon">${iconMarkup("sparkles")}</span><div><b>Hasil analisis AI</b><small>${state.storageAiResults.candidates.length} kandidat file</small></div><button type="button" class="icon-button liquid" data-action="storage-ai-result-collapse" aria-label="Tutup hasil">${iconMarkup("close")}</button></div><div class="storage-ai-float-card-body"></div></aside>${state.storageAiSelectMode ? storageAiSelectionMarkupV194() : ""}</div>`;
   const body = floatRoot.querySelector(".storage-ai-float-card-body");
   if (body) body.append(panel);
   hydrateIcons(floatRoot);
@@ -4640,6 +4706,9 @@ document.addEventListener("click", (event) => {
     event.stopImmediatePropagation();
     clearStorageAiNotificationTimerV194();
     state.storageAiNoticeOpened = true;
+    state.storageAiTrashConfirmOpen = false;
+    state.storageAiTrashProcessing = false;
+    state.storageAiTrashConfirmError = "";
     state.storageAiExpanded = true;
     state.storageAiClosing = false;
     renderStorage();

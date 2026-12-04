@@ -74,9 +74,9 @@ check('leaving Vault scrubs decrypted metadata and temporary object URLs', js.in
 check('leaving Vault reloads normal gallery day groups', js.includes('Public gallery refresh after Vault') && /if \(leavingPrivate\) void loadPhotoDays\(\)/.test(js));
 check('bulk actions fetch large Trash datasets in stable pages', js.includes('async function fetchAllCloudRows(queryFactory, pageSize = 500)') && js.includes('.range(offset, offset + pageSize - 1)'));
 check('mixed cards anchor selection markers to the card', css.includes('.mixed-card { position:relative; }'));
-check('PWA shell cache is bumped for v1.9.5', read('sw.js').includes('cloudin-shell-v18'));
-check('versioned app.js URL prevents stale browser cache', html.includes('/assets/js/app.js?v=1.9.5') && read('sw.js').includes('/assets/js/app.js?v=1.9.5'));
-check('versioned stylesheet URL prevents stale mobile layout cache', html.includes('/assets/css/app.css?v=1.9.5') && read('sw.js').includes('/assets/css/app.css?v=1.9.5'));
+check('PWA shell cache is bumped for v1.9.6', read('sw.js').includes('cloudin-shell-v19'));
+check('versioned app.js URL prevents stale browser cache', html.includes('/assets/js/app.js?v=1.9.6') && read('sw.js').includes('/assets/js/app.js?v=1.9.6'));
+check('versioned stylesheet URL prevents stale mobile layout cache', html.includes('/assets/css/app.css?v=1.9.6') && read('sw.js').includes('/assets/css/app.css?v=1.9.6'));
 check('final router explicitly shows exactly one Finance or Assistant panel', js.includes('Aura Cloud mobile navigation fix: one deterministic route owner') && js.includes('const isFinance = view === "finance"') && js.includes('const isAssistant = view === "assistant"') && js.includes('panel.id !== `${view}View`'));
 check('Finance view loads Supabase data and renders after navigation', js.includes('const task = load ? loadFinanceData() : Promise.resolve()') && js.includes('renderFinance();'));
 check('Assistant view is revealed and chat scrolls to latest message', js.includes('hydrateIcons($("#assistantView"))') && js.includes('messages.scrollTop = messages.scrollHeight'));
@@ -120,7 +120,7 @@ check('modern sb_secret key is sent through apikey without Bearer JWT header', /
 check('server secrets are not embedded in browser files', !/SUPABASE_SERVICE_ROLE_KEY|CRON_SECRET/.test(html + js + read('assets/js/config.js')));
 check('light/dark contrast rules exist', css.includes('html[data-theme="light"] .sidebar') && css.includes('html[data-theme="dark"] .sidebar'));
 check('font family is standardized', css.includes('--font: "DM Sans"') && css.includes('button, input, textarea, select { font-family: var(--font)'));
-check('package version is Aura Cloud 1.9.5', JSON.parse(read('package.json')).version === '1.9.5');
+check('package version is Aura Cloud 1.9.6', JSON.parse(read('package.json')).version === '1.9.6');
 
 check('storage inventory reads every page of media and note attachments for complete analysis', /fetchAllCloudRows\(\(\) => state\.supabase\.from\("photos"\)/.test(js.slice(js.indexOf('async function refreshStorageStats'), js.indexOf('function renderStorage'))) && /fetchAllCloudRows\(\(\) => state\.supabase\.from\("note_attachments"\)/.test(js.slice(js.indexOf('async function refreshStorageStats'), js.indexOf('function renderStorage'))));
 
@@ -187,6 +187,14 @@ check('AI notification countdown has a slim right-to-left moving progress indica
 check('AI notification timer pauses while expanded and removes the notification after the suction close animation', js.includes('state.storageAiNoticeOpened = true;') && js.includes('storageAiNotificationCloseTimerV195 = window.setTimeout(() => dismissStorageAiNotificationV194({ rerender }), 245)') && js.includes('state.storageAiClosing = true;'));
 check('mobile sidebar scroll region contains the management footer and Cloud Storage card', html.indexOf('sidebar-scroll-region') < html.indexOf('sidebar-bottom') && html.indexOf('sidebar-bottom') < html.indexOf('id="storageLabel"') && html.indexOf('id="sidebarScrollRegion"') < html.indexOf('</aside>'));
 check('sidebar brand remains outside the scroll region so only its menu content scrolls', html.indexOf('class="brand"') < html.indexOf('class="sidebar-scroll-region"') && html.indexOf('class="sidebar-scroll-region"') < html.indexOf('class="sidebar-caption"'));
+
+check('AI trash confirmation is rendered inside the floating analysis card and is not a global modal', js.includes('function storageAiTrashConfirmMarkupV196()') && js.includes('storageAiTrashConfirmOpen ? storageAiTrashConfirmMarkupV196()') && js.includes('role="alertdialog"') && !js.slice(js.indexOf('async function moveStorageAISelectionToTrashV172'),js.indexOf('/* Hide free-text search on Pinned')).includes('confirmDialog('));
+check('AI result card remains present while confirmation is active and only dismisses after successful trash operation', js.includes('async function confirmStorageAISelectionTrashV196()') && js.includes('closeStorageAiNotificationWithSuctionV195({rerender:true})') && js.includes('state.storageAiTrashConfirmError') && js.includes('storage-ai-trash-confirm-yes'));
+check('AI confirmation actions are handled inside the floating card without triggering outside-click dismissal', js.includes('storage-ai-trash-confirm-cancel') && js.includes('storage-ai-trash-confirm-yes') && /if \(state\.storageAiExpanded && !event\.target\.closest\("\.storage-ai-float-shell"\)/.test(js));
+check('pointer radius capture covers buttons, links, role-buttons, and interactive content cards', js.includes("button, a[href], [role='button'], [data-action], [data-view], [data-menu], [data-context-type], .note-card, .day-card, .photo-card, .album-card") && js.includes('cloudin-press-surface') && css.includes('border-radius: var(--press-original-radius) !important'));
+check('pressed controls retain their exact computed radius with a final cross-component override', css.includes('.cloudin-press-surface:active') && css.includes('border-radius: var(--press-original-radius) !important') && js.includes('getComputedStyle(liquid).borderRadius'));
+check('AI trash confirmation uses an in-card glass surface with responsive action controls', css.includes('.storage-ai-trash-confirm {') && css.includes('.storage-ai-trash-confirm-actions') && css.includes('@keyframes storage-confirm-in-v196'));
+
 for (const [file, expected] of [['assets/icons/cloudin-192.png',192],['assets/icons/cloudin-512.png',512]]) {
   const png = fs.readFileSync(path.join(root,file));
   check(`${file} is ${expected}x${expected} PNG`, png.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])) && png.readUInt32BE(16)===expected && png.readUInt32BE(20)===expected);
