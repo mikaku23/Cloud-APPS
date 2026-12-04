@@ -2375,10 +2375,12 @@ document.addEventListener("click", async (event) => {
   if (themeChoice) { setTheme(themeChoice.dataset.themeChoice); return; }
   const navButton = event.target.closest("[data-view]");
   if (navButton) {
-    event.preventDefault(); closeContextMenu();
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    closeContextMenu();
     event.__cloudinViewHandled = true;
-    if (window.matchMedia("(max-width: 820px)").matches || $("#appShell")?.classList.contains("device-mobile")) $("#sidebar")?.classList.remove("is-open");
-    switchView(navButton.dataset.view); return;
+    switchView(navButton.dataset.view);
+    return;
   }
   const commandButton = event.target.closest("[data-command]");
   if (commandButton) {
@@ -3499,8 +3501,7 @@ function financeReport(){const t=financeTotals();const byCat={};state.financeTra
 
 document.addEventListener("click",(event)=>{
  if(event.__cloudinViewHandled)return;
- const nav=event.target.closest('[data-view="finance"], [data-view="assistant"]');if(nav){event.preventDefault();event.__cloudinViewHandled=true;switchView(nav.dataset.view);return;}
- const prompt=event.target.closest("[data-ai-prompt]");if(prompt){switchView("assistant");$("#assistantInput").value=prompt.dataset.aiPrompt;return;}
+ const prompt=event.target.closest("[data-ai-prompt]");if(prompt){switchView("assistant");const input=$("#assistantInput");if(input)input.value=prompt.dataset.aiPrompt;return;}
  const a=event.target.closest("[data-action]")?.dataset.action;
  if(a==="finance-add"){event.preventDefault();event.stopImmediatePropagation();financeTransactionModal(event.target.closest("[data-type]")?.dataset.type||"expense");return;}
  if(a==="finance-wallet-add"){event.preventDefault();event.stopImmediatePropagation();financeWalletModal();return;}
@@ -4109,59 +4110,103 @@ switchView = function(view, load=true) {
   return switchViewV172(view,load);
 };
 
-/* Cloud-in v1.8.1: make sidebar-only Finance and Assistant views explicit in the shared view router. */
-const switchViewBeforeMobileFinanceFix = switchView;
+/* Aura Cloud mobile navigation fix: one deterministic route owner for every view. */
+const legacySwitchViewCore = switchViewBeforeVaultAndBulkCleanup;
 let financeViewLoadSequence = 0;
 switchView = function(view, load = true) {
   const isFinance = view === "finance";
   const isAssistant = view === "assistant";
+  const isNewModule = isFinance || isAssistant;
+  const enteringFinance = isFinance && state.activeView !== "finance";
 
-  if (isFinance || isAssistant) {
-    // Preserve shared cleanup (Vault lock, bulk-selection reset, sidebar close, and navigation state).
-    switchViewBeforeMobileFinanceFix(view, load);
-
-    // The legacy router predates these two panels, so it cannot reveal/hide them itself.
-    $$(".view-panel").forEach((panel) => {
-      panel.classList.toggle("is-hidden", panel.id !== `${view}View`);
-    });
-    state.activeView = view;
-    $$(".nav-link[data-view], .dock-btn[data-view]").forEach((button) => {
-      button.classList.toggle("is-active", button.dataset.view === view);
-    });
-    $("#breadcrumbTitle").textContent = isFinance ? "Keuangan" : "Asisten AI";
-
-    if (isFinance) {
-      const sequence = ++financeViewLoadSequence;
-      const root = $("#financeContent");
-      if (root && load) root.innerHTML = '<div class="loading-state"><span class="loader"></span><p>Memuat data keuangan...</p></div>';
-      const task = load ? loadFinanceData() : Promise.resolve();
-      Promise.resolve(task).then(() => {
-        if (sequence !== financeViewLoadSequence || state.activeView !== "finance") return;
-        renderFinance();
-      }).catch((error) => {
-        console.error("Finance view load failed:", error);
-        if (sequence !== financeViewLoadSequence || state.activeView !== "finance") return;
-        if (root) root.innerHTML = '<div class="empty-state"><h3>Keuangan belum dapat dimuat.</h3><p>Periksa koneksi database dan migrasi Keuangan, lalu coba lagi.</p><button class="secondary-button liquid" data-action="finance-refresh">Coba lagi</button></div>';
-        toast("Data Keuangan gagal dimuat. Periksa koneksi dan migrasi.", "error");
-      });
-    } else {
-      hydrateIcons($("#assistantView"));
-      requestAnimationFrame(() => {
-        const messages = $("#assistantMessages");
-        if (messages) messages.scrollTop = messages.scrollHeight;
-        $("#assistantInput")?.focus({ preventScroll: true });
-      });
+  // Keep Vault and bulk-selection cleanup identical regardless of device or entry point.
+  const leavingPrivate = Boolean(state.privateGallery || state.currentAlbum?.is_encrypted) && (view !== "gallery" || (view === "gallery" && load));
+  if (leavingPrivate && typeof lockVaultAndScrubMemory === "function") {
+    lockVaultAndScrubMemory();
+    if (view !== "gallery") {
+      void loadPhotoDays().catch((error) => console.warn("Public gallery refresh after Vault:", error));
     }
-
-    updateTopbarControls();
-    return;
+  }
+  if (state.bulkMode) {
+    state.bulkMode = false;
+    state.bulkScope = null;
+    state.bulkSelection?.clear();
+    document.body.classList.remove("bulk-selection-mode");
   }
 
-  // Ensure the new panels never remain layered over an older page when navigating away.
-  $("#financeView")?.classList.add("is-hidden");
-  $("#assistantView")?.classList.add("is-hidden");
-  const result = switchViewBeforeMobileFinanceFix(view, load);
+  if (!isNewModule) {
+    $("#financeView")?.classList.add("is-hidden");
+    $("#assistantView")?.classList.add("is-hidden");
+    const result = legacySwitchViewCore(view, load);
+    updateTopbarControls();
+    return result;
+  }
+
+  state.selectionMode = false;
+  state.selectedDays?.clear();
+  state.selectedPhotos?.clear();
+  document.body.classList.remove("selection-mode");
+  $("#selectionBar")?.classList.add("is-hidden");
+  cancelMoreMenu();
+  $("#sidebar")?.classList.remove("is-open");
+
+  // Explicitly show exactly one panel. This avoids depending on the legacy router,
+  // which predates Finance and Assistant and only knows the original page set.
+  $$(".view-panel").forEach((panel) => {
+    panel.classList.toggle("is-hidden", panel.id !== `${view}View`);
+  });
+  state.activeView = view;
+  $$(".nav-link[data-view], .dock-btn[data-view]").forEach((button) => {
+    button.classList.toggle("is-active", button.dataset.view === view);
+  });
+  $("#breadcrumbTitle").textContent = isFinance ? "Keuangan" : "Asisten AI";
+
+  if (isFinance) {
+    if (enteringFinance) {
+      state.financePage = "dashboard";
+      state.financePageStack = [];
+    }
+    const sequence = ++financeViewLoadSequence;
+    const content = $("#financeContent");
+    if (load && content) content.innerHTML = '<div class="loading-state"><span class="loader"></span><p>Memuat data keuangan...</p></div>' ;
+    const task = load ? loadFinanceData() : Promise.resolve();
+    Promise.resolve(task).then(() => {
+      if (sequence !== financeViewLoadSequence || state.activeView !== "finance") return;
+      renderFinance();
+    }).catch((error) => {
+      console.error("Finance view load failed:", error);
+      if (sequence !== financeViewLoadSequence || state.activeView !== "finance") return;
+      if (content) content.innerHTML = '<div class="empty-state"><h3>Keuangan belum dapat dimuat.</h3><p>Periksa koneksi database dan migrasi Keuangan, lalu coba lagi.</p><button class="secondary-button liquid" data-action="finance-refresh">Coba lagi</button></div>' ;
+      toast("Data Keuangan gagal dimuat. Periksa koneksi dan migrasi.", "error");
+    });
+  } else {
+    hydrateIcons($("#assistantView"));
+    requestAnimationFrame(() => {
+      const messages = $("#assistantMessages");
+      if (messages) messages.scrollTop = messages.scrollHeight;
+    });
+  }
+
   updateTopbarControls();
-  return result;
+  return true;
 };
 
+/* Mobile sidebar navigation: capture the tap before legacy delegated listeners. */
+document.addEventListener("click", (event) => {
+  const toggle = event.target.closest("[data-action='toggle-sidebar']");
+  if (toggle) {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    const sidebar = $("#sidebar");
+    const opened = sidebar?.classList.toggle("is-open") || false;
+    toggle.setAttribute("aria-expanded", String(opened));
+    return;
+  }
+  const nav = event.target.closest("#sidebar .nav-link[data-view]");
+  if (!nav) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  closeContextMenu();
+  switchView(nav.dataset.view);
+  $("[data-action='toggle-sidebar']")?.setAttribute("aria-expanded", "false");
+}, true);

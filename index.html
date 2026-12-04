@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;650;700;750;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/assets/css/app.css">
+  <link rel="stylesheet" href="/assets/css/app.css?v=1.8.2">
   <title>Cloud-in — Personal Cloud</title>
 </head>
 <body>
@@ -73,17 +73,17 @@
       </a>
       <div class="sidebar-caption">RUANG KERJA</div>
       <nav class="side-nav" aria-label="Navigasi utama">
-        <button class="nav-link is-active liquid" data-view="notes" data-menu="notes"><span class="nav-icon" data-icon="note"></span><span>Catatan</span><span class="nav-count" id="notesCount">0</span><span id="draftsCount" class="is-hidden">0</span></button>
-        <button class="nav-link liquid" data-view="pinned" data-menu="pinned"><span class="nav-icon" data-icon="pin"></span><span>Pinned</span></button>
-        <button class="nav-link liquid" data-view="gallery" data-menu="gallery"><span class="nav-icon" data-icon="gallery"></span><span>Foto &amp; video</span><span class="nav-count" id="photosCount">0</span></button>
-        <button class="nav-link liquid" data-view="storage" data-menu="storage"><span class="nav-icon" data-icon="cloud"></span><span>Penyimpanan</span></button>
-        <button class="nav-link liquid" data-view="finance" data-menu="finance"><span class="nav-icon" data-icon="wallet"></span><span>Keuangan</span></button>
-        <button class="nav-link liquid" data-view="assistant" data-menu="assistant"><span class="nav-icon" data-icon="sparkles"></span><span>Asisten AI</span><span class="nav-tag">AI</span></button>
+        <button type="button" class="nav-link is-active liquid" data-view="notes" data-menu="notes"><span class="nav-icon" data-icon="note"></span><span>Catatan</span><span class="nav-count" id="notesCount">0</span><span id="draftsCount" class="is-hidden">0</span></button>
+        <button type="button" class="nav-link liquid" data-view="pinned" data-menu="pinned"><span class="nav-icon" data-icon="pin"></span><span>Pinned</span></button>
+        <button type="button" class="nav-link liquid" data-view="gallery" data-menu="gallery"><span class="nav-icon" data-icon="gallery"></span><span>Foto &amp; video</span><span class="nav-count" id="photosCount">0</span></button>
+        <button type="button" class="nav-link liquid" data-view="storage" data-menu="storage"><span class="nav-icon" data-icon="cloud"></span><span>Penyimpanan</span></button>
+        <button type="button" class="nav-link liquid" data-view="finance" data-menu="finance"><span class="nav-icon" data-icon="wallet"></span><span>Keuangan</span></button>
+        <button type="button" class="nav-link liquid" data-view="assistant" data-menu="assistant"><span class="nav-icon" data-icon="sparkles"></span><span>Asisten AI</span><span class="nav-tag">AI</span></button>
         <div class="nav-separator"></div>
         <div class="sidebar-caption">PENGELOLAAN</div>
-        <button class="nav-link liquid" data-view="archive" data-menu="archive"><span class="nav-icon" data-icon="archive"></span><span>Arsip</span></button>
-        <button class="nav-link liquid" data-view="trash" data-menu="trash"><span class="nav-icon" data-icon="trash"></span><span>Sampah</span><span class="nav-count" id="trashCount">0</span></button>
-        <button class="nav-link liquid" data-view="settings" data-menu="settings"><span class="nav-icon" data-icon="settings"></span><span>Pengaturan</span></button>
+        <button type="button" class="nav-link liquid" data-view="archive" data-menu="archive"><span class="nav-icon" data-icon="archive"></span><span>Arsip</span></button>
+        <button type="button" class="nav-link liquid" data-view="trash" data-menu="trash"><span class="nav-icon" data-icon="trash"></span><span>Sampah</span><span class="nav-count" id="trashCount">0</span></button>
+        <button type="button" class="nav-link liquid" data-view="settings" data-menu="settings"><span class="nav-icon" data-icon="settings"></span><span>Pengaturan</span></button>
       </nav>
       <div class="sidebar-bottom">
         <button class="storage-card glass-inset liquid" type="button" data-view="storage" aria-label="Buka informasi penyimpanan">
@@ -185,8 +185,8 @@
   <div id="appSplash" class="app-splash" aria-hidden="true"><div class="splash-mark"><img src="/assets/icons/cloudin-512.png" alt=""></div><span>Cloud-in</span><div class="splash-loader"><i></i></div></div>
   <div id="toastStack" class="toast-stack" aria-live="polite" aria-atomic="true"></div>
 
-  <script src="/assets/js/config.local.js" onerror="this.remove()"></script>
-  <script src="/assets/js/config.js"></script>
-  <script type="module" src="/assets/js/app.js"></script>
+  <script src="/assets/js/config.local.js?v=1.8.2" onerror="this.remove()"></script>
+  <script src="/assets/js/config.js?v=1.8.2"></script>
+  <script type="module" src="/assets/js/app.js?v=1.8.2"></script>
 </body>
 </html>

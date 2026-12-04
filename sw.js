@@ -1,10 +1,10 @@
-const CACHE_NAME = "cloudin-shell-v10";
+const CACHE_NAME = "cloudin-shell-v11";
 const APP_SHELL = [
   "/",
   "/manifest.webmanifest",
-  "/assets/css/app.css",
-  "/assets/js/config.js",
-  "/assets/js/app.js",
+  "/assets/css/app.css?v=1.8.2",
+  "/assets/js/config.js?v=1.8.2",
+  "/assets/js/app.js?v=1.8.2",
   "/assets/icons/cloudin-mark.svg",
   "/assets/icons/cloudin-192.png",
   "/assets/icons/cloudin-512.png"
@@ -27,7 +27,8 @@ self.addEventListener("fetch", (event) => {
     }).catch(() => caches.match("/")));
     return;
   }
-  if (APP_SHELL.includes(url.pathname)) {
+  const isShellAsset = APP_SHELL.some((asset) => new URL(asset, self.location.origin).pathname === url.pathname);
+  if (isShellAsset) {
     event.respondWith(caches.match(request).then((cached) => cached || fetch(request).then((response) => {
       const copy = response.clone();
       caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
