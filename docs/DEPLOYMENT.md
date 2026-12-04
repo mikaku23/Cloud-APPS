@@ -135,3 +135,13 @@ Version 1.6.1 changes navigation, topbar actions, gallery back-navigation, and t
 7. Verify the navbar Select/Add buttons, Archive restore-all, Trash permanent-delete, album/day/photo back navigation, and moving a normal photo, day stack, and album into the Vault after unlocking.
 
 Do not run `supabase/schema.sql` or the v1.6.0 migration again for this UI-only update.
+
+
+## Upgrade Cloud-in 1.7.0: Finance + AI
+
+1. Run `supabase/migrations/20261204_cloudin_finance.sql` once in the existing Supabase SQL Editor. It creates owner-scoped finance tables with RLS; it does not replace existing tables.
+2. In Vercel Project Settings → Environment Variables, add `OPENROUTER_API_KEY` with the OpenRouter key. Keep it in **Production** (and Preview if you test previews). Never add it to `assets/js/config.js`, `config.local.js`, or GitHub.
+3. Keep `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` configured as before. The AI endpoint verifies the logged-in Supabase user before calling OpenRouter.
+4. Deploy the updated repository. The sidebar gains Keuangan and Asisten AI; the mobile dock remains unchanged.
+
+The assistant sends only context selected by the user query. It never receives Private Vault files, Vault keys, or raw credentials. Note searches are handled locally; requests matching password/PIN/token/API-key terms are not sent as note contents.

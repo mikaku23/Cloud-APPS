@@ -77,6 +77,8 @@
         <button class="nav-link liquid" data-view="pinned" data-menu="pinned"><span class="nav-icon" data-icon="pin"></span><span>Pinned</span></button>
         <button class="nav-link liquid" data-view="gallery" data-menu="gallery"><span class="nav-icon" data-icon="gallery"></span><span>Foto &amp; video</span><span class="nav-count" id="photosCount">0</span></button>
         <button class="nav-link liquid" data-view="storage" data-menu="storage"><span class="nav-icon" data-icon="cloud"></span><span>Penyimpanan</span></button>
+        <button class="nav-link liquid" data-view="finance" data-menu="finance"><span class="nav-icon" data-icon="wallet"></span><span>Keuangan</span></button>
+        <button class="nav-link liquid" data-view="assistant" data-menu="assistant"><span class="nav-icon" data-icon="sparkles"></span><span>Asisten AI</span><span class="nav-tag">AI</span></button>
         <div class="nav-separator"></div>
         <div class="sidebar-caption">PENGELOLAAN</div>
         <button class="nav-link liquid" data-view="archive" data-menu="archive"><span class="nav-icon" data-icon="archive"></span><span>Arsip</span></button>
@@ -104,8 +106,8 @@
           <div class="breadcrumb"><span>MY CLOUD</span><b>/</b><strong id="breadcrumbTitle">Catatan</strong></div>
         </div>
         <div class="topbar-actions">
-          <button id="topbarSelectButton" class="topbar-tool-button liquid is-hidden" type="button" data-action="topbar-toggle-selection" aria-label="Pilih item" title="Pilih item"><span data-icon="checkSquare"></span><span class="topbar-tool-label">Pilih</span></button>
           <div class="cloud-status"><i></i><span id="connectionLabel">Online</span></div>
+          <button id="topbarSelectButton" class="topbar-tool-button liquid is-hidden" type="button" data-action="topbar-toggle-selection" aria-label="Pilih item" title="Pilih item"><span data-icon="checkSquare"></span><span class="topbar-tool-label">Pilih</span></button>
           <button id="topbarAddButton" class="topbar-add-button liquid is-hidden" type="button" data-action="topbar-add" aria-label="Tambah" title="Tambah"><span data-icon="plus"></span><span class="topbar-tool-label">Tambah</span></button>
           <button id="topbarArchiveRestoreButton" class="icon-button liquid is-hidden" type="button" data-action="archive-restore-all" aria-label="Pulihkan semua arsip" title="Pulihkan semua"><span data-icon="refresh"></span></button>
           <button id="topbarTrashEmptyButton" class="icon-button liquid is-hidden" type="button" data-action="trash-empty-all" aria-label="Hapus semua permanen" title="Hapus semua permanen"><span data-icon="trash"></span></button>
@@ -146,6 +148,14 @@
         <section id="storageView" class="view-panel is-hidden">
           <div class="page-intro"><div><span class="eyebrow">STORAGE OVERVIEW</span><h1>Penyimpanan <em>cloud.</em></h1><p>Pantau ruang yang digunakan dan temukan file besar yang bisa dirapikan.</p></div><button class="secondary-button liquid" data-action="refresh-storage"><span data-icon="refresh"></span><span>Perbarui</span></button></div>
           <div id="storageContent" class="storage-content"><div class="loading-state"><span class="loader"></span><p>Menghitung penyimpanan...</p></div></div>
+        </section>
+        <section id="financeView" class="view-panel is-hidden">
+          <div class="page-intro finance-intro"><div><span class="eyebrow">PERSONAL FINANCE</span><h1>Keuangan <em>terkendali.</em></h1><p>Kelola pemasukan, pengeluaran, dompet, anggaran, dan target tabungan.</p></div><button class="primary-button liquid" data-action="finance-add"><span data-icon="plus"></span><span>Catat transaksi</span></button></div>
+          <div id="financeContent" class="finance-content"><div class="loading-state"><span class="loader"></span><p>Memuat ringkasan keuangan...</p></div></div>
+        </section>
+        <section id="assistantView" class="view-panel is-hidden">
+          <div class="page-intro"><div><span class="eyebrow">CLOUD-IN INTELLIGENCE</span><h1>Asisten <em>AI.</em></h1><p>Tanyakan isi cloud, minta analisis penyimpanan, atau evaluasi kondisi keuangan.</p></div></div>
+          <div class="assistant-layout"><div id="assistantSuggestions" class="assistant-suggestions"><button class="glass-panel" data-ai-prompt="Analisis file terbesar dan sarankan file mana yang aman untuk ditinjau atau dihapus.">Analisis penyimpanan</button><button class="glass-panel" data-ai-prompt="Bantu analisis kondisi keuangan saya dan temukan potensi overbudget.">Analisis keuangan</button><button class="glass-panel" data-ai-prompt="Tampilkan catatan saya yang berkaitan dengan ide proyek.">Cari catatan</button></div><div class="assistant-chat glass-panel"><div id="assistantMessages" class="assistant-messages"><div class="assistant-welcome"><span class="assistant-orb" data-icon="sparkles"></span><h2>Ada yang bisa saya bantu?</h2><p>AI akan menggunakan konteks seperlunya. Catatan sensitif dan isi Private Vault tidak dikirim.</p></div></div><form id="assistantForm" class="assistant-form"><textarea id="assistantInput" rows="1" maxlength="4000" placeholder="Tanyakan sesuatu tentang Cloud-in..."></textarea><button class="primary-button liquid" type="submit" aria-label="Kirim pertanyaan"><span data-icon="arrowUp"></span></button></form></div></div>
         </section>
         <section id="settingsView" class="view-panel is-hidden">
           <div class="page-intro"><div><span class="eyebrow">PERSONAL PREFERENCES</span><h1>Pengaturan <em>Cloud-in.</em></h1><p>Atur tampilan, keamanan ruang pribadi, koneksi, dan akun.</p></div></div>

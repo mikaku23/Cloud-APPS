@@ -81,3 +81,12 @@
 Upload dari album Foto/Video biasa tetap menjadi file biasa. Upload dari tombol **Tambah pribadi** di Ruang Pribadi langsung dienkripsi di browser. Untuk memindahkan media biasa, tahan kartu foto/video atau tumpukan tanggal lalu pilih **Tambahkan ke enkripsi / jadikan pribadi**. File akan dienkripsi dan dilepas dari album biasa; sesudah itu file hanya muncul setelah Ruang Pribadi dibuka.
 
 Item terenkripsi tidak masuk ke Arsip/Sampah biasa dan tidak diproses oleh pembersihan otomatis 30 hari. Keluar dari Ruang Pribadi mengunci kembali kunci lokal dan membersihkan URL sementara serta metadata terdekripsi dari state tampilan.
+
+
+## Keuangan dan Asisten AI (v1.7.0)
+
+- Buka **Keuangan** dari sidebar. Dock bawah tidak berubah.
+- Dompet, transaksi pemasukan/pengeluaran, transfer antar dompet, penyesuaian saldo, anggaran kategori, dan laporan bulan berjalan tersedia setelah migrasi keuangan dijalankan.
+- Saldo dan transaksi disimpan melalui RPC database transaksional agar perubahan saldo dan catatan transaksi terjadi dalam satu transaksi database.
+- Asisten AI berada di sidebar. AI menerima ringkasan yang relevan untuk pertanyaan keuangan/penyimpanan. Pencarian catatan yang diminta secara eksplisit dilakukan lokal di perangkat.
+- Private Vault tidak pernah dimasukkan ke konteks AI. Jangan menulis kredensial ke prompt chatbot.

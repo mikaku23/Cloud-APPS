@@ -17,12 +17,12 @@ const requiredFiles = [
   'index.html','manifest.webmanifest','sw.js','vercel.json','.env.example','package.json',
   'assets/css/app.css','assets/js/app.js','assets/js/config.js',
   'assets/icons/cloudin-mark.svg','assets/icons/cloudin-192.png','assets/icons/cloudin-512.png',
-  'api/config.js','api/purge-trash.js','supabase/schema.sql','supabase/migrations/20261204_cloudin_v16_private_bulk.sql',
+  'api/config.js','api/purge-trash.js','api/assistant.js','supabase/schema.sql','supabase/migrations/20261204_cloudin_finance.sql','supabase/migrations/20261204_cloudin_v16_private_bulk.sql',
   'docs/DEPLOYMENT.md','docs/SECURITY.md','docs/USER-GUIDE.md'
 ];
 for (const file of requiredFiles) check(`required file: ${file}`, exists(file));
 
-for (const file of ['assets/js/app.js','assets/js/config.js','api/config.js','api/purge-trash.js','sw.js','scripts/smoke-check.mjs']) {
+for (const file of ['assets/js/app.js','assets/js/config.js','api/config.js','api/purge-trash.js','api/assistant.js','sw.js','scripts/smoke-check.mjs']) {
   const result = spawnSync(process.execPath, ['--check', path.join(root, file)], { encoding: 'utf8' });
   assert.equal(result.status, 0, `syntax check failed: ${file}\n${result.stderr}`);
   checks.push(`syntax: ${file}`);
@@ -38,7 +38,16 @@ const vercel = JSON.parse(read('vercel.json'));
 const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map((match) => match[1]);
 
 check('static HTML IDs are unique', new Set(ids).size === ids.length);
-check('navbar Select button is placed immediately before Online status', html.indexOf('id="topbarSelectButton"') >= 0 && html.indexOf('id="topbarSelectButton"') < html.indexOf('class="cloud-status"'));
+const topbarStart = html.indexOf('<div class="topbar-actions">');
+const topbar = html.slice(topbarStart, html.indexOf('id="topAvatar"', topbarStart));
+check('navbar status is placed before Select, then Add and theme', topbar.indexOf('class="cloud-status"') < topbar.indexOf('id="topbarSelectButton"') && topbar.indexOf('id="topbarSelectButton"') < topbar.indexOf('id="topbarAddButton"') && topbar.indexOf('id="topbarAddButton"') < topbar.indexOf('data-action="toggle-theme"'));
+const dockMarkup = html.slice(html.indexOf('<nav class="mobile-dock'), html.indexOf('</nav>', html.indexOf('<nav class="mobile-dock')));
+check('finance and AI are sidebar-only views, not new dock destinations', html.includes('data-view="finance"') && html.includes('data-view="assistant"') && !dockMarkup.includes('data-view="finance"') && !dockMarkup.includes('data-view="assistant"'));
+check('finance and assistant UI roots exist', ['financeView','financeContent','assistantView','assistantForm','assistantMessages'].every(id=>ids.includes(id)));
+check('OpenRouter API is server-side and authenticates Supabase sessions', exists('api/assistant.js') && read('api/assistant.js').includes('SUPABASE_PUBLISHABLE_KEY') && read('api/assistant.js').includes('OPENROUTER_API_KEY') && read('api/assistant.js').includes('/auth/v1/user'));
+check('finance schema has owner RLS tables', ['finance_wallets','finance_transactions','finance_budgets','finance_goals'].every(t=>read('supabase/migrations/20261204_cloudin_finance.sql').includes(`public.${t}`)));
+check('finance transaction, transfer and adjustment update balances atomically through an owner-scoped RPC', read('supabase/migrations/20261204_cloudin_finance.sql').includes('finance_apply_transaction') && js.includes('finance_apply_transaction'));
+check('OpenRouter key is not embedded in browser source', !/sk-or-v1-[a-zA-Z0-9]{20,}/.test(html+js+read('api/assistant.js')));
 check('navbar has dedicated plus, Archive-restore, and Trash-empty controls', ['topbarAddButton','topbarArchiveRestoreButton','topbarTrashEmptyButton'].every((id)=>ids.includes(id)) && html.includes('data-action="archive-restore-all"') && html.includes('data-action="trash-empty-all"'));
 check('navbar add control is restricted to Notes/Drafts and Gallery views', /const canAddNote = view === "notes" \|\| view === "drafts";/.test(js) && /const canAddMedia = view === "gallery";/.test(js) && /add\.classList\.toggle\("is-hidden", !\(canAddNote \|\| canAddMedia\)\)/.test(js));
 check('Archive and Trash topbar controls are icon-only buttons', /id="topbarArchiveRestoreButton"[^>]*>\s*<span data-icon="refresh"><\/span>\s*<\/button>/.test(html) && /id="topbarTrashEmptyButton"[^>]*>\s*<span data-icon="trash"><\/span>\s*<\/button>/.test(html));
@@ -65,7 +74,7 @@ check('leaving Vault scrubs decrypted metadata and temporary object URLs', js.in
 check('leaving Vault reloads normal gallery day groups', js.includes('Public gallery refresh after Vault') && /if \(leavingPrivate\) void loadPhotoDays\(\)/.test(js));
 check('bulk actions fetch large Trash datasets in stable pages', js.includes('async function fetchAllCloudRows(queryFactory, pageSize = 500)') && js.includes('.range(offset, offset + pageSize - 1)'));
 check('mixed cards anchor selection markers to the card', css.includes('.mixed-card { position:relative; }'));
-check('PWA shell cache is bumped for v1.6.1', read('sw.js').includes('cloudin-shell-v5'));
+check('PWA shell cache is bumped for v1.7.0', read('sw.js').includes('cloudin-shell-v6'));
 check('client and Cron cleanup exclude encrypted Vault files', js.includes('.eq("is_encrypted",false).lt("deleted_at",expired)') && cron.includes('is_encrypted=eq.false'));
 check('Vault media and day stacks cannot be sent to ordinary Archive or Trash', js.includes('Media pribadi') && js.includes('Tumpukan pribadi') && js.includes('if (media.is_encrypted)'));
 
@@ -103,7 +112,7 @@ check('modern sb_secret key is sent through apikey without Bearer JWT header', /
 check('server secrets are not embedded in browser files', !/SUPABASE_SERVICE_ROLE_KEY|CRON_SECRET/.test(html + js + read('assets/js/config.js')));
 check('light/dark contrast rules exist', css.includes('html[data-theme="light"] .sidebar') && css.includes('html[data-theme="dark"] .sidebar'));
 check('font family is standardized', css.includes('--font: "DM Sans"') && css.includes('button, input, textarea, select { font-family: var(--font)'));
-check('package version is Cloud-in 1.6.1', JSON.parse(read('package.json')).version === '1.6.1');
+check('package version is Cloud-in 1.7.0', JSON.parse(read('package.json')).version === '1.7.0');
 check('PWA manifest declares Cloud-in and maskable icons', manifest.name.includes('Cloud-in') && manifest.icons.some((icon) => icon.src.includes('cloudin-512') && icon.purpose.includes('maskable')));
 
 for (const [file, expected] of [['assets/icons/cloudin-192.png',192],['assets/icons/cloudin-512.png',512]]) {
