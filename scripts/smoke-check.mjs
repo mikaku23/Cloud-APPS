@@ -74,9 +74,9 @@ check('leaving Vault scrubs decrypted metadata and temporary object URLs', js.in
 check('leaving Vault reloads normal gallery day groups', js.includes('Public gallery refresh after Vault') && /if \(leavingPrivate\) void loadPhotoDays\(\)/.test(js));
 check('bulk actions fetch large Trash datasets in stable pages', js.includes('async function fetchAllCloudRows(queryFactory, pageSize = 500)') && js.includes('.range(offset, offset + pageSize - 1)'));
 check('mixed cards anchor selection markers to the card', css.includes('.mixed-card { position:relative; }'));
-check('PWA shell cache is bumped for v1.9.3', read('sw.js').includes('cloudin-shell-v16'));
-check('versioned app.js URL prevents stale browser cache', html.includes('/assets/js/app.js?v=1.9.3') && read('sw.js').includes('/assets/js/app.js?v=1.9.3'));
-check('versioned stylesheet URL prevents stale mobile layout cache', html.includes('/assets/css/app.css?v=1.9.3') && read('sw.js').includes('/assets/css/app.css?v=1.9.3'));
+check('PWA shell cache is bumped for v1.9.4', read('sw.js').includes('cloudin-shell-v17'));
+check('versioned app.js URL prevents stale browser cache', html.includes('/assets/js/app.js?v=1.9.4') && read('sw.js').includes('/assets/js/app.js?v=1.9.4'));
+check('versioned stylesheet URL prevents stale mobile layout cache', html.includes('/assets/css/app.css?v=1.9.4') && read('sw.js').includes('/assets/css/app.css?v=1.9.4'));
 check('final router explicitly shows exactly one Finance or Assistant panel', js.includes('Aura Cloud mobile navigation fix: one deterministic route owner') && js.includes('const isFinance = view === "finance"') && js.includes('const isAssistant = view === "assistant"') && js.includes('panel.id !== `${view}View`'));
 check('Finance view loads Supabase data and renders after navigation', js.includes('const task = load ? loadFinanceData() : Promise.resolve()') && js.includes('renderFinance();'));
 check('Assistant view is revealed and chat scrolls to latest message', js.includes('hydrateIcons($("#assistantView"))') && js.includes('messages.scrollTop = messages.scrollHeight'));
@@ -120,7 +120,7 @@ check('modern sb_secret key is sent through apikey without Bearer JWT header', /
 check('server secrets are not embedded in browser files', !/SUPABASE_SERVICE_ROLE_KEY|CRON_SECRET/.test(html + js + read('assets/js/config.js')));
 check('light/dark contrast rules exist', css.includes('html[data-theme="light"] .sidebar') && css.includes('html[data-theme="dark"] .sidebar'));
 check('font family is standardized', css.includes('--font: "DM Sans"') && css.includes('button, input, textarea, select { font-family: var(--font)'));
-check('package version is Aura Cloud 1.9.3', JSON.parse(read('package.json')).version === '1.9.3');
+check('package version is Aura Cloud 1.9.4', JSON.parse(read('package.json')).version === '1.9.4');
 
 check('storage inventory reads every page of media and note attachments for complete analysis', /fetchAllCloudRows\(\(\) => state\.supabase\.from\("photos"\)/.test(js.slice(js.indexOf('async function refreshStorageStats'), js.indexOf('function renderStorage'))) && /fetchAllCloudRows\(\(\) => state\.supabase\.from\("note_attachments"\)/.test(js.slice(js.indexOf('async function refreshStorageStats'), js.indexOf('function renderStorage'))));
 
@@ -157,9 +157,9 @@ check('mobile hamburger has explicit accessible expanded state', js.includes('to
 
 check('legacy Notes/Gallery/Storage routes hide Dashboard and persist the last route on refresh', /if \(!isNewModule\) \{[\s\S]*?\$\("#dashboardView"\)\?\.classList\.add\("is-hidden"\)[\s\S]*?localStorage\.setItem\("cloudin-last-view", view\)/.test(js));
 check('Dashboard is hidden until route activation and is the default dock target', /id="dashboardView" class="view-panel is-hidden"/.test(html) && /dock-btn is-active liquid" data-view="dashboard"/.test(html));
-check('floating AI storage result root exists outside scroll containers', html.includes('id="floatingResultRoot"') && js.includes('renderStorageFloatingResultV191'));
+check('floating AI storage result root exists outside scroll containers', html.includes('id="floatingResultRoot"') && js.includes('renderStorageFloatingResultV194'));
 check('storage AI result collapses to a compact pill and expands into a floating glass card', js.includes('storage-ai-result-expand') && js.includes('storage-ai-result-collapse') && css.includes('.storage-ai-float-card') && css.includes('@keyframes storage-panel-suction'));
-check('storage AI floating card supports click-outside dismissal but remains open when selecting topbar results', /state\.storageAiExpanded && !event\.target\.closest\("\.storage-ai-float-card"\) && !event\.target\.closest\("#topbarSelectButton"\)/.test(js));
+check('storage AI floating card dismisses when clicking outside its shell but remains open inside the raised selection widget and topbar select control', js.includes('!event.target.closest(".storage-ai-float-shell")') && js.includes('topbar-toggle-selection') && js.includes('dismissStorageAiNotificationV194({rerender:true})'));
 check('context menus animate closed and open from their triggering anchor', /function closeContextMenu\(immediate = false\)/.test(js) && /--morph-origin-x/.test(js) && css.includes('.context-menu.is-closing'));
 check('mobile AI chat composer remains reachable above the dock on short screens', css.includes('height:clamp(250px,calc(100svh - 390px),430px)') && css.includes('@media(max-height:700px) and (max-width:820px)'));
 check('reduced-motion preference disables liquid-heavy transitions', css.includes('@media(prefers-reduced-motion:reduce)'));
@@ -172,6 +172,15 @@ check('dock long-press drag restores v1.8.3 navigation model with a liquid indic
 check('dock drag can land on Menu, Create and More while card long-press cannot hijack navigation', js.includes('} else if (menuKey) {') && /if \(!press\.long \|\| !press\.target\.dataset\.menu \|\| distance <= 14\) return/.test(js) && ['dashboard','menu','create','pinned','more'].every((key)=>html.includes(`data-menu="${key}"`)));
 check('animation tuning removes blur filters from animation keyframes and shortens transitions', css.includes('@keyframes cloudin-fast-view-v192') && css.includes('@keyframes cloudin-fast-pop-v192') && !/cloudin-fast-pop-v192\{[^}]*filter/i.test(css) && css.includes('blur(10px) saturate(118%)!important'));
 
+check('v1.9.4 interaction polish CSS is defined once without duplicate cascading blocks', (css.match(/Aura Cloud v1\.9\.4 interaction polish/g) || []).length === 1);
+check('pressed and long-pressed liquid controls preserve their computed border radius', js.includes('--press-original-radius') && css.includes('border-radius: var(--press-original-radius, inherit) !important') && js.includes('getComputedStyle(liquid).borderRadius') && js.includes('removeProperty("--press-original-radius")'));
+check('sidebar has a visible-content scroll area with invisible scrollbar and spacing before cloud storage', css.includes('scrollbar-width: none') && css.includes('.sidebar::-webkit-scrollbar { display: none') && css.includes('.sidebar-bottom {\n  margin-top: 22px') && css.includes('overflow-y: auto'));
+check('all toast notifications are capped at ten seconds and use a short exit animation', js.includes('Math.min(10000, Number(duration) || 3300)') && js.includes('el.classList.add("is-leaving")') && css.includes('toast-out'));
+check('storage AI result notification expires after exactly ten seconds even if left unopened or expanded', js.includes('function scheduleStorageAiNotificationExpiryV194()') && js.includes('}, 10000);') && js.includes('dismissStorageAiNotificationV194'));
+check('closing or outside-clicking the AI result card dismisses the notification rather than collapsing it to a permanent pill', js.includes('dismissStorageAiNotificationV194({rerender:true})') && js.includes('!event.target.closest(".storage-ai-float-shell")'));
+check('AI result selection toolbar is a separate sibling rendered below the card rather than overlaying card content', js.includes('storageAiSelectionMarkupV194') && js.includes('<div class="storage-ai-float-selection"') && css.includes('.storage-ai-float-shell') && css.includes('.storage-ai-float-selection'));
+check('selecting an AI cleanup candidate updates checkboxes and selected count in place without rerendering the storage card', js.includes('t.closest(".storage-ai-file")?.classList.toggle("is-selected",t.checked)') && js.includes('syncStorageAiSelectionUIV194();') && (()=>{const start=js.indexOf('if(t.matches("[data-storage-ai-item]"))');const end=js.indexOf('},true);',start);return start>=0 && end>start && !js.slice(start,end).includes('renderStorage()');})());
+check('topbar selection expands the AI result once and subsequent toggles preserve the card body scroll position', js.includes('if(state.storageAiSelectMode && !state.storageAiExpanded)') && js.includes('syncStorageAiSelectionUIV194();') && js.includes('state.storageAiExpanded=true'));
 check('favicon uses a 192px RGBA circle asset', fs.existsSync(path.join(root,'assets/icons/cloudin-favicon-192.png')) && (()=>{const png=fs.readFileSync(path.join(root,'assets/icons/cloudin-favicon-192.png'));return png.readUInt32BE(16)===192 && png.readUInt32BE(20)===192 && png[25]===6;})());
 
 for (const [file, expected] of [['assets/icons/cloudin-192.png',192],['assets/icons/cloudin-512.png',512]]) {
@@ -182,5 +191,4 @@ for (const [file, expected] of [['assets/icons/cloudin-192.png',192],['assets/ic
 console.log(`Cloud-in checks passed: ${checks.length}`);
 for (const item of checks) console.log(`  ✓ ${item}`);
 
-check('storage AI floating card supports click-outside dismissal', /state\.storageAiExpanded && !event\.target\.closest\("\.storage-ai-float-card"\)/.test(js));
 console.log("Live Supabase Auth/RLS/Storage, device installation, and Vercel Cron execution still require the owner's deployed project credentials.");

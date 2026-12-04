@@ -1449,3 +1449,136 @@ html[data-theme="light"] .liquid-select-popover{background:rgba(247,252,255,.97)
 .settings-row>.liquid-select-wrap{width:min(150px,48%)!important;flex:0 1 150px;}
 .finance-form>.liquid-select-wrap,.vault-form>.liquid-select-wrap{width:100%!important;min-width:0;}
 .finance-filter-row>.liquid-select-wrap,.finance-report-category>.liquid-select-wrap{width:100%!important;min-width:0;}
+
+
+/* ============================== Aura Cloud v1.9.4 interaction polish ============================== */
+/* Preserve each control's own radius during press/hold. The radius is captured on pointerdown. */
+.liquid.is-pressed,
+.liquid:active,
+.dock-create:active,
+.dock-create.is-pressed {
+  border-radius: var(--press-original-radius, inherit) !important;
+}
+.liquid.is-pressed { transform: scale(.972) !important; }
+.dock-create:active,.dock-create.is-pressed { transform: scale(.955) !important; }
+
+/* Sidebar scrolls as one column; scrollbar is hidden but wheel/touch scrolling remains enabled. */
+.sidebar {
+  height: calc(100svh - 36px);
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  scroll-behavior: smooth;
+}
+.sidebar::-webkit-scrollbar { display: none; width: 0; height: 0; }
+.sidebar > .brand,.sidebar-caption,.side-nav,.sidebar-bottom { flex-shrink: 0; }
+.sidebar-bottom {
+  margin-top: 22px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+@media (prefers-reduced-motion: reduce) {
+  .sidebar { scroll-behavior: auto; }
+}
+
+/* Floating analysis card and its selection actions are separate layers, so actions never cover the report. */
+#floatingResultRoot { position: relative; z-index: 126; pointer-events: none; }
+.storage-ai-float-pill { pointer-events: auto; }
+.storage-ai-float-shell {
+  position: fixed;
+  z-index: 126;
+  top: calc(env(safe-area-inset-top) + 94px);
+  right: 18px;
+  width: min(440px, calc(100vw - 28px));
+  max-height: calc(100dvh - env(safe-area-inset-top) - 190px);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 9px;
+  pointer-events: none;
+}
+.storage-ai-float-card {
+  position: relative;
+  inset: auto;
+  width: 100%;
+  max-height: min(62dvh, 610px);
+  min-height: 0;
+  flex: 0 1 auto;
+  pointer-events: auto;
+  background: rgba(236,246,252,.94);
+  border-radius: 25px;
+  backdrop-filter: blur(13px) saturate(125%);
+  -webkit-backdrop-filter: blur(13px) saturate(125%);
+  animation: storage-card-balanced-in 235ms cubic-bezier(.2,.82,.25,1) both;
+}
+html[data-theme="dark"] .storage-ai-float-card {
+  background: rgba(11,27,44,.95);
+  border-color: rgba(202,227,246,.24);
+}
+.storage-ai-float-card-body { min-height: 0; overflow: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; scrollbar-width: thin; }
+.storage-ai-float-selection {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 62px;
+  padding: 9px 11px;
+  border: 1px solid rgba(255,255,255,.82);
+  border-radius: 18px;
+  color: var(--ink);
+  background: rgba(246,251,255,.97);
+  box-shadow: 0 16px 38px rgba(4,19,38,.24), inset 0 1px 0 rgba(255,255,255,.92);
+  backdrop-filter: blur(16px) saturate(128%);
+  -webkit-backdrop-filter: blur(16px) saturate(128%);
+  pointer-events: auto;
+  animation: storage-selection-rise 185ms cubic-bezier(.2,.82,.25,1) both;
+}
+html[data-theme="dark"] .storage-ai-float-selection {
+  color: #f4f8ff;
+  background: rgba(9,22,38,.97);
+  border-color: rgba(197,224,245,.28);
+  box-shadow: 0 16px 40px rgba(0,0,0,.42), inset 0 1px 0 rgba(255,255,255,.12);
+}
+.storage-ai-selection-count { display: grid; gap: 3px; min-width: 0; flex: 1; }
+.storage-ai-selection-count b { font-size: 10px; line-height: 1.25; }
+.storage-ai-selection-count small { color: var(--muted); font-size: 8px; line-height: 1.25; }
+.storage-ai-float-selection .secondary-button,
+.storage-ai-float-selection .danger-button { min-height: 38px; padding: 7px 11px; border-radius: 13px; white-space: nowrap; font-size: 9px; }
+.storage-ai-float-selection .icon-svg { width: 14px; height: 14px; }
+@keyframes storage-card-balanced-in {
+  0% { opacity: 0; transform: translate3d(10px,-7px,0) scale(.965,.975); border-radius: 34px; }
+  72% { opacity: 1; transform: translate3d(-1px,1px,0) scale(1.006); border-radius: 23px; }
+  100% { opacity: 1; transform: translate3d(0,0,0) scale(1); border-radius: 25px; }
+}
+@keyframes storage-selection-rise {
+  from { opacity: 0; transform: translate3d(0,-5px,0) scale(.985); }
+  to { opacity: 1; transform: translate3d(0,0,0) scale(1); }
+}
+.toast.is-leaving { animation: toast-out 160ms ease-in both; }
+@keyframes toast-out { to { opacity: 0; transform: translate3d(8px,-4px,0) scale(.985); } }
+@media (max-width: 820px) {
+  .sidebar { max-height: calc(100svh - 20px); height: calc(100svh - 20px); }
+  .storage-ai-float-shell {
+    top: calc(env(safe-area-inset-top) + 78px);
+    right: 8px;
+    width: calc(100vw - 16px);
+    max-height: calc(100dvh - env(safe-area-inset-top) - 160px - env(safe-area-inset-bottom));
+  }
+  .storage-ai-float-card { max-height: min(58dvh, 540px); border-radius: 22px; }
+  .storage-ai-float-selection { min-height: 58px; gap: 6px; padding: 8px; border-radius: 16px; }
+  .storage-ai-selection-count small { display: none; }
+  .storage-ai-float-selection .secondary-button,.storage-ai-float-selection .danger-button { min-height: 35px; padding: 6px 9px; font-size: 8px; }
+}
+@media (max-width: 380px) {
+  .storage-ai-float-selection { flex-wrap: wrap; }
+  .storage-ai-selection-count { flex-basis: 100%; }
+  .storage-ai-selection-count small { display: block; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .storage-ai-float-card,.storage-ai-float-selection,.toast.is-leaving { animation: none !important; }
+}

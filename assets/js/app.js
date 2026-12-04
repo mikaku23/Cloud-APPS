@@ -117,9 +117,15 @@ function toast(message, type = "success", duration = 3300) {
   if (!stack) return;
   const el = document.createElement("div");
   el.className = `toast ${type === "error" ? "error" : ""}`;
+  el.setAttribute("role", type === "error" ? "alert" : "status");
   el.innerHTML = `<span class="toast-dot"></span><span>${escapeHTML(message)}</span>`;
   stack.append(el);
-  window.setTimeout(() => el.remove(), duration);
+  const lifetime = Math.max(900, Math.min(10000, Number(duration) || 3300));
+  window.setTimeout(() => {
+    if (!el.isConnected) return;
+    el.classList.add("is-leaving");
+    window.setTimeout(() => el.remove(), 180);
+  }, lifetime);
 }
 function setLoginMessage(message, type = "error") {
   const el = $("#loginMessage");
@@ -2248,6 +2254,7 @@ function clearCloudinPress() {
   if (cloudinLiquidElement) {
     cloudinLiquidElement.classList.remove("is-pressed");
     cloudinLiquidElement.style.transform = "";
+    cloudinLiquidElement.style.removeProperty("--press-original-radius");
     cloudinLiquidElement = null;
   }
   state.pressInteraction = null;
@@ -2260,6 +2267,8 @@ document.addEventListener("pointerdown", (event) => {
   if (liquid) {
     cloudinLiquidElement = liquid;
     const rect = liquid.getBoundingClientRect();
+    const computedRadius = getComputedStyle(liquid).borderRadius;
+    liquid.style.setProperty("--press-original-radius", computedRadius || "14px");
     liquid.style.setProperty("--press-x", `${event.clientX - rect.left}px`);
     liquid.style.setProperty("--press-y", `${event.clientY - rect.top}px`);
     liquid.classList.add("is-pressed");
@@ -4063,8 +4072,33 @@ function buildStorageCandidatesV172() {
   }
   return candidates.sort((a,b)=>b.size-a.size).slice(0,80);
 }
+let storageAiNotificationTimerV194 = null;
+function clearStorageAiNotificationTimerV194() {
+  if (storageAiNotificationTimerV194) window.clearTimeout(storageAiNotificationTimerV194);
+  storageAiNotificationTimerV194 = null;
+}
+function dismissStorageAiNotificationV194({ rerender = false } = {}) {
+  clearStorageAiNotificationTimerV194();
+  state.storageAiResults = null;
+  state.storageAiExpanded = false;
+  state.storageAiSelectMode = false;
+  state.storageAiSelected = new Set();
+  const floatRoot = $("#floatingResultRoot");
+  if (floatRoot) floatRoot.replaceChildren();
+  $("#storageContent .storage-ai-results")?.remove();
+  updateTopbarControls();
+  if (rerender && state.activeView === "storage") renderStorage();
+}
+function scheduleStorageAiNotificationExpiryV194() {
+  clearStorageAiNotificationTimerV194();
+  storageAiNotificationTimerV194 = window.setTimeout(() => {
+    dismissStorageAiNotificationV194();
+  }, 10000);
+}
+
 async function analyzeStorageWithAIV172() {
   if(state.storageAiBusy)return;
+  clearStorageAiNotificationTimerV194();
   state.storageAiBusy=true;state.storageAiResults=null;state.storageAiExpanded=false;state.storageAiSelectMode=false;state.storageAiSelected=new Set();renderStorage();
   try {
     await refreshStorageStats();
@@ -4079,6 +4113,7 @@ async function analyzeStorageWithAIV172() {
     state.storageAiResults={answer,candidates,trashBytes:totalTrashBytes,createdAt:new Date().toISOString()};
     state.storageAiExpanded=false;
     state.storageAiSelectMode=false;state.storageAiSelected=new Set();
+    scheduleStorageAiNotificationExpiryV194();
     toast("Analisis AI penyimpanan selesai.");
   } catch(error) { state.storageAiResults=null;toast(error.message||"Analisis AI gagal.","error"); }
   finally {state.storageAiBusy=false;renderStorage();updateTopbarControls();}
@@ -4099,7 +4134,7 @@ renderStorage = function() {
     const selected=state.storageAiSelected||new Set();
     const candidateMarkup=state.storageAiResults.candidates.map(item=>`<label class="storage-ai-file ${selected.has(`${item.kind}:${item.id}`)?"is-selected":""}"><input type="checkbox" data-storage-ai-item="${escapeHTML(item.kind)}:${escapeHTML(item.id)}" ${state.storageAiSelectMode?"":"disabled"} ${selected.has(`${item.kind}:${item.id}`)?"checked":""}><span class="storage-ai-file-icon">${iconMarkup(item.kind==="note"?"note":item.type.includes("video")?"video":"file")}</span><span class="storage-ai-file-meta"><b>${escapeHTML(item.name)}</b><small>${escapeHTML(item.type)} · ${item.date?escapeHTML(formatDate(item.date)):""}</small></span><strong>${humanSize(item.size)}</strong></label>`).join("");
     const panel=document.createElement("article");panel.className="storage-ai-results glass-panel";
-    panel.innerHTML=`<div class="finance-panel-head"><div><span class="eyebrow">AI STORAGE REVIEW</span><h2>Hasil analisis</h2><small>${escapeHTML(formatDate(state.storageAiResults.createdAt))}</small></div><button class="icon-button liquid" data-action="storage-ai-clear" aria-label="Tutup hasil">${iconMarkup("close")}</button></div><p class="storage-ai-answer">${escapeHTML(state.storageAiResults.answer)}</p><div class="storage-ai-result-head"><b>File terbesar yang bisa ditinjau</b><span>${state.storageAiResults.candidates.length} kandidat</span></div>${candidateMarkup||'<p class="muted">Tidak ditemukan file aktif untuk ditinjau.</p>'}${state.storageAiSelectMode?`<div class="storage-ai-selection"><span>${selected.size} item dipilih</span><button class="secondary-button liquid" data-action="storage-ai-cancel">Batal</button><button class="danger-button liquid" data-action="storage-ai-trash-selected" ${selected.size?"":"disabled"}>${iconMarkup("trash")} Pindahkan ke sampah</button></div>`:''}`;
+    panel.innerHTML=`<div class="finance-panel-head"><div><span class="eyebrow">AI STORAGE REVIEW</span><h2>Hasil analisis</h2><small>${escapeHTML(formatDate(state.storageAiResults.createdAt))}</small></div><button class="icon-button liquid" data-action="storage-ai-clear" aria-label="Tutup hasil">${iconMarkup("close")}</button></div><p class="storage-ai-answer">${escapeHTML(state.storageAiResults.answer)}</p><div class="storage-ai-result-head"><b>File terbesar yang bisa ditinjau</b><span>${state.storageAiResults.candidates.length} kandidat</span></div>${candidateMarkup||'<p class="muted">Tidak ditemukan file aktif untuk ditinjau.</p>'}`;
     root.append(panel);hydrateIcons(panel);
   }
 };
@@ -4118,7 +4153,16 @@ updateTopbarControls = function() {
 const toggleTopbarSelectionV170 = toggleTopbarSelection;
 toggleTopbarSelection = function() {
   if(state.activeView==="storage"&&state.storageAiResults) {
-    state.storageAiSelectMode=!state.storageAiSelectMode;state.storageAiSelected=new Set();renderStorage();updateTopbarControls();return;
+    state.storageAiSelectMode=!state.storageAiSelectMode;
+    state.storageAiSelected=new Set();
+    if(state.storageAiSelectMode && !state.storageAiExpanded) {
+      state.storageAiExpanded=true;
+      renderStorage();
+    } else {
+      syncStorageAiSelectionUIV194();
+    }
+    updateTopbarControls();
+    return;
   }
   return toggleTopbarSelectionV170();
 };
@@ -4130,7 +4174,7 @@ async function moveStorageAISelectionToTrashV172() {
   const mediaIds=selected.filter(x=>x.kind==="media").map(x=>x.id),noteIds=selected.filter(x=>x.kind==="note").map(x=>x.id);
   if(mediaIds.length){const {error}=await state.supabase.from("photos").update({deleted_at:now,is_archived:false}).in("id",mediaIds).eq("is_encrypted",false);if(error)return toast(error.message,"error");}
   if(noteIds.length){const {error}=await state.supabase.from("notes").update({deleted_at:now,is_archived:false}).in("id",noteIds);if(error)return toast(error.message,"error");}
-  state.storageAiResults=null;state.storageAiSelectMode=false;state.storageAiSelected=new Set();
+  dismissStorageAiNotificationV194();
   await Promise.all([loadNotes(),loadAllMedia()]);await refreshStorageStats();renderStorage();updateTopbarControls();toast(`${selected.length} item dipindahkan ke sampah.`);
 }
 
@@ -4158,8 +4202,8 @@ document.addEventListener("click",async event=>{
   if(action==="finance-ai-analyze"){switchView("assistant");await askAssistant("Analisis keuangan saya berdasarkan seluruh ringkasan transaksi, saldo dompet, tren pengeluaran kategori, dan anggaran. Jelaskan risiko overbudget berdasarkan data yang tersedia.");return;}
   if(action==="assistant-reset"){resetAssistantChatV172();return;}
   if(action==="storage-ai-analyze"){await analyzeStorageWithAIV172();return;}
-  if(action==="storage-ai-clear"){state.storageAiResults=null;state.storageAiExpanded=false;state.storageAiSelectMode=false;state.storageAiSelected=new Set();renderStorage();updateTopbarControls();return;}
-  if(action==="storage-ai-cancel"){state.storageAiSelectMode=false;state.storageAiSelected=new Set();renderStorage();updateTopbarControls();return;}
+  if(action==="storage-ai-clear"){dismissStorageAiNotificationV194({rerender:true});return;}
+  if(action==="storage-ai-cancel"){state.storageAiSelectMode=false;state.storageAiSelected=new Set();syncStorageAiSelectionUIV194();updateTopbarControls();return;}
   if(action==="storage-ai-trash-selected"){await moveStorageAISelectionToTrashV172();return;}
 },true);
 document.addEventListener("click",event=>{
@@ -4178,7 +4222,9 @@ document.addEventListener("change",event=>{
   if(t.matches("[data-storage-ai-item]")){
     const key=t.dataset.storageAiItem;
     if(t.checked)state.storageAiSelected.add(key);else state.storageAiSelected.delete(key);
-    renderStorage();updateTopbarControls();
+    t.closest(".storage-ai-file")?.classList.toggle("is-selected",t.checked);
+    syncStorageAiSelectionUIV194();
+    updateTopbarControls();
   }
 },true);
 document.addEventListener("submit",async event=>{
@@ -4490,16 +4536,50 @@ setTimeout(()=>applyCloudinLanguageDomV190(),0);
 
 
 
-/* ============================== AURA CLOUD v1.9.1 FLOATING AI RESULT ============================== */
+/* ============================== AURA CLOUD v1.9.4 FLOATING AI RESULT ============================== */
 state.storageAiExpanded = Boolean(state.storageAiExpanded);
-const renderStorageBeforeFloatingV191 = renderStorage;
-function renderStorageFloatingResultV191() {
+const renderStorageBeforeFloatingV194 = renderStorage;
+function storageAiSelectionMarkupV194() {
+  const count = state.storageAiSelected?.size || 0;
+  return `<div class="storage-ai-float-selection" role="group" aria-label="Aksi pilihan file AI">
+    <div class="storage-ai-selection-count"><b data-storage-ai-selected-count>${count} item dipilih</b><small>Pilih file yang ingin dipindahkan ke Sampah</small></div>
+    <button type="button" class="secondary-button liquid" data-action="storage-ai-cancel">Batal</button>
+    <button type="button" class="danger-button liquid" data-action="storage-ai-trash-selected" ${count ? "" : "disabled"}>${iconMarkup("trash")} Pindahkan</button>
+  </div>`;
+}
+function syncStorageAiSelectionUIV194() {
+  const selected = state.storageAiSelected || new Set();
+  const panel = $("#floatingResultRoot .storage-ai-results") || $("#storageContent .storage-ai-results");
+  panel?.querySelectorAll("[data-storage-ai-item]").forEach((checkbox) => {
+    checkbox.disabled = !state.storageAiSelectMode;
+    checkbox.checked = selected.has(checkbox.dataset.storageAiItem);
+    checkbox.closest(".storage-ai-file")?.classList.toggle("is-selected", checkbox.checked);
+  });
+  const shell = $("#floatingResultRoot .storage-ai-float-shell");
+  if (!shell) return;
+  let bar = shell.querySelector(".storage-ai-float-selection");
+  if (state.storageAiSelectMode && !bar) {
+    shell.insertAdjacentHTML("beforeend", storageAiSelectionMarkupV194());
+    bar = shell.querySelector(".storage-ai-float-selection");
+    hydrateIcons(bar);
+  } else if (!state.storageAiSelectMode && bar) {
+    bar.remove();
+  }
+  if (bar) {
+    const count = selected.size;
+    const countNode = bar.querySelector("[data-storage-ai-selected-count]");
+    if (countNode) countNode.textContent = `${count} item dipilih`;
+    const moveButton = bar.querySelector('[data-action="storage-ai-trash-selected"]');
+    if (moveButton) moveButton.disabled = count === 0;
+  }
+}
+function renderStorageFloatingResultV194() {
   const floatRoot = $("#floatingResultRoot");
   const contentRoot = $("#storageContent");
   if (!floatRoot || !contentRoot) return;
   const panel = contentRoot.querySelector(".storage-ai-results");
   if (!state.storageAiResults || !panel) {
-    floatRoot.innerHTML = "";
+    floatRoot.replaceChildren();
     return;
   }
   panel.remove();
@@ -4508,17 +4588,18 @@ function renderStorageFloatingResultV191() {
     hydrateIcons(floatRoot);
     return;
   }
-  floatRoot.innerHTML = `<div class="storage-ai-float-backdrop" data-action="storage-ai-result-collapse" aria-hidden="true"></div><aside class="storage-ai-float-card glass-panel" role="dialog" aria-modal="false" aria-label="Hasil analisis penyimpanan"><div class="storage-ai-float-card-head"><span class="storage-ai-float-icon">${iconMarkup("sparkles")}</span><div><b>Hasil analisis AI</b><small>${state.storageAiResults.candidates.length} kandidat file</small></div><button type="button" class="icon-button liquid" data-action="storage-ai-result-collapse" aria-label="Tutup hasil">${iconMarkup("close")}</button></div><div class="storage-ai-float-card-body"></div></aside>`;
+  floatRoot.innerHTML = `<div class="storage-ai-float-shell"><aside class="storage-ai-float-card glass-panel" role="dialog" aria-modal="false" aria-label="Hasil analisis penyimpanan"><div class="storage-ai-float-card-head"><span class="storage-ai-float-icon">${iconMarkup("sparkles")}</span><div><b>Hasil analisis AI</b><small>${state.storageAiResults.candidates.length} kandidat file</small></div><button type="button" class="icon-button liquid" data-action="storage-ai-result-collapse" aria-label="Tutup hasil">${iconMarkup("close")}</button></div><div class="storage-ai-float-card-body"></div></aside>${state.storageAiSelectMode ? storageAiSelectionMarkupV194() : ""}</div>`;
   const body = floatRoot.querySelector(".storage-ai-float-card-body");
   if (body) body.append(panel);
   hydrateIcons(floatRoot);
+  syncStorageAiSelectionUIV194();
 }
-renderStorage = function renderStorageV191() {
-  renderStorageBeforeFloatingV191();
-  renderStorageFloatingResultV191();
+renderStorage = function renderStorageV194() {
+  renderStorageBeforeFloatingV194();
+  renderStorageFloatingResultV194();
 };
 
-/* The floating result's origin is the Smart Cleanup button, so opening feels spatially connected. */
+/* The result remains open while interacting with its selection toolbar; closing it dismisses the notification. */
 document.addEventListener("click", (event) => {
   const trigger = event.target.closest('[data-action="storage-ai-result-expand"]');
   const close = event.target.closest('[data-action="storage-ai-result-collapse"]');
@@ -4533,13 +4614,11 @@ document.addEventListener("click", (event) => {
   if (close) {
     event.preventDefault();
     event.stopImmediatePropagation();
-    state.storageAiExpanded = false;
-    renderStorage();
+    dismissStorageAiNotificationV194({rerender:true});
     return;
   }
-  if (state.storageAiExpanded && !event.target.closest(".storage-ai-float-card") && !event.target.closest("#topbarSelectButton")) {
-    state.storageAiExpanded = false;
-    renderStorage();
+  if (state.storageAiExpanded && !event.target.closest(".storage-ai-float-shell") && !event.target.closest('[data-action="topbar-toggle-selection"]')) {
+    dismissStorageAiNotificationV194({rerender:true});
   }
 }, true);
 

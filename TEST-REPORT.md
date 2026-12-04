@@ -1,16 +1,16 @@
-# Aura Cloud / Cloud-in v1.9.3 — Test Report
+# Aura Cloud / Cloud-in v1.9.4 — Test Report
 
 ## Local verification
 
 - `node --check assets/js/app.js`: passed.
 - `node --check scripts/smoke-check.mjs`: passed.
-- `npm run check`: 149 checks passed.
-- PWA shell cache bumped to `cloudin-shell-v16`.
-- JavaScript and CSS URLs use cache-busting version `1.9.3`.
+- `npm run check`: 158 checks passed.
+- PWA shell cache bumped to `cloudin-shell-v17`.
+- JavaScript and CSS URLs use cache-busting version `1.9.4`.
 - Application icon files validated as PNG; favicon is 192×192 RGBA with circular transparency.
 - ZIP archive integrity is checked after packaging and after extraction.
 
-## v1.9.3 regression coverage
+## v1.9.4 regression coverage
 
 - All regular HTML single-select controls are enhanced into a theme-aware Liquid Select popover; native select values and change events remain synchronized.
 - Dynamically inserted selects are enhanced using a MutationObserver.
@@ -38,16 +38,11 @@
 A real Supabase account, deployed Vercel environment, OpenRouter response, installed PWA on a physical device, and real uploads still require testing with the owner's own services and credentials.
 
 
-## v1.9.3 checks
+## v1.9.4 checks
 - Custom select enhancer: static and dynamically rendered select controls, native value preservation, bubbling input/change events, and themed popup list.
 - Finance settings shortcut: available inside application settings and routes to Finance settings.
 - Dock hold-and-drag: restores the v1.8.3 unified pointer model and adds a compositor-only liquid indicator for the five-item dock.
 - Motion budget: reduced duration, compositor-only transform/opacity keyframes, no animated blur, reduced glass blur.
-- PWA cache: cloudin-shell-v16.
+- PWA cache: cloudin-shell-v17.
 
 
-## v1.9.3 checks
-- Custom Liquid Select and dynamic select enhancement verified by static regression checks.
-- Restored the v1.8.3 hold-and-swipe contract for dock/sidebar navigation and added a moving liquid dock indicator.
-- Added a guard preventing note/media card long-press from starting navigation drag.
-- PWA cache: `cloudin-shell-v16`.
