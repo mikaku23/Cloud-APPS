@@ -74,9 +74,9 @@ check('leaving Vault scrubs decrypted metadata and temporary object URLs', js.in
 check('leaving Vault reloads normal gallery day groups', js.includes('Public gallery refresh after Vault') && /if \(leavingPrivate\) void loadPhotoDays\(\)/.test(js));
 check('bulk actions fetch large Trash datasets in stable pages', js.includes('async function fetchAllCloudRows(queryFactory, pageSize = 500)') && js.includes('.range(offset, offset + pageSize - 1)'));
 check('mixed cards anchor selection markers to the card', css.includes('.mixed-card { position:relative; }'));
-check('PWA shell cache is bumped for v1.9.6', read('sw.js').includes('cloudin-shell-v19'));
-check('versioned app.js URL prevents stale browser cache', html.includes('/assets/js/app.js?v=1.9.6') && read('sw.js').includes('/assets/js/app.js?v=1.9.6'));
-check('versioned stylesheet URL prevents stale mobile layout cache', html.includes('/assets/css/app.css?v=1.9.6') && read('sw.js').includes('/assets/css/app.css?v=1.9.6'));
+check('PWA shell cache is bumped for v1.9.7', read('sw.js').includes('cloudin-shell-v20'));
+check('versioned app.js URL prevents stale browser cache', html.includes('/assets/js/app.js?v=1.9.7') && read('sw.js').includes('/assets/js/app.js?v=1.9.7'));
+check('versioned stylesheet URL prevents stale mobile layout cache', html.includes('/assets/css/app.css?v=1.9.7') && read('sw.js').includes('/assets/css/app.css?v=1.9.7'));
 check('final router explicitly shows exactly one Finance or Assistant panel', js.includes('Aura Cloud mobile navigation fix: one deterministic route owner') && js.includes('const isFinance = view === "finance"') && js.includes('const isAssistant = view === "assistant"') && js.includes('panel.id !== `${view}View`'));
 check('Finance view loads Supabase data and renders after navigation', js.includes('const task = load ? loadFinanceData() : Promise.resolve()') && js.includes('renderFinance();'));
 check('Assistant view is revealed and chat scrolls to latest message', js.includes('hydrateIcons($("#assistantView"))') && js.includes('messages.scrollTop = messages.scrollHeight'));
@@ -120,7 +120,7 @@ check('modern sb_secret key is sent through apikey without Bearer JWT header', /
 check('server secrets are not embedded in browser files', !/SUPABASE_SERVICE_ROLE_KEY|CRON_SECRET/.test(html + js + read('assets/js/config.js')));
 check('light/dark contrast rules exist', css.includes('html[data-theme="light"] .sidebar') && css.includes('html[data-theme="dark"] .sidebar'));
 check('font family is standardized', css.includes('--font: "DM Sans"') && css.includes('button, input, textarea, select { font-family: var(--font)'));
-check('package version is Aura Cloud 1.9.6', JSON.parse(read('package.json')).version === '1.9.6');
+check('package version is Aura Cloud 1.9.7', JSON.parse(read('package.json')).version === '1.9.7');
 
 check('storage inventory reads every page of media and note attachments for complete analysis', /fetchAllCloudRows\(\(\) => state\.supabase\.from\("photos"\)/.test(js.slice(js.indexOf('async function refreshStorageStats'), js.indexOf('function renderStorage'))) && /fetchAllCloudRows\(\(\) => state\.supabase\.from\("note_attachments"\)/.test(js.slice(js.indexOf('async function refreshStorageStats'), js.indexOf('function renderStorage'))));
 
@@ -172,8 +172,8 @@ check('dock long-press drag restores v1.8.3 navigation model with a liquid indic
 check('dock drag can land on Menu, Create and More while card long-press cannot hijack navigation', js.includes('} else if (menuKey) {') && /if \(!press\.long \|\| !press\.target\.dataset\.menu \|\| distance <= 14\) return/.test(js) && ['dashboard','menu','create','pinned','more'].every((key)=>html.includes(`data-menu="${key}"`)));
 check('animation tuning removes blur filters from animation keyframes and shortens transitions', css.includes('@keyframes cloudin-fast-view-v192') && css.includes('@keyframes cloudin-fast-pop-v192') && !/cloudin-fast-pop-v192\{[^}]*filter/i.test(css) && css.includes('blur(10px) saturate(118%)!important'));
 
-check('v1.9.4 interaction polish CSS is defined once without duplicate cascading blocks', (css.match(/Aura Cloud v1\.9\.4 interaction polish/g) || []).length === 1);
-check('pressed and long-pressed liquid controls preserve their computed border radius', js.includes('--press-original-radius') && css.includes('border-radius: var(--press-original-radius, inherit) !important') && js.includes('getComputedStyle(liquid).borderRadius') && js.includes('removeProperty("--press-original-radius")'));
+check('v1.9.7 global shape-preserving interaction layer is defined once', (css.match(/Aura Cloud v1\.9\.7 global shape-preserving interactions/g) || []).length === 1);
+check('pressed/long-pressed controls never capture or write a computed border radius', !js.includes('--press-original-radius') && !js.includes('getComputedStyle(liquid).borderRadius') && !css.includes('border-radius: var(--press-original-radius'));
 check('sidebar uses an internal flex scroll region with invisible scrollbar and pan-y touch scrolling', html.includes('class="sidebar-scroll-region" id="sidebarScrollRegion"') && css.includes('.sidebar-scroll-region {') && css.includes('overflow-y: auto') && css.includes('touch-action: pan-y') && css.includes('.sidebar-scroll-region::-webkit-scrollbar') && css.includes('margin-top: 22px'));
 check('all toast notifications are capped at ten seconds and use a short exit animation', js.includes('Math.min(10000, Number(duration) || 3300)') && js.includes('el.classList.add("is-leaving")') && css.includes('toast-out'));
 check('storage AI notification expires after ten seconds only while unopened and opening clears the timer', js.includes('function scheduleStorageAiNotificationExpiryV194()') && js.includes('}, 10000);') && js.includes('if (state.storageAiExpanded || state.storageAiNoticeOpened) return;') && js.includes('state.storageAiNoticeOpened = true;'));
@@ -191,9 +191,16 @@ check('sidebar brand remains outside the scroll region so only its menu content 
 check('AI trash confirmation is rendered inside the floating analysis card and is not a global modal', js.includes('function storageAiTrashConfirmMarkupV196()') && js.includes('storageAiTrashConfirmOpen ? storageAiTrashConfirmMarkupV196()') && js.includes('role="alertdialog"') && !js.slice(js.indexOf('async function moveStorageAISelectionToTrashV172'),js.indexOf('/* Hide free-text search on Pinned')).includes('confirmDialog('));
 check('AI result card remains present while confirmation is active and only dismisses after successful trash operation', js.includes('async function confirmStorageAISelectionTrashV196()') && js.includes('closeStorageAiNotificationWithSuctionV195({rerender:true})') && js.includes('state.storageAiTrashConfirmError') && js.includes('storage-ai-trash-confirm-yes'));
 check('AI confirmation actions are handled inside the floating card without triggering outside-click dismissal', js.includes('storage-ai-trash-confirm-cancel') && js.includes('storage-ai-trash-confirm-yes') && /if \(state\.storageAiExpanded && !event\.target\.closest\("\.storage-ai-float-shell"\)/.test(js));
-check('pointer radius capture covers buttons, links, role-buttons, and interactive content cards', js.includes("button, a[href], [role='button'], [data-action], [data-view], [data-menu], [data-context-type], .note-card, .day-card, .photo-card, .album-card") && js.includes('cloudin-press-surface') && css.includes('border-radius: var(--press-original-radius) !important'));
-check('pressed controls retain their exact computed radius with a final cross-component override', css.includes('.cloudin-press-surface:active') && css.includes('border-radius: var(--press-original-radius) !important') && js.includes('getComputedStyle(liquid).borderRadius'));
+check('unified pointer press covers buttons, links, actions, navigation and cards without changing their radius', js.includes("button, a[href], [role='button'], [data-action], [data-view], [data-menu], [data-context-type], .note-card, .day-card, .photo-card, .album-card") && js.includes('cloudin-press-surface') && !js.includes('--press-original-radius'));
+check('global press surfaces use radius-neutral feedback instead of forcing inherited/computed radius', css.includes('global tactile feedback is radius-neutral') && css.includes('background-clip: padding-box') && !css.includes('border-radius: var(--press-original-radius'));
 check('AI trash confirmation uses an in-card glass surface with responsive action controls', css.includes('.storage-ai-trash-confirm {') && css.includes('.storage-ai-trash-confirm-actions') && css.includes('@keyframes storage-confirm-in-v196'));
+
+
+check('dock create press does not morph its border radius to a circle', !/\.dock-create:active\{[^}]*border-radius/.test(css));
+check('dock active selection animation scales without animating border radius', /@keyframes dock-liquid-select\{[^}]*transform/.test(css) && !/@keyframes dock-liquid-select\{[^}]*border-radius/.test(css));
+check('no active/pressed CSS selector directly sets border-radius', !/(?:\.is-pressed|:active)[^{]*\{[^}]*border-radius/i.test(css));
+check('press handler never writes inline border radius', !js.includes('style.borderRadius') && !js.includes('setProperty("--press-original-radius"'));
+check('tap highlight is transparent across all interactive element types', css.includes(':where(button, a[href], [role="button"], [data-action]') && css.includes('-webkit-tap-highlight-color: transparent'));
 
 for (const [file, expected] of [['assets/icons/cloudin-192.png',192],['assets/icons/cloudin-512.png',512]]) {
   const png = fs.readFileSync(path.join(root,file));

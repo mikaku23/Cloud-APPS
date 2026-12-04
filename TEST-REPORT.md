@@ -1,15 +1,18 @@
-# Aura Cloud v1.9.6 — Test Report
+# Aura Cloud v1.9.7 — Test Report
 
-**Hasil pemeriksaan otomatis: 168/168 lulus.**
+**Hasil pemeriksaan source: 173/173 lulus.**
 
-Pemeriksaan meliputi:
-- Sintaks JavaScript untuk aplikasi browser, konfigurasi, endpoint server, Service Worker, dan skrip pengujian.
-- Struktur HTML, file wajib, aset ikon, manifest PWA, versi URL aset, dan cache Service Worker.
-- Panel konfirmasi Smart Cleanup berada di dalam kartu analisis AI, bukan modal global.
-- Tombol Batal hanya menutup panel konfirmasi.
-- Tombol konfirmasi menjalankan pemindahan ke Sampah; kartu hasil baru ditutup setelah operasi berhasil.
-- Kegagalan operasi tetap ditampilkan di dalam panel konfirmasi agar pengguna dapat mencoba kembali.
-- Pelestarian border radius saat pointer ditekan/ditahan pada tombol, tautan, elemen interaktif, kartu catatan/media/album, dompet/transaksi, dan file AI.
-- Integritas ZIP dan pemeriksaan ulang setelah ekstraksi.
+Perbaikan global interaksi tekan/tahan:
+- Aturan `:active` dan `.is-pressed` tidak lagi mengubah `border-radius`.
+- Handler pointer tidak lagi membaca computed radius dari target terdalam dan tidak lagi menulis `--press-original-radius`.
+- Tombol tambah dock mempertahankan radius desain aslinya saat ditekan.
+- Animasi pilihan dock hanya mengubah transform, bukan corner radius.
+- Tombol, tautan, role-button, card catatan/media/album, baris dompet/transaksi, dan kontrol navigasi memakai feedback radius-neutral.
+- Tap highlight browser dinonaktifkan untuk menghindari kotak highlight native pada elemen interaktif.
+- Cache PWA dinaikkan ke `cloudin-shell-v20`; URL CSS/JS/config/favicon diberi versi `1.9.7`.
 
-Tes ini adalah pemeriksaan source dan regresi statis. Login Supabase, operasi Storage/database pada project pemilik, dan perilaku sentuh perangkat fisik tetap perlu diverifikasi setelah deployment.
+Pemeriksaan mencakup sintaks JavaScript, validasi struktur aplikasi, regresi CSS interaksi, URL aset, cache PWA, ikon, serta integritas ZIP dan ekstraksi ulang.
+
+**Batas verifikasi:** pemeriksaan browser otomatis tidak berhasil dijalankan di lingkungan build ini karena Chromium headless gagal menghasilkan DOM. Karena itu laporan ini tidak mengklaim telah menguji sentuhan pada browser fisik. Uji langsung pada HP tetap diperlukan setelah deployment.
+
+Tidak ada perubahan database atau Environment Variables.

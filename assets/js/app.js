@@ -2257,7 +2257,6 @@ function clearCloudinPress() {
   if (cloudinLiquidElement) {
     cloudinLiquidElement.classList.remove("is-pressed", "cloudin-press-surface");
     cloudinLiquidElement.style.transform = "";
-    cloudinLiquidElement.style.removeProperty("--press-original-radius");
     cloudinLiquidElement = null;
   }
   state.pressInteraction = null;
@@ -2270,8 +2269,6 @@ document.addEventListener("pointerdown", (event) => {
   if (liquid) {
     cloudinLiquidElement = liquid;
     const rect = liquid.getBoundingClientRect();
-    const computedRadius = getComputedStyle(liquid).borderRadius;
-    liquid.style.setProperty("--press-original-radius", computedRadius || "14px");
     liquid.style.setProperty("--press-x", `${event.clientX - rect.left}px`);
     liquid.style.setProperty("--press-y", `${event.clientY - rect.top}px`);
     liquid.classList.add("is-pressed", "cloudin-press-surface");
