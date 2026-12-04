@@ -1,3 +1,12 @@
+# Aura Cloud v1.9.3
+
+## Revisi v1.9.3
+- Optimasi animasi Liquid Glass: durasi lebih singkat, transform/opacity saja, dan pengurangan blur/backdrop compositing.
+- Custom Liquid Select untuk seluruh elemen `<select>` agar daftar opsi konsisten dengan tema Light/Dark, bukan popup bawaan browser.
+- Pemulihan gesture long-press + drag pada dock dengan indikator kaca yang mengikuti item saat digeser.
+- Menu Pengaturan Keuangan ditambahkan ke Pengaturan Aplikasi.
+- Cache PWA dinaikkan ke `cloudin-shell-v16`.
+
 # Aura Cloud / Cloud-in — v1.9.1
 
 Versi ini mempertahankan seluruh modul Cloud-in sebelumnya dan menyempurnakan dock, animasi liquid, chat AI mobile, serta notifikasi hasil Smart Cleanup.
@@ -75,6 +84,15 @@ Untuk database produksi yang sudah berisi data, **jangan jalankan ulang `schema.
 
 Jangan menyimpan `SUPABASE_SECRET_KEY`, `CRON_SECRET`, atau `OPENROUTER_API_KEY` di JavaScript frontend, ZIP publik, atau GitHub. `.env.example` hanya berisi placeholder.
 
+## Perbaikan v1.9.3
+
+- Mengurangi beban animasi Liquid Glass: durasi pendek, animasi berbasis transform/opacity, dan blur kaca diturunkan untuk mengurangi kerja compositing pada perangkat mobile.
+- Semua single-select diubah menjadi popup Liquid Select yang mengikuti tema aplikasi; nilai asli tetap tersimpan pada elemen select agar validasi/form dan event change tetap bekerja.
+- Memulihkan hold + swipe pada dock dan sidebar mengikuti model v1.8.3. Gesture drag hanya dimulai dari item navigasi (`data-menu`), sehingga long-press pada kartu catatan/media tidak mengganggu navigasi.
+- Swipe dapat mendarat di Dashboard, Menu, Tambah, Pinned, dan Lainnya; indikator liquid mengikuti posisi item di dock.
+- Pengaturan Keuangan tetap tersedia dari Pengaturan Aplikasi.
+- Cache Service Worker dinaikkan ke `cloudin-shell-v16`; URL CSS/JS menggunakan versi `1.9.3`.
+
 ## Pemeriksaan lokal
 
 ```bash
@@ -82,7 +100,7 @@ npm run check:syntax
 npm run check
 ```
 
-Build ini lulus 124 pemeriksaan statis/sintaks. Tes tersebut tidak menggantikan pengujian langsung pada Supabase, OpenRouter, Vercel, atau perangkat fisik.
+Build ini lulus 149 pemeriksaan statis/regresi/sintaks. Tes tersebut tidak menggantikan pengujian langsung pada Supabase, OpenRouter, Vercel, atau perangkat fisik.
 
 ## Dokumentasi
 

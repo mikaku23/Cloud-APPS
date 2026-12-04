@@ -1388,3 +1388,64 @@ button:active:not(:disabled){transform:scale(.975);}
   .storage-ai-float-pill{top:calc(env(safe-area-inset-top) + 78px)}
   .storage-ai-float-card{top:calc(env(safe-area-inset-top) + 78px)}
 }
+
+/* ============================== AURA CLOUD v1.9.3 PERFORMANCE + LIQUID CONTROLS ============================== */
+:root{--ease-liquid-fast:cubic-bezier(.2,.78,.24,1);--liquid-motion-fast:150ms}
+/* Keep the glass look while reducing expensive background sampling and blur compositing. */
+.glass-panel,.login-layout,.preview-glass,.finance-balance-card,.finance-stat-card,.finance-panel,.storage-ai-selection{
+  -webkit-backdrop-filter:blur(10px) saturate(118%)!important;
+  backdrop-filter:blur(10px) saturate(118%)!important;
+}
+.storage-ai-float-pill,.storage-ai-float-card{backdrop-filter:blur(12px) saturate(118%)!important;-webkit-backdrop-filter:blur(12px) saturate(118%)!important;}
+.storage-ai-float-backdrop{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;}
+.day-check,.photo-card .photo-check,.photo-time,.album-cover-count,.album-lock,.media-type-badge,.lightbox-nav,.toast,.more-menu{backdrop-filter:blur(7px)!important;-webkit-backdrop-filter:blur(7px)!important;}
+/* Short, compositor-friendly animation: no animated blur or large shadow interpolation. */
+.view-panel{animation:cloudin-fast-view-v192 150ms var(--ease-liquid-fast) both!important;}
+.context-menu{animation:cloudin-fast-pop-v192 145ms var(--ease-liquid-fast) both!important;filter:none!important;will-change:auto!important;}
+.context-menu.is-closing{animation:cloudin-fast-close-v192 110ms ease-in both!important;filter:none!important;}
+.modal-card{animation:cloudin-fast-pop-v192 165ms var(--ease-liquid-fast) both!important;}
+.sidebar.is-open{animation:cloudin-fast-sidebar-v192 170ms var(--ease-liquid-fast) both!important;}
+.dock-btn.is-active{animation:cloudin-fast-dock-v192 135ms var(--ease-liquid-fast) both!important;}
+.storage-ai-float-pill,.storage-ai-float-card{animation:cloudin-fast-pop-v192 165ms var(--ease-liquid-fast) both!important;filter:none!important;}
+.liquid,.dock-btn,.dock-create,.nav-link{transition:transform 135ms var(--ease-liquid-fast),background-color 135ms ease,border-color 135ms ease,opacity 135ms ease!important;}
+.liquid.is-pressed{transform:scale(.975)!important;border-radius:inherit!important;}
+button:not(:disabled):active{transition-duration:80ms!important;}
+@keyframes cloudin-fast-view-v192{from{opacity:0;transform:translate3d(0,5px,0)}to{opacity:1;transform:translate3d(0,0,0)}}
+@keyframes cloudin-fast-pop-v192{from{opacity:0;transform:translate3d(0,7px,0) scale(.975)}to{opacity:1;transform:translate3d(0,0,0) scale(1)}}
+@keyframes cloudin-fast-close-v192{from{opacity:1;transform:translate3d(0,0,0) scale(1)}to{opacity:0;transform:translate3d(0,4px,0) scale(.985)}}
+@keyframes cloudin-fast-sidebar-v192{from{opacity:.88;transform:translate3d(-10px,0,0)}to{opacity:1;transform:translate3d(0,0,0)}}
+@keyframes cloudin-fast-dock-v192{from{transform:scale(.97)}to{transform:scale(1)}}
+@media(prefers-reduced-motion:reduce){.view-panel,.context-menu,.modal-card,.sidebar.is-open,.dock-btn.is-active,.storage-ai-float-pill,.storage-ai-float-card{animation:none!important}.liquid,.dock-btn,.dock-create,.nav-link{transition:none!important}}
+
+/* Liquid Select: themed popup instead of the browser/Chrome native option sheet. */
+.liquid-select-wrap{position:relative;display:inline-flex;vertical-align:middle;min-width:0;max-width:100%;}
+.liquid-select-wrap.is-open .liquid-select-trigger{border-color:var(--blue);box-shadow:0 0 0 3px color-mix(in srgb,var(--blue) 15%,transparent);}
+select.liquid-select-native{position:absolute!important;left:0!important;bottom:0!important;width:1px!important;height:1px!important;min-height:1px!important;padding:0!important;margin:0!important;opacity:0!important;pointer-events:none!important;clip:rect(0 0 0 0)!important;overflow:hidden!important;appearance:none!important;-webkit-appearance:none!important;}
+.liquid-select-trigger{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-width:0;max-width:100%;padding:8px 12px;border:1px solid var(--line);border-radius:12px;background:var(--glass-strong);color:var(--ink);font:inherit;font-size:11px;text-align:left;cursor:pointer;box-shadow:inset 0 1px 0 rgba(255,255,255,.35);}
+.liquid-select-trigger:disabled{opacity:.55;cursor:not-allowed;}
+.liquid-select-value{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.liquid-select-chevron{display:grid;place-items:center;flex:0 0 16px;color:var(--muted);transition:transform 130ms ease;}
+.liquid-select-wrap.is-open .liquid-select-chevron{transform:rotate(180deg);}
+.liquid-select-chevron svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;}
+.liquid-select-popover{position:fixed;z-index:10000;display:flex;flex-direction:column;gap:3px;overflow:auto;overscroll-behavior:contain;padding:7px;border:1px solid var(--edge);border-radius:17px;background:var(--glass-strong);color:var(--ink);box-shadow:0 15px 42px rgba(7,24,45,.22),inset 0 1px 0 rgba(255,255,255,.5);backdrop-filter:blur(12px) saturate(118%);-webkit-backdrop-filter:blur(12px) saturate(118%);animation:cloudin-fast-pop-v192 135ms var(--ease-liquid-fast) both;}
+.liquid-select-option{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:36px;padding:8px 10px;border:1px solid transparent;border-radius:10px;background:transparent;color:var(--ink);font:inherit;font-size:11px;text-align:left;cursor:pointer;transition:background-color 110ms ease,border-color 110ms ease;}
+.liquid-select-option:hover,.liquid-select-option:focus-visible{outline:none;background:var(--inset);border-color:var(--line);}
+.liquid-select-option[aria-selected="true"]{background:color-mix(in srgb,var(--blue) 12%,var(--glass-strong));color:var(--blue);font-weight:750;}
+.liquid-select-option:disabled{opacity:.45;cursor:not-allowed;}
+.liquid-select-check{flex:0 0 auto;color:var(--blue);font-weight:900;}
+.liquid-select-group-label{padding:8px 10px 4px;color:var(--muted2);font-size:9px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;}
+html[data-theme="dark"] .liquid-select-popover{background:rgba(12,27,45,.97);border-color:rgba(188,220,245,.2);}
+html[data-theme="light"] .liquid-select-popover{background:rgba(247,252,255,.97);border-color:rgba(100,145,174,.22);}
+@media(max-width:600px){.liquid-select-trigger{min-height:40px;font-size:10px}.liquid-select-popover{border-radius:14px;padding:6px}.liquid-select-option{min-height:40px;font-size:11px}}
+
+/* Restore the dock long-press swipe indicator from the v1.8.3 interaction model. */
+.mobile-dock{position:fixed;isolation:isolate;overflow:visible;touch-action:none;}
+.mobile-dock>.dock-liquid-indicator{position:absolute;z-index:0;left:0;top:0;display:block;pointer-events:none;opacity:0;border:1px solid rgba(255,255,255,.34);border-radius:20px;background:linear-gradient(135deg,rgba(204,241,255,.24),rgba(110,164,221,.16));box-shadow:inset 0 1px 0 rgba(255,255,255,.42),0 4px 16px rgba(47,120,171,.12);transform:translate3d(0,0,0);transition:transform 125ms var(--ease-liquid-fast),width 125ms var(--ease-liquid-fast),height 125ms var(--ease-liquid-fast),opacity 100ms ease;}
+.mobile-dock>.dock-liquid-indicator.is-visible{opacity:1;}
+.mobile-dock.is-dragging .dock-btn.is-drag-target,.mobile-dock.is-dragging .dock-create.is-drag-target{color:var(--blue);transform:scale(1.035);}
+.mobile-dock>.dock-btn,.mobile-dock>.dock-create{position:relative;z-index:1;}
+#sidebar .nav-link.is-drag-target,#contextMenuRoot .context-menu-item.is-drag-target{background:var(--inset);border-color:var(--blue);transform:scale(1.015);}
+/* Keep themed selects aligned with the original form/layout constraints. */
+.settings-row>.liquid-select-wrap{width:min(150px,48%)!important;flex:0 1 150px;}
+.finance-form>.liquid-select-wrap,.vault-form>.liquid-select-wrap{width:100%!important;min-width:0;}
+.finance-filter-row>.liquid-select-wrap,.finance-report-category>.liquid-select-wrap{width:100%!important;min-width:0;}

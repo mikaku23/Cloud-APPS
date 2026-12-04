@@ -1978,6 +1978,7 @@ function renderSettings() {
   $("#settingsContent").innerHTML=`<div class="settings-grid"><section class="settings-card glass-panel"><div class="settings-card-title">${iconMarkup("sun")}<div><strong>Tampilan</strong><small>Tema dan tata letak perangkat</small></div></div><div class="settings-row"><span>Mode warna</span><div class="segmented-filter"><button data-theme-choice="light" class="${state.localTheme==="light"?"is-selected":""}">Terang</button><button data-theme-choice="dark" class="${state.localTheme==="dark"?"is-selected":""}">Gelap</button></div></div><div class="settings-row"><span>Pratinjau perangkat</span><select id="deviceModeSelect"><option value="auto">Otomatis</option><option value="mobile">Mobile</option><option value="tablet">Tablet</option><option value="desktop">Desktop</option></select></div></section>
   <section class="settings-card glass-panel" id="languageSettingsCard"><div class="settings-card-title">${iconMarkup("globe")}<div><strong>Bahasa / Language</strong><small>Bahasa seluruh antarmuka aplikasi</small></div></div><div class="settings-row"><span>Bahasa aplikasi</span><select id="languageSelect"><option value="id">Bahasa Indonesia</option><option value="en">English</option></select></div><p class="settings-help">Preferensi bahasa disimpan di perangkat ini.</p></section>
   <section class="settings-card glass-panel"><div class="settings-card-title">${iconMarkup("lock")}<div><strong>Keamanan pribadi</strong><small>PIN, password, pola, dan pemulihan</small></div></div><div class="settings-row"><span>${vaultLabel}</span><span class="connection-state ${state.vaultSettings?"good":"warning"}">${state.vaultSettings?"Aktif":"Belum dibuat"}</span></div><p class="settings-help">${state.vaultSettings?`Jenis kunci: ${escapeHTML(state.vaultSettings.credential_mode)}. File pribadi dienkripsi di browser dengan AES-GCM.`:"Buat keamanan sekali saja. Pertanyaan keamanan digunakan untuk memulihkan kunci."}</p><button class="secondary-button liquid" data-action="settings-vault">${state.vaultSettings?"Buka ruang pribadi":"Buat PIN / password / pola"}</button></section>
+  <section class="settings-card glass-panel"><div class="settings-card-title">${iconMarkup("wallet")}<div><strong>Pengaturan keuangan</strong><small>Kategori, anggaran, target tabungan, dan dompet</small></div></div><p class="settings-help">Kelola preferensi pencatatan uang, kategori transaksi, batas anggaran, dan rencana tabungan dari satu tempat.</p><button class="secondary-button liquid" data-action="settings-finance">Buka pengaturan keuangan</button></section>
   <section class="settings-card glass-panel"><div class="settings-card-title">${iconMarkup("cloud")}<div><strong>Kapasitas penyimpanan</strong><small>Atur kapasitas yang ditampilkan pada dashboard</small></div></div><div class="settings-row"><span>Kapasitas tampilan</span><select id="quotaSelect"><option value="1073741824">1 GB</option><option value="2147483648">2 GB</option><option value="5368709120">5 GB</option><option value="10737418240">10 GB</option><option value="21474836480">20 GB</option></select></div><p class="settings-help">Pilih sesuai kuota paket Supabase. Nilai ini hanya untuk visualisasi kapasitas, bukan pengunci upload di sisi Supabase.</p></section>
   <section class="settings-card glass-panel"><div class="settings-card-title">${iconMarkup("refresh")}<div><strong>Koneksi database</strong><small>Periksa koneksi Cloud-in ke Supabase</small></div></div><div class="settings-row"><span>Status koneksi</span><span id="databaseStatus" class="connection-state">Belum diperiksa</span></div><button class="secondary-button liquid" data-action="test-connection">Tes koneksi</button><p class="settings-help">${connection}</p></section>
   <section class="settings-card glass-panel account-card"><div class="settings-card-title">${iconMarkup("logout")}<div><strong>Akun</strong><small>${escapeHTML(state.user?.email||"Admin")}</small></div></div><p class="settings-help">Logout hanya mengakhiri sesi pada perangkat ini. Data cloud tetap tersimpan dan tidak akan dihapus.</p><button class="secondary-button liquid" data-action="settings-logout">Logout</button></section>
@@ -2143,7 +2144,7 @@ const CLOUDIN_ACTIONS = new Set([
   "open-create-menu","topbar-add","topbar-toggle-selection","gallery-album-back","create-private-album","create-album","save-album","refresh-storage","settings-vault","test-connection","settings-logout","delete-all-data","save-vault-setup","vault-unlock","vault-forgot","vault-recover","pattern-dot","private-vault","pinned-albums","pinned-album-open","storage-trash-media","context-note-draft","context-note-pin","context-note-archive","context-note-unarchive","context-note-trash","context-note-restore","context-note-permanent","context-media-detail","context-media-archive","context-media-pin","context-media-unarchive","context-media-restore","context-day-pin","context-media-trash","context-media-permanent","context-day-archive","context-day-trash","context-album-rename","context-album-pin","context-album-archive","context-album-unarchive","context-album-restore","context-album-encrypt","context-album-trash","context-album-permanent","archive-media","trash-media","restore-media"
 ]);
 [
-  "refresh-storage","settings-vault","settings-logout","delete-all-data","test-connection","toggle-primary-menu","finance-add-income","finance-add-expense","finance-open-transactions","finance-open-settings","open-language-settings",
+  "refresh-storage","settings-vault","settings-logout","settings-finance","delete-all-data","test-connection","toggle-primary-menu","finance-add-income","finance-add-expense","finance-open-transactions","finance-open-settings","open-language-settings",
   "context-note-restore","context-media-pin","context-media-unarchive","context-media-restore","context-day-pin",
   "context-stack-restore","context-stack-trash","context-stack-permanent","context-album-restore"
 ].forEach((action)=>CLOUDIN_ACTIONS.add(action));
@@ -2154,7 +2155,8 @@ async function handleCloudInAction(action,id,element,event) {
     case "finance-add-income":
     case "finance-add-expense": switchView("finance",false); await loadFinanceData(); renderFinance(); financeTransactionModal(action==="finance-add-income"?"income":"expense"); break;
     case "finance-open-transactions": switchView("finance",false); await loadFinanceData(); state.financePage="transactions"; state.financePageStack=["dashboard"]; renderFinance(); break;
-    case "finance-open-settings": switchView("finance",false); await loadFinanceData(); state.financePage="settings"; state.financePageStack=["dashboard"]; renderFinance(); break;
+    case "finance-open-settings":
+    case "settings-finance": switchView("finance",false); await loadFinanceData(); state.financePage="settings"; state.financePageStack=["dashboard"]; renderFinance(); break;
     case "open-language-settings": switchView("settings"); setTimeout(()=>{const card=$("#languageSettingsCard");card?.scrollIntoView({behavior:"smooth",block:"center"});$("#languageSelect")?.focus();},120); break;
     case "open-create-menu":openCreateMenu(element);break;
     case "topbar-add":openTopbarAddMenu(element);break;
@@ -2249,6 +2251,7 @@ function clearCloudinPress() {
     cloudinLiquidElement = null;
   }
   state.pressInteraction = null;
+  clearDockLiquidIndicatorV192();
 }
 document.addEventListener("pointerdown", (event) => {
   clearCloudinPress();
@@ -2274,10 +2277,41 @@ document.addEventListener("pointerdown", (event) => {
     state.suppressClickTarget = target;
     state.suppressClickUntil = Date.now() + 1100;
     state.suppressNativeContextUntil = Date.now() + 1300;
+    if (target.closest(".mobile-dock")) moveDockLiquidIndicatorV192(target, true);
     openUnifiedPressMenu(target);
   }, CLOUDIN_HOLD_DELAY);
   state.pressInteraction = press;
 }, { passive: true });
+function ensureDockLiquidIndicatorV192() {
+  const dock = $(".mobile-dock");
+  if (!dock) return null;
+  let indicator = dock.querySelector(".dock-liquid-indicator");
+  if (!indicator) {
+    indicator = document.createElement("span");
+    indicator.className = "dock-liquid-indicator";
+    indicator.setAttribute("aria-hidden", "true");
+    dock.prepend(indicator);
+  }
+  return { dock, indicator };
+}
+function moveDockLiquidIndicatorV192(target, visible = true) {
+  const parts = ensureDockLiquidIndicatorV192();
+  if (!parts || !target) return;
+  const dockRect = parts.dock.getBoundingClientRect();
+  const rect = target.getBoundingClientRect();
+  parts.indicator.style.width = `${rect.width}px`;
+  parts.indicator.style.height = `${rect.height}px`;
+  parts.indicator.style.transform = `translate3d(${rect.left-dockRect.left}px,${rect.top-dockRect.top}px,0)`;
+  parts.indicator.classList.toggle("is-visible", visible);
+  parts.dock.classList.toggle("is-dragging", visible);
+}
+function clearDockLiquidIndicatorV192() {
+  const parts = ensureDockLiquidIndicatorV192();
+  if (!parts) return;
+  parts.indicator.classList.remove("is-visible");
+  parts.dock.classList.remove("is-dragging");
+  parts.dock.querySelectorAll(".is-drag-target").forEach((node)=>node.classList.remove("is-drag-target"));
+}
 document.addEventListener("pointermove", (event) => {
   const press = state.pressInteraction;
   if (!press || press.pointerId !== event.pointerId) return;
@@ -2287,19 +2321,37 @@ document.addEventListener("pointermove", (event) => {
     press.timer = null;
     return;
   }
-  if (press.long && press.target.dataset.menu && distance > 14) {
-    press.drag = true;
-    const over = document.elementFromPoint(event.clientX, event.clientY)?.closest("[data-menu]");
-    if (over) {
-      const key = over.dataset.menu;
-      if (key !== press.lastMenu) {
-        press.lastMenu = key;
-        const view = over.dataset.view;
-        if (view) switchView(view);
-        over.classList.add("is-drag-target");
-        window.setTimeout(() => over.classList.remove("is-drag-target"), 230);
-      }
-    }
+  // Match the v1.8.3 gesture contract: only a held navigation item can become
+  // a swipe-navigation session. Holding a media/note card must never hijack a
+  // finger that later passes over the dock.
+  if (!press.long || !press.target.dataset.menu || distance <= 14) return;
+
+  press.drag = true;
+  const over = document.elementFromPoint(event.clientX, event.clientY)?.closest(
+    ".mobile-dock [data-menu], #sidebar .nav-link[data-menu], #contextMenuRoot .context-menu-item[data-view]"
+  );
+  if (!over) return;
+
+  if (over.closest(".mobile-dock")) moveDockLiquidIndicatorV192(over, true);
+  else clearDockLiquidIndicatorV192();
+  document.querySelectorAll(".mobile-dock .is-drag-target, #sidebar .is-drag-target, #contextMenuRoot .is-drag-target").forEach((node)=>{
+    if (node !== over) node.classList.remove("is-drag-target");
+  });
+  over.classList.add("is-drag-target");
+
+  const view = over.dataset.view;
+  const menuKey = over.dataset.menu;
+  const key = view ? `view:${view}` : menuKey ? `menu:${menuKey}` : "";
+  if (!key || key === press.lastMenu) return;
+  press.lastMenu = key;
+
+  if (view) {
+    if (state.activeView !== view) switchView(view);
+    if (over.closest("#contextMenuRoot")) closeContextMenu();
+  } else if (menuKey) {
+    // Menu, Create and More are valid swipe destinations too. Their liquid
+    // popovers are opened once per target and remain attached to that target.
+    if (!state.contextMenuOpen || state.contextMenuAnchor !== over) openNavigationMenu(over);
   }
 }, { passive: true });
 function releaseCloudinPress(event) {
@@ -4490,3 +4542,189 @@ document.addEventListener("click", (event) => {
     renderStorage();
   }
 }, true);
+
+
+/* ============================== AURA CLOUD v1.9.3 THEMED SELECTS ============================== */
+const LIQUID_SELECTS_V192 = new WeakMap();
+let liquidSelectPopoverV192 = null;
+let liquidSelectOwnerV192 = null;
+let liquidSelectObserverV192 = null;
+let liquidSelectSequenceV192 = 0;
+function liquidSelectLabelV192(select) {
+  const label = select.labels?.[0]?.textContent?.trim();
+  return select.getAttribute("aria-label") || label || "Pilih opsi";
+}
+function closeLiquidSelectV192() {
+  if (liquidSelectPopoverV192) liquidSelectPopoverV192.remove();
+  liquidSelectPopoverV192 = null;
+  if (liquidSelectOwnerV192) {
+    liquidSelectOwnerV192.trigger.setAttribute("aria-expanded", "false");
+    liquidSelectOwnerV192.wrap.classList.remove("is-open");
+  }
+  liquidSelectOwnerV192 = null;
+}
+function syncLiquidSelectV192(select) {
+  const record = LIQUID_SELECTS_V192.get(select);
+  if (!record) return;
+  const selected = select.selectedOptions?.[0];
+  record.triggerText.textContent = selected?.textContent?.trim() || "Pilih opsi";
+  record.trigger.disabled = select.disabled;
+  record.trigger.setAttribute("aria-label", `${liquidSelectLabelV192(select)}: ${record.triggerText.textContent}`);
+  if (liquidSelectOwnerV192?.select === select) renderLiquidSelectOptionsV192(select);
+}
+function positionLiquidSelectV192(record) {
+  const rect = record.trigger.getBoundingClientRect();
+  const maxHeight = Math.min(288, window.innerHeight - 28);
+  const desiredHeight = Math.min(maxHeight, Math.max(52, record.select.options.length * 39 + 12));
+  const below = window.innerHeight - rect.bottom - 12;
+  const top = below >= Math.min(desiredHeight, 180) || below >= rect.top ? rect.bottom + 6 : Math.max(12, rect.top - desiredHeight - 6);
+  const width = Math.min(Math.max(rect.width, 164), window.innerWidth - 24);
+  const left = Math.max(12, Math.min(window.innerWidth - width - 12, rect.left));
+  liquidSelectPopoverV192.style.left = `${left}px`;
+  liquidSelectPopoverV192.style.top = `${top}px`;
+  liquidSelectPopoverV192.style.width = `${width}px`;
+  liquidSelectPopoverV192.style.maxHeight = `${Math.min(maxHeight, top < rect.top ? rect.top - top - 8 : window.innerHeight - top - 12)}px`;
+}
+function renderLiquidSelectOptionsV192(select) {
+  if (!liquidSelectPopoverV192 || liquidSelectOwnerV192?.select !== select) return;
+  const menu = liquidSelectPopoverV192;
+  menu.replaceChildren();
+  const addOption = (option) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "liquid-select-option";
+    button.setAttribute("role", "option");
+    button.setAttribute("aria-selected", String(option.selected));
+    button.disabled = option.disabled || select.disabled;
+    const text = document.createElement("span");
+    text.textContent = option.textContent.trim();
+    button.append(text);
+    if (option.selected) {
+      const check = document.createElement("span");
+      check.className = "liquid-select-check";
+      check.textContent = "✓";
+      button.append(check);
+    }
+    button.addEventListener("click", () => {
+      if (button.disabled) return;
+      select.value = option.value;
+      select.dispatchEvent(new Event("input", { bubbles: true }));
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+      const selectedTrigger = LIQUID_SELECTS_V192.get(select)?.trigger;
+      syncLiquidSelectV192(select);
+      closeLiquidSelectV192();
+      selectedTrigger?.focus?.({ preventScroll: true });
+    });
+    menu.append(button);
+  };
+  [...select.children].forEach((node) => {
+    if (node.tagName === "OPTGROUP") {
+      const heading = document.createElement("div");
+      heading.className = "liquid-select-group-label";
+      heading.textContent = node.label;
+      menu.append(heading);
+      [...node.querySelectorAll("option")].forEach(addOption);
+    } else if (node.tagName === "OPTION") addOption(node);
+  });
+  positionLiquidSelectV192(liquidSelectOwnerV192);
+}
+function openLiquidSelectV192(select, record) {
+  if (liquidSelectOwnerV192?.select === select) { closeLiquidSelectV192(); return; }
+  closeLiquidSelectV192();
+  const menu = document.createElement("div");
+  menu.className = "liquid-select-popover glass-panel";
+  menu.id = `liquid-select-menu-${++liquidSelectSequenceV192}`;
+  menu.setAttribute("role", "listbox");
+  menu.setAttribute("aria-label", liquidSelectLabelV192(select));
+  document.body.append(menu);
+  liquidSelectPopoverV192 = menu;
+  liquidSelectOwnerV192 = record;
+  record.trigger.setAttribute("aria-expanded", "true");
+  record.trigger.setAttribute("aria-controls", menu.id);
+  record.wrap.classList.add("is-open");
+  renderLiquidSelectOptionsV192(select);
+  requestAnimationFrame(() => menu.querySelector('[aria-selected="true"]:not(:disabled),button:not(:disabled)')?.focus({ preventScroll: true }));
+}
+function enhanceLiquidSelectV192(select) {
+  if (!(select instanceof HTMLSelectElement) || select.dataset.liquidEnhanced === "1" || select.multiple || select.size > 1) return;
+  if (!select.isConnected) return;
+  const parent = select.parentElement;
+  if (!parent) return;
+  const computed = getComputedStyle(select);
+  const widthPx = Number.parseFloat(computed.width) || 0;
+  const parentWidth = parent.clientWidth || widthPx;
+  const fillsParent = computed.width === "100%" || (parentWidth > 0 && widthPx >= parentWidth - 8);
+  const wrap = document.createElement("span");
+  wrap.className = "liquid-select-wrap";
+  wrap.style.width = fillsParent ? "100%" : (widthPx ? `${Math.min(widthPx, parentWidth || widthPx)}px` : "auto");
+  wrap.style.maxWidth = "100%";
+  const trigger = document.createElement("button");
+  trigger.type = "button";
+  trigger.className = "liquid-select-trigger liquid";
+  trigger.id = `${select.id || `liquid-select-${++liquidSelectSequenceV192}`}-trigger`;
+  trigger.setAttribute("aria-haspopup", "listbox");
+  trigger.setAttribute("aria-expanded", "false");
+  trigger.setAttribute("aria-label", liquidSelectLabelV192(select));
+  const triggerText = document.createElement("span");
+  triggerText.className = "liquid-select-value";
+  const chevron = document.createElement("span");
+  chevron.className = "liquid-select-chevron";
+  chevron.setAttribute("aria-hidden", "true");
+  chevron.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+  trigger.append(triggerText, chevron);
+  const labels = [...(select.labels || [])];
+  const originalHeight = computed.height;
+  trigger.style.minHeight = originalHeight && originalHeight !== "auto" ? originalHeight : "40px";
+  select.dataset.liquidEnhanced = "1";
+  select.classList.add("liquid-select-native");
+  select.tabIndex = -1;
+  select.setAttribute("aria-hidden", "true");
+  select.parentNode.insertBefore(wrap, select);
+  wrap.append(select, trigger);
+  labels.forEach((label) => { if (label.htmlFor === select.id) label.htmlFor = trigger.id; });
+  const record = { select, wrap, trigger, triggerText };
+  LIQUID_SELECTS_V192.set(select, record);
+  trigger.addEventListener("click", (event) => { event.preventDefault(); event.stopPropagation(); openLiquidSelectV192(select, record); });
+  trigger.addEventListener("keydown", (event) => {
+    if (["Enter", " ", "ArrowDown"].includes(event.key)) { event.preventDefault(); openLiquidSelectV192(select, record); }
+  });
+  select.addEventListener("change", () => syncLiquidSelectV192(select));
+  syncLiquidSelectV192(select);
+}
+function scanLiquidSelectsV192(root = document) {
+  if (root instanceof HTMLSelectElement) enhanceLiquidSelectV192(root);
+  root.querySelectorAll?.("select").forEach(enhanceLiquidSelectV192);
+}
+document.addEventListener("click", (event) => {
+  if (event.target.closest(".liquid-select-trigger, .liquid-select-popover")) return;
+  if (liquidSelectPopoverV192) closeLiquidSelectV192();
+});
+document.addEventListener("reset", (event) => {
+  window.setTimeout(() => event.target.querySelectorAll?.("select.liquid-select-native").forEach(syncLiquidSelectV192), 0);
+}, true);
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && liquidSelectPopoverV192) closeLiquidSelectV192();
+  if (!liquidSelectPopoverV192 || !liquidSelectOwnerV192) return;
+  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    const buttons = [...liquidSelectPopoverV192.querySelectorAll("button:not(:disabled)")];
+    const index = buttons.indexOf(document.activeElement);
+    const next = event.key === "ArrowDown" ? Math.min(buttons.length - 1, index + 1) : Math.max(0, index - 1);
+    if (buttons[next]) { event.preventDefault(); buttons[next].focus(); }
+  }
+});
+window.addEventListener("resize", () => { if (liquidSelectPopoverV192 && liquidSelectOwnerV192) positionLiquidSelectV192(liquidSelectOwnerV192); }, { passive: true });
+window.addEventListener("scroll", () => { if (liquidSelectPopoverV192) closeLiquidSelectV192(); }, true);
+scanLiquidSelectsV192();
+if (typeof MutationObserver !== "undefined") {
+  liquidSelectObserverV192 = new MutationObserver((records) => {
+    for (const record of records) {
+      const changedSelect = record.target instanceof Element
+        ? record.target.closest("select.liquid-select-native")
+        : record.target.parentElement?.closest("select.liquid-select-native");
+      if (changedSelect) syncLiquidSelectV192(changedSelect);
+      for (const node of record.addedNodes) if (node.nodeType === 1) scanLiquidSelectsV192(node);
+    }
+    if (liquidSelectOwnerV192 && !liquidSelectOwnerV192.select.isConnected) closeLiquidSelectV192();
+  });
+  liquidSelectObserverV192.observe(document.body, { childList: true, characterData: true, subtree: true });
+}

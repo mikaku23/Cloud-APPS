@@ -63,7 +63,7 @@ check('small-screen cards use compact icon/placeholder treatment', css.includes(
 
 check('Cloud-in login, loading screen, and PWA mount points exist', ['appSplash','loginScreen','appShell','contextMenuRoot','modalRoot'].every((id) => ids.includes(id)));
 check('notes, gallery, storage, settings views and pinned filters exist', ['notesView','galleryView','storageView','settingsView','pinnedFilters','storageContent','settingsContent'].every((id) => ids.includes(id)));
-check('five main dock menu targets exist', ['notes','pinned','create','gallery','more'].every((name) => html.includes(`data-menu="${name}"`)));
+check('five main dock menu targets exist', ['dashboard','menu','create','pinned','more'].every((name) => html.includes(`data-menu="${name}"`)));
 check('hold and drag interactions are implemented', js.includes('CLOUDIN_HOLD_DELAY = 470') && js.includes('pointermove') && js.includes('openNavigationMenu'));
 check('single long-press controller is registered (no duplicate pointerdown handlers)', (js.match(/document\.addEventListener\(\"pointerdown\"/g) || []).length === 1);
 check('native touch contextmenu is suppressed after long-press', js.includes('suppressNativeContextUntil') && js.includes('event.stopImmediatePropagation()'));
@@ -74,9 +74,9 @@ check('leaving Vault scrubs decrypted metadata and temporary object URLs', js.in
 check('leaving Vault reloads normal gallery day groups', js.includes('Public gallery refresh after Vault') && /if \(leavingPrivate\) void loadPhotoDays\(\)/.test(js));
 check('bulk actions fetch large Trash datasets in stable pages', js.includes('async function fetchAllCloudRows(queryFactory, pageSize = 500)') && js.includes('.range(offset, offset + pageSize - 1)'));
 check('mixed cards anchor selection markers to the card', css.includes('.mixed-card { position:relative; }'));
-check('PWA shell cache is bumped for v1.9.1', read('sw.js').includes('cloudin-shell-v14'));
-check('versioned app.js URL prevents stale browser cache', html.includes('/assets/js/app.js?v=1.9.1') && read('sw.js').includes('/assets/js/app.js?v=1.9.1'));
-check('versioned stylesheet URL prevents stale mobile layout cache', html.includes('/assets/css/app.css?v=1.9.1') && read('sw.js').includes('/assets/css/app.css?v=1.9.1'));
+check('PWA shell cache is bumped for v1.9.3', read('sw.js').includes('cloudin-shell-v16'));
+check('versioned app.js URL prevents stale browser cache', html.includes('/assets/js/app.js?v=1.9.3') && read('sw.js').includes('/assets/js/app.js?v=1.9.3'));
+check('versioned stylesheet URL prevents stale mobile layout cache', html.includes('/assets/css/app.css?v=1.9.3') && read('sw.js').includes('/assets/css/app.css?v=1.9.3'));
 check('final router explicitly shows exactly one Finance or Assistant panel', js.includes('Aura Cloud mobile navigation fix: one deterministic route owner') && js.includes('const isFinance = view === "finance"') && js.includes('const isAssistant = view === "assistant"') && js.includes('panel.id !== `${view}View`'));
 check('Finance view loads Supabase data and renders after navigation', js.includes('const task = load ? loadFinanceData() : Promise.resolve()') && js.includes('renderFinance();'));
 check('Assistant view is revealed and chat scrolls to latest message', js.includes('hydrateIcons($("#assistantView"))') && js.includes('messages.scrollTop = messages.scrollHeight'));
@@ -120,7 +120,7 @@ check('modern sb_secret key is sent through apikey without Bearer JWT header', /
 check('server secrets are not embedded in browser files', !/SUPABASE_SERVICE_ROLE_KEY|CRON_SECRET/.test(html + js + read('assets/js/config.js')));
 check('light/dark contrast rules exist', css.includes('html[data-theme="light"] .sidebar') && css.includes('html[data-theme="dark"] .sidebar'));
 check('font family is standardized', css.includes('--font: "DM Sans"') && css.includes('button, input, textarea, select { font-family: var(--font)'));
-check('package version is Aura Cloud 1.9.1', JSON.parse(read('package.json')).version === '1.9.1');
+check('package version is Aura Cloud 1.9.3', JSON.parse(read('package.json')).version === '1.9.3');
 
 check('storage inventory reads every page of media and note attachments for complete analysis', /fetchAllCloudRows\(\(\) => state\.supabase\.from\("photos"\)/.test(js.slice(js.indexOf('async function refreshStorageStats'), js.indexOf('function renderStorage'))) && /fetchAllCloudRows\(\(\) => state\.supabase\.from\("note_attachments"\)/.test(js.slice(js.indexOf('async function refreshStorageStats'), js.indexOf('function renderStorage'))));
 
@@ -149,7 +149,7 @@ check('pinned removes free-text search while preserving mixed content-type filte
 check('AI API uses server-only OpenRouter key and instructs model not to invent application data', read('api/assistant.js').includes('process.env.OPENROUTER_API_KEY') && read('api/assistant.js').includes('Jangan menebak data yang tidak ada') && !/sk-or-v1-[a-zA-Z0-9]{20,}/.test(read('api/assistant.js')+js+html));
 check('OpenRouter server function has a bounded Vercel execution duration', JSON.parse(read('vercel.json')).functions['api/assistant.js'].maxDuration === 60);
 
-check('PWA manifest declares Cloud-in and maskable icons', manifest.name.includes('Cloud-in') && manifest.icons.some((icon) => icon.src.includes('cloudin-512') && icon.purpose.includes('maskable')));
+check('PWA manifest declares Aura Cloud and maskable icons', manifest.name.includes('Aura Cloud') && manifest.icons.some((icon) => icon.src.includes('cloudin-512') && icon.purpose.includes('maskable')));
 
 check('generic nav delegate stops duplicate click handlers after a route tap', /if \(navButton\) \{[\s\S]*?event\.stopImmediatePropagation\(\);[\s\S]*?switchView\(navButton\.dataset\.view\)/.test(js));
 check('finance and assistant routing hide every other view before showing target', /\$\$\("\.view-panel"\)\.forEach\(\(panel\) => \{[\s\S]*?panel\.id !== `\$\{view\}View`/.test(js));
@@ -163,6 +163,14 @@ check('storage AI floating card supports click-outside dismissal but remains ope
 check('context menus animate closed and open from their triggering anchor', /function closeContextMenu\(immediate = false\)/.test(js) && /--morph-origin-x/.test(js) && css.includes('.context-menu.is-closing'));
 check('mobile AI chat composer remains reachable above the dock on short screens', css.includes('height:clamp(250px,calc(100svh - 390px),430px)') && css.includes('@media(max-height:700px) and (max-width:820px)'));
 check('reduced-motion preference disables liquid-heavy transitions', css.includes('@media(prefers-reduced-motion:reduce)'));
+
+
+check('all native selects are enhanced into themed Liquid Select controls while preserving native form values', js.includes('function enhanceLiquidSelectV192(select)') && js.includes('data-liquid-enhanced') === false && js.includes('classList.add("liquid-select-native")') && js.includes('dispatchEvent(new Event("change", { bubbles: true }))') && css.includes('.liquid-select-popover') && css.includes('html[data-theme="dark"] .liquid-select-popover') && css.includes('html[data-theme="light"] .liquid-select-popover'));
+check('dynamic modal selects are enhanced after insertion through MutationObserver', js.includes('scanLiquidSelectsV192(node)') && js.includes('liquidSelectObserverV192.observe(document.body'));
+check('Finance settings are also reachable from application Settings', js.includes('data-action="settings-finance"') && js.includes('case "settings-finance"') && js.includes('Pengaturan keuangan'));
+check('dock long-press drag restores v1.8.3 navigation model with a liquid indicator', js.includes('function moveDockLiquidIndicatorV192') && js.includes('.mobile-dock [data-menu], #sidebar .nav-link[data-menu]') && js.includes('#contextMenuRoot .context-menu-item[data-view]') && js.includes('!press.target.dataset.menu || distance <= 14') && css.includes('.dock-liquid-indicator.is-visible'));
+check('dock drag can land on Menu, Create and More while card long-press cannot hijack navigation', js.includes('} else if (menuKey) {') && /if \(!press\.long \|\| !press\.target\.dataset\.menu \|\| distance <= 14\) return/.test(js) && ['dashboard','menu','create','pinned','more'].every((key)=>html.includes(`data-menu="${key}"`)));
+check('animation tuning removes blur filters from animation keyframes and shortens transitions', css.includes('@keyframes cloudin-fast-view-v192') && css.includes('@keyframes cloudin-fast-pop-v192') && !/cloudin-fast-pop-v192\{[^}]*filter/i.test(css) && css.includes('blur(10px) saturate(118%)!important'));
 
 check('favicon uses a 192px RGBA circle asset', fs.existsSync(path.join(root,'assets/icons/cloudin-favicon-192.png')) && (()=>{const png=fs.readFileSync(path.join(root,'assets/icons/cloudin-favicon-192.png'));return png.readUInt32BE(16)===192 && png.readUInt32BE(20)===192 && png[25]===6;})());
 
