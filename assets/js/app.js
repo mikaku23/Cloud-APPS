@@ -3851,7 +3851,7 @@ async function saveFinanceGoalV172(event) {
 }
 
 /* AI: context is grounded in the user's own RLS-filtered local state. */
-buildAssistantContext = function(prompt="") {
+function buildAssistantContext(prompt="") {
   const text=String(prompt).toLocaleLowerCase("id-ID");
   const context={application:"Aura Cloud / Cloud-in",contextNote:"Data dihimpun dari sesi pengguna yang sedang login melalui Supabase RLS. Jangan mengasumsikan data yang tidak ada.",availableModules:["Catatan","Pinned","Foto & video","Album","Penyimpanan","Arsip","Sampah","Keuangan","Pengaturan"],snapshot:{notes:(state.storageNotesInventory||state.notes||[]).filter(n=>!n.deleted_at&&!n.is_archived).length,pinnedNotes:(state.notes||[]).filter(n=>n.is_pinned&&!n.deleted_at).length,media:(state.allMedia||[]).filter(m=>!m.is_encrypted&&!m.deleted_at&&!m.is_archived).length,photos:(state.allMedia||[]).filter(m=>m.media_type!=="video"&&!m.is_encrypted&&!m.deleted_at&&!m.is_archived).length,videos:(state.allMedia||[]).filter(m=>m.media_type==="video"&&!m.is_encrypted&&!m.deleted_at&&!m.is_archived).length,albums:(state.albums||[]).filter(a=>!a.is_encrypted&&!a.deleted_at&&!a.is_archived).map(a=>a.name),archivedNotes:(state.notes||[]).filter(n=>n.is_archived&&!n.deleted_at).length,trashedNotes:(state.notes||[]).filter(n=>n.deleted_at).length,archivedMedia:(state.allMedia||[]).filter(m=>m.is_archived&&!m.deleted_at&&!m.is_encrypted).length,trashedMedia:(state.allMedia||[]).filter(m=>m.deleted_at&&!m.is_encrypted).length,theme:state.localTheme,device:state.deviceMode}};
   if(/keuangan|uang|budget|anggaran|pengeluaran|pemasukan|saldo|transaksi|dompet|tabungan|laporan/i.test(text)) {
@@ -3885,18 +3885,18 @@ buildAssistantContext = function(prompt="") {
   }
   if(/album|foto|video|pinned|sematkan/i.test(text)) context.library={albums:(state.albums||[]).filter(a=>!a.is_encrypted&&!a.deleted_at&&!a.is_archived).map(a=>({name:a.name,mediaType:a.media_type,pinned:Boolean(a.is_pinned)})),pinnedNotes:(state.notes||[]).filter(n=>n.is_pinned&&!n.deleted_at).map(n=>({title:n.title,updatedAt:n.updated_at})).slice(0,15),pinnedMedia:(state.allMedia||[]).filter(m=>m.is_pinned&&!m.is_encrypted&&!m.deleted_at&&!m.is_archived).length};
   return context;
-};
+}
 async function requestCloudAssistantV172(prompt, context, history=[]) {
   const {data,error}=await state.supabase.auth.getSession();if(error||!data?.session?.access_token)throw new Error("Sesi login tidak tersedia. Silakan login ulang.");
   const response=await fetch("/api/assistant",{method:"POST",headers:{"Content-Type":"application/json",Authorization:`Bearer ${data.session.access_token}`},body:JSON.stringify({prompt,context,history})});
   const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||"Asisten AI tidak dapat dihubungi.");return result.answer;
 }
-appendAssistantMessage = function(role,text) {
+function appendAssistantMessage(role,text) {
   const root=$("#assistantMessages");if(!root)return;
   root.querySelector(".assistant-welcome")?.remove();
   const el=document.createElement("div");el.className=`assistant-message ${role}`;el.textContent=text;root.append(el);
   requestAnimationFrame(()=>{root.scrollTo({top:root.scrollHeight,behavior:"smooth"});});
-};
+}
 async function routeAssistantIntentV172(prompt) {
   const text=prompt.toLocaleLowerCase("id-ID");
   const noteMatch=prompt.match(/(?:tampilkan|cari|buka|temukan)\s+(?:catatan\s+)?(?:saya\s*)?(?:mengenai|tentang|yang berisi|dengan kata kunci)?\s*["“]?(.+?)["”]?$/i);
@@ -3926,7 +3926,7 @@ async function routeAssistantIntentV172(prompt) {
   }
   return "";
 }
-askAssistant = async function(prompt) {
+async function askAssistant(prompt) {
   const clean=String(prompt||"").trim();if(!clean)return;
   appendAssistantMessage("user",clean);
   const routed=await routeAssistantIntentV172(clean);
@@ -3940,7 +3940,7 @@ askAssistant = async function(prompt) {
     state.assistantHistory.push({role:"user",content:clean},{role:"assistant",content:answer});
     if(state.assistantHistory.length>20)state.assistantHistory=state.assistantHistory.slice(-20);
   } catch(error) { $("#assistantMessages")?.lastElementChild?.remove();appendAssistantMessage("assistant",error.message||"Terjadi kesalahan saat menghubungi AI."); }
-};
+}
 function resetAssistantChatV172() {
   state.assistantHistory=[];
   const root=$("#assistantMessages");if(root)root.innerHTML=`<div class="assistant-welcome"><span class="assistant-orb">${iconMarkup("sparkles")}</span><h2>Ada yang bisa saya bantu?</h2><p>Asisten menggunakan data Cloud-in sesuai pertanyaan. Ruang Pribadi dan kredensial tidak pernah dikirim.</p></div>`;

@@ -74,9 +74,9 @@ check('leaving Vault scrubs decrypted metadata and temporary object URLs', js.in
 check('leaving Vault reloads normal gallery day groups', js.includes('Public gallery refresh after Vault') && /if \(leavingPrivate\) void loadPhotoDays\(\)/.test(js));
 check('bulk actions fetch large Trash datasets in stable pages', js.includes('async function fetchAllCloudRows(queryFactory, pageSize = 500)') && js.includes('.range(offset, offset + pageSize - 1)'));
 check('mixed cards anchor selection markers to the card', css.includes('.mixed-card { position:relative; }'));
-check('PWA shell cache is bumped for v1.8.2', read('sw.js').includes('cloudin-shell-v11'));
-check('versioned app.js URL prevents stale browser cache', html.includes('/assets/js/app.js?v=1.8.2') && read('sw.js').includes('/assets/js/app.js?v=1.8.2'));
-check('versioned stylesheet URL prevents stale mobile layout cache', html.includes('/assets/css/app.css?v=1.8.2') && read('sw.js').includes('/assets/css/app.css?v=1.8.2'));
+check('PWA shell cache is bumped for v1.8.3', read('sw.js').includes('cloudin-shell-v12'));
+check('versioned app.js URL prevents stale browser cache', html.includes('/assets/js/app.js?v=1.8.3') && read('sw.js').includes('/assets/js/app.js?v=1.8.3'));
+check('versioned stylesheet URL prevents stale mobile layout cache', html.includes('/assets/css/app.css?v=1.8.3') && read('sw.js').includes('/assets/css/app.css?v=1.8.3'));
 check('final router explicitly shows exactly one Finance or Assistant panel', js.includes('Aura Cloud mobile navigation fix: one deterministic route owner') && js.includes('const isFinance = view === "finance"') && js.includes('const isAssistant = view === "assistant"') && js.includes('panel.id !== `${view}View`'));
 check('Finance view loads Supabase data and renders after navigation', js.includes('const task = load ? loadFinanceData() : Promise.resolve()') && js.includes('renderFinance();'));
 check('Assistant view is revealed and chat scrolls to latest message', js.includes('hydrateIcons($("#assistantView"))') && js.includes('messages.scrollTop = messages.scrollHeight'));
@@ -120,7 +120,7 @@ check('modern sb_secret key is sent through apikey without Bearer JWT header', /
 check('server secrets are not embedded in browser files', !/SUPABASE_SERVICE_ROLE_KEY|CRON_SECRET/.test(html + js + read('assets/js/config.js')));
 check('light/dark contrast rules exist', css.includes('html[data-theme="light"] .sidebar') && css.includes('html[data-theme="dark"] .sidebar'));
 check('font family is standardized', css.includes('--font: "DM Sans"') && css.includes('button, input, textarea, select { font-family: var(--font)'));
-check('package version is Aura Cloud 1.8.2', JSON.parse(read('package.json')).version === '1.8.2');
+check('package version is Aura Cloud 1.8.3', JSON.parse(read('package.json')).version === '1.8.3');
 
 check('storage inventory reads every page of media and note attachments for complete analysis', /fetchAllCloudRows\(\(\) => state\.supabase\.from\("photos"\)/.test(js.slice(js.indexOf('async function refreshStorageStats'), js.indexOf('function renderStorage'))) && /fetchAllCloudRows\(\(\) => state\.supabase\.from\("note_attachments"\)/.test(js.slice(js.indexOf('async function refreshStorageStats'), js.indexOf('function renderStorage'))));
 

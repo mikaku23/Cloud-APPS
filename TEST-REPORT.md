@@ -1,6 +1,6 @@
-# Aura Cloud / Cloud-in 1.8.2 — Test Report
+# Aura Cloud / Cloud-in 1.8.3 — Test Report
 
-**Build:** Aura Cloud 1.8.2 (finance dashboard/report/settings refinement, icon category selector, paginated finance/storage inventory, grounded AI assistant, storage Smart Cleanup, and pinned mixed-content UI).
+**Build:** Aura Cloud 1.8.3 (finance dashboard/report/settings refinement, icon category selector, paginated finance/storage inventory, grounded AI assistant, storage Smart Cleanup, and pinned mixed-content UI).
 
 ## Local checks performed
 
@@ -26,7 +26,7 @@ This workspace does not have the owner's live Supabase credentials, OpenRouter k
 A passing local check verifies source structure and static behavior; it does not prove the connected cloud services or physical device experience have passed.
 
 
-## v1.8.2 mobile navigation regression
+## v1.8.3 mobile navigation regression
 
 - Added explicit view routing for the Finance and Assistant panels.
 - Finance navigation now loads Supabase finance records and renders the selected dashboard after completion.
@@ -39,8 +39,15 @@ A passing local check verifies source structure and static behavior; it does not
 **Final regression result:** `npm run check` passed with 129 checks; `npm run check:syntax` passed. The test suite includes explicit Finance/Assistant view routing and Mobile device-preview sidebar drawer checks. Live Supabase/OpenRouter/Vercel and physical-device behaviour still require deployment verification.
 
 
-## Mobile navigation patch v1.8.2
+## Mobile navigation patch v1.8.3
 - Added one capture-phase tap owner for sidebar links and hamburger toggle.
 - Removed the later duplicate Finance/Assistant navigation delegate.
 - Made the Finance/Assistant router set visibility for every view panel explicitly.
-- Bumped the PWA shell cache to cloudin-shell-v11 to avoid stale app-shell assets.
+- Bumped the PWA shell cache to cloudin-shell-v12 to avoid stale app-shell assets.
+
+
+## v1.8.3 — Root-cause fix for Finance/AI navigation
+- Root cause: `buildAssistantContext = function`, `appendAssistantMessage = function`, and `askAssistant = async function` were implicit assignments in an ES Module. Strict mode throws `ReferenceError` at the first assignment, aborting execution before the final router and mobile sidebar handlers are registered. Earlier UI smoke checks did not execute the module in a browser and therefore missed this runtime error.
+- Fixed all three as function declarations and added regression assertions to `scripts/smoke-check.mjs`.
+- Browser runtime smoke test: Chromium mobile viewport (390×844), mock Supabase session/data. Sidebar drawer opened; tapping Keuangan showed `#financeView` and hid `#assistantView`; tapping Asisten AI showed `#assistantView` and hid `#financeView`. No page errors occurred in the test run.
+- Live Supabase/OpenRouter/Vercel and physical Android/iOS testing still require the owner's deployed credentials and device.

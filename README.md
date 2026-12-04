@@ -1,4 +1,4 @@
-# Aura Cloud / Cloud-in 1.8.2 — Personal Cloud
+# Aura Cloud / Cloud-in 1.8.3 — Personal Cloud
 
 Aura Cloud (nama aplikasi: **Cloud-in**) adalah personal cloud berbasis web yang dapat dipasang dari Chrome sebagai PWA. Aplikasi menggabungkan Catatan, Foto & Video, Private Vault, Penyimpanan, Keuangan, dan Asisten AI dalam satu aplikasi responsif.
 
@@ -79,7 +79,7 @@ Build ini lulus 124 pemeriksaan statis/sintaks. Tes tersebut tidak menggantikan 
 - [Laporan pengujian](TEST-REPORT.md)
 
 
-## v1.8.2 — Perbaikan navigasi mobile
+## v1.8.3 — Perbaikan navigasi mobile
 
 - Keuangan dan Asisten AI kini ditangani secara eksplisit oleh router tampilan sehingga panel benar-benar ditampilkan ketika dipilih dari sidebar.
 - Keuangan memuat data Supabase lalu merender dashboard setelah pemuatan selesai.
@@ -88,6 +88,13 @@ Build ini lulus 124 pemeriksaan statis/sintaks. Tes tersebut tidak menggantikan 
 - Service Worker cache dinaikkan ke `cloudin-shell-v10` agar perbaikan segera terambil setelah deployment.
 
 
-## Mobile navigation fix v1.8.2
+## Mobile navigation fix v1.8.3
 
-See [docs/MOBILE-NAV-FIX-v1.8.2.md](docs/MOBILE-NAV-FIX-v1.8.2.md) for the mobile Finance/Assistant navigation and PWA cache refresh steps.
+See [docs/MOBILE-NAV-FIX-v1.8.3.md](docs/MOBILE-NAV-FIX-v1.8.3.md) for the mobile Finance/Assistant navigation and PWA cache refresh steps.
+
+
+## v1.8.3 — Perbaikan runtime Keuangan dan Asisten AI
+- Memperbaiki tiga helper AI yang sebelumnya ditulis sebagai assignment global tanpa deklarasi di dalam JavaScript ES Module. ES Module berjalan dalam strict mode, sehingga assignment tersebut melempar `ReferenceError` dan menghentikan eksekusi sisa modul, termasuk router Keuangan/AI.
+- Ketiga helper kini berupa deklarasi fungsi yang aman untuk ES Module.
+- Cache PWA dibump ke `cloudin-shell-v12` dan URL aset memakai `?v=1.8.3`.
+- Navigasi diuji di Chromium pada viewport mobile menggunakan stub Supabase: drawer sidebar, Keuangan, dan Asisten AI berhasil berpindah panel tanpa error JavaScript.

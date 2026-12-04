@@ -1,4 +1,4 @@
-# Mobile navigation fix — v1.8.2
+# Mobile navigation fix — v1.8.3
 
 This patch addresses Finance and Assistant sidebar navigation on mobile.
 
@@ -8,8 +8,8 @@ This patch addresses Finance and Assistant sidebar navigation on mobile.
 - The hamburger button is handled by the same mobile capture listener and updates `aria-expanded`.
 - Finance and Assistant routes now use one deterministic router that explicitly hides every other `.view-panel` and shows exactly the selected panel.
 - The Finance dashboard resets to its root page when entered from another application section.
-- Service-worker cache version is now `cloudin-shell-v11`.
-- HTML asset URLs include `?v=1.8.2` so browsers with the previous one-hour JS/CSS cache do not continue using v1.8.1 assets.
+- Service-worker cache version is now `cloudin-shell-v12`.
+- HTML asset URLs include `?v=1.8.3` so browsers with the previous one-hour JS/CSS cache do not continue using v1.8.1 assets.
 
 ## Upgrade
 
