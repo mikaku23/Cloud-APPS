@@ -8,6 +8,8 @@ const state = {
   noteLayout: "grid",
   notesSort: "newest",
   noteSearch: "",
+  assistantNoteSearchResults: null,
+  storageNotesInventory: [],
   editor: null,
   editorAttachments: [],
   editorSaving: false,
@@ -320,7 +322,8 @@ function renderNotes() {
   $("#notesHeading").innerHTML = `${escapeHTML(meta[2])} <em>${state.activeView === "notes" ? "pribadi." : ""}</em>`;
   $("#notesSubheading").textContent = meta[3];
   const search = state.noteSearch.toLocaleLowerCase("id-ID");
-  let notes = state.notes.filter(noteMatchesView).filter((note) => {
+  const sourceNotes = state.activeView === "notes" && search && Array.isArray(state.assistantNoteSearchResults) ? state.assistantNoteSearchResults : state.notes;
+  let notes = sourceNotes.filter(noteMatchesView).filter((note) => {
     if (!search) return true;
     return `${note.title || ""} ${stripHTML(note.body_html || "")}`.toLocaleLowerCase("id-ID").includes(search);
   });
@@ -363,8 +366,14 @@ async function createNote() {
   await openEditor(data.id);
 }
 async function openEditor(id) {
-  const note = state.notes.find((item) => item.id === id);
+  let note = state.notes.find((item) => item.id === id) || (state.assistantNoteSearchResults||[]).find((item)=>item.id===id);
+  if (!note && state.supabase) {
+    const {data,error}=await state.supabase.from("notes").select("*").eq("id",id).maybeSingle();
+    if(error){toast(`Catatan gagal dibuka: ${error.message}`,"error");return;}
+    note=data||null;
+  }
   if (!note) return;
+  if (!state.notes.some((item)=>item.id===note.id)) state.notes.unshift(note);
   state.editor = { ...note };
   const { data, error } = await state.supabase.from("note_attachments").select("*").eq("note_id", id).order("created_at", { ascending: true });
   if (error) return toast(error.message, "error");
@@ -1899,17 +1908,25 @@ togglePhotoSelection = function(id) { state.selectedPhotos.has(id)?state.selecte
 /* Storage dashboard */
 async function refreshStorageStats() {
   if (!state.user) return;
-  const [mediaResult, attachResult] = await Promise.all([
-    state.supabase.from("photos").select("id,file_name,mime_type,media_type,size_bytes,day_key,deleted_at,is_archived,album_id,is_pinned").limit(6000),
-    state.supabase.from("note_attachments").select("id,file_name,mime_type,size_bytes,object_path,note_id").limit(4000)
-  ]);
-  if (mediaResult.error) { console.warn(mediaResult.error); return toast("Data penyimpanan gagal dimuat.","error"); }
-  const previousUrls = new Map(state.allMedia.map((row)=>[row.id,row.signedUrl]));
-  state.allMedia = (mediaResult.data || state.allMedia).map((row)=>({ ...row, signedUrl: previousUrls.get(row.id) || "" }));
-  state.attachments = attachResult.data || [];
-  const notesActive = state.notes.filter((n)=>!n.deleted_at&&!n.is_archived);
-  const notesArchived = state.notes.filter((n)=>n.is_archived&&!n.deleted_at);
-  const notesTrash = state.notes.filter((n)=>n.deleted_at);
+  let mediaRows = [], attachmentRows = [], noteInventoryRows = [];
+  try {
+    [mediaRows, attachmentRows, noteInventoryRows] = await Promise.all([
+      fetchAllCloudRows(() => state.supabase.from("photos").select("id,file_name,mime_type,media_type,size_bytes,day_key,deleted_at,is_archived,album_id,is_pinned,is_encrypted,bucket_id,object_path,taken_at,created_at")),
+      fetchAllCloudRows(() => state.supabase.from("note_attachments").select("id,file_name,mime_type,size_bytes,object_path,note_id,created_at")),
+      fetchAllCloudRows(() => state.supabase.from("notes").select("id,title,body_html,is_draft,is_pinned,is_archived,deleted_at,updated_at,created_at"))
+    ]);
+  } catch (error) {
+    console.warn("Storage inventory:", error);
+    return toast("Data penyimpanan gagal dimuat lengkap. Periksa koneksi lalu coba lagi.", "error");
+  }
+  const previousUrls = new Map((state.allMedia || []).map((row)=>[row.id,row.signedUrl]));
+  state.allMedia = mediaRows.map((row)=>({ ...row, signedUrl: previousUrls.get(row.id) || "" }));
+  state.attachments = attachmentRows;
+  state.storageNotesInventory = noteInventoryRows;
+  const inventoryNotes = state.storageNotesInventory;
+  const notesActive = inventoryNotes.filter((n)=>!n.deleted_at&&!n.is_archived);
+  const notesArchived = inventoryNotes.filter((n)=>n.is_archived&&!n.deleted_at);
+  const notesTrash = inventoryNotes.filter((n)=>n.deleted_at);
   const size = (items) => items.reduce((sum,item)=>sum+Number(item.size_bytes||0),0);
   const mediaActive = state.allMedia.filter((m)=>!m.deleted_at&&!m.is_archived);
   const trashMedia = state.allMedia.filter((m)=>m.deleted_at);
@@ -2317,7 +2334,7 @@ document.addEventListener("submit", (event) => {
   if (event.target.id === "loginForm") login(event);
 });
 document.addEventListener("input", (event) => {
-  if (event.target.id === "notesSearch") { state.noteSearch = event.target.value; renderNotes(); }
+  if (event.target.id === "notesSearch") { state.noteSearch = event.target.value; state.assistantNoteSearchResults = null; renderNotes(); }
   if (event.target.id === "galleryDateFilter") { state.galleryDateFilter = event.target.value; renderGallery(); }
 });
 document.addEventListener("change", (event) => {
@@ -3477,34 +3494,7 @@ async function saveFinanceAdjustment(e){e.preventDefault();const id=$("#adjustWa
 function financeBudgetModal(){setModal(`<div class="modal-head"><div><span class="eyebrow">SMART BUDGET</span><h2>Atur anggaran</h2></div><button class="modal-close" data-action="close-modal">×</button></div><form id="financeBudgetForm" class="modal-body finance-form"><label>Kategori</label><select id="budgetCategory">${financeCategories.map(c=>`<option>${c}</option>`).join("")}</select><label>Batas anggaran bulanan (Rp)</label><input id="budgetAmount" type="number" min="1" required placeholder="Contoh: 1500000"><div class="modal-foot"><span></span><button class="primary-button liquid">Simpan anggaran</button></div></form>`,"finance-modal")}
 async function saveFinanceBudget(e){e.preventDefault();const payload={owner_id:state.user.id,category:$("#budgetCategory").value,amount:Number($("#budgetAmount").value),period:"monthly",starts_on:new Date().toISOString().slice(0,10).replace(/-\d{2}$/,"-01")};const {error}=await state.supabase.from("finance_budgets").upsert(payload,{onConflict:"owner_id,category,period,starts_on"});if(error)return toast(error.message,"error");clearModal();await loadFinanceData();renderFinance();toast("Anggaran diperbarui.")}
 function financeReport(){const t=financeTotals();const byCat={};state.financeTransactions.filter(x=>x.type==="expense").forEach(x=>byCat[x.category]=(byCat[x.category]||0)+Number(x.amount));const rows=Object.entries(byCat).sort((a,b)=>b[1]-a[1]).map(([c,v])=>`<div class="finance-report-row"><span>${escapeHTML(c)}</span><b>${rupiah(v)}</b></div>`).join("");setModal(`<div class="modal-head"><div><span class="eyebrow">MONTHLY REPORT</span><h2>Laporan keuangan</h2><p>Ringkasan transaksi bulan berjalan.</p></div><button class="modal-close" data-action="close-modal">×</button></div><div class="modal-body finance-report"><div><small>Pemasukan</small><b class="positive">${rupiah(t.income)}</b></div><div><small>Pengeluaran</small><b class="negative">${rupiah(t.expense)}</b></div><div><small>Arus kas bersih</small><b>${rupiah(t.net)}</b></div><h3>Pengeluaran per kategori</h3>${rows||'<p>Belum ada data pengeluaran.</p>'}</div>`,"finance-modal")}
-function buildAssistantContext(prompt){const context={module:"Cloud-in",requestType:"general"};if(/keuangan|uang|budget|anggaran|pengeluaran|pemasukan|saldo/i.test(prompt)){const t=financeTotals();context.finance={period:"bulan berjalan",balance:t.balance,income:t.income,expense:t.expense,net:t.net,budgets:state.financeBudgets.map(b=>({category:b.category,limit:b.amount,spent:state.financeTransactions.filter(x=>x.type==="expense"&&x.category===b.category).reduce((a,x)=>a+Number(x.amount),0)})),recent:state.financeTransactions.slice(0,20).map(x=>({type:x.type,amount:x.amount,category:x.category,title:x.title,date:x.transaction_at}))};}
-if(/penyimpanan|file besar|storage|foto|video/i.test(prompt)){context.storage={items:(state.allMedia||[]).filter(x=>!x.is_encrypted&&!x.deleted_at).map(x=>({name:x.file_name,size_bytes:x.size_bytes,type:x.media_type||x.mime_type})).sort((a,b)=>b.size_bytes-a.size_bytes).slice(0,20),total_files:(state.allMedia||[]).filter(x=>!x.is_encrypted&&!x.deleted_at).length};}
-if(/catatan|notes|draf/i.test(prompt)){const q=(prompt.match(/(?:mengenai|tentang|berkaitan dengan|cari|cariin)\s+(.+)/i)||[])[1]||"";if(/sandi|password|kata sandi|pin|token|api.?key|secret/i.test(q)){context.notes={privacy:"Permintaan ini mengarah pada kredensial. Pencarian isi catatan sensitif dibatasi di perangkat dan tidak dikirim ke AI."};}else{const safe=(state.notes||[]).filter(n=>!n.deleted_at&&!n.is_archived&&!/(password|kata sandi|sandi|pin|token|api.?key|secret|credential)/i.test((n.title||"")+" "+stripHTML(n.body_html)));const matches=safe.filter(n=>(n.title+" "+stripHTML(n.body_html)).toLowerCase().includes(q.toLowerCase())).slice(0,12);context.notes={query:q,results:matches.map(n=>({id:n.id,title:n.title,excerpt:stripHTML(n.body_html).slice(0,220),updated_at:n.updated_at}))};}}
-return context;}
-function appendAssistantMessage(role,text){const root=$("#assistantMessages");root.querySelector(".assistant-welcome")?.remove();const el=document.createElement("div");el.className=`assistant-message ${role}`;el.textContent=text;root.append(el);root.scrollTop=root.scrollHeight;}
-async function askAssistant(prompt){const clean=String(prompt||"").trim();if(!clean)return;appendAssistantMessage("user",clean);state.assistantHistory.push({role:"user",content:clean});const context=buildAssistantContext(clean);
-// Local intent routing for safe navigation/filter actions. Never transmit credentials or private Vault data.
-const sensitive= /sandi|password|kata sandi|pin|token|api.?key|secret/i.test(clean);
-const noteIntent=clean.match(/(?:tampilkan|cari|buka)\s+(?:catatan)?\s*(?:saya\s*)?(?:mengenai|tentang|yang berisi)?\s*["“]?([^"”]+)["”]?/i);
-if(noteIntent){const q=noteIntent[1].trim();state.noteSearch=q;switchView("notes");$("#notesSearch").value=q;renderNotes();appendAssistantMessage("assistant",sensitive?`Saya membuka Catatan dan menerapkan filter “${q}” secara lokal di perangkat. Isi catatan yang mungkin berisi kredensial tidak dikirim ke AI.`:`Saya membuka Catatan dan menerapkan filter “${q}”.`);return;}
-const access=await state.supabase.auth.getSession();const token=access.data?.session?.access_token;if(!token)return appendAssistantMessage("assistant","Sesi login tidak tersedia. Silakan login ulang.");
-appendAssistantMessage("assistant","Sedang menganalisis konteks Cloud-in...");try{const response=await fetch("/api/assistant",{method:"POST",headers:{"Content-Type":"application/json",Authorization:`Bearer ${token}`},body:JSON.stringify({prompt:clean,context})});const data=await response.json();const messages=$("#assistantMessages");messages.lastElementChild?.remove();if(!response.ok)throw new Error(data.error||"AI gagal merespons.");appendAssistantMessage("assistant",data.answer);state.assistantHistory.push({role:"assistant",content:data.answer});}catch(error){$("#assistantMessages").lastElementChild?.remove();appendAssistantMessage("assistant",error.message||"AI tidak dapat dihubungi.");}}
 
-const switchViewWithFinanceAI = switchView;
-switchView = function(view, load=true){
-  if(view==="finance"||view==="assistant"){
-    if(state.privateGallery||state.currentAlbum?.is_encrypted)lockVaultAndScrubMemory();
-    if(state.bulkMode)cancelBulkSelection();
-    state.activeView=view;
-    ["notesView","galleryView","storageView","settingsView","financeView","assistantView"].forEach(id=>$("#"+id)?.classList.toggle("is-hidden",id!==({finance:"financeView",assistant:"assistantView"}[view])));
-    $$(".nav-link[data-view], .dock-btn[data-view]").forEach(b=>b.classList.toggle("is-active",b.dataset.view===view));
-    $("#sidebar")?.classList.remove("is-open");$("#breadcrumbTitle").textContent=view==="finance"?"Keuangan":"Asisten AI";cancelMoreMenu();updateTopbarControls();
-    if(view==="finance")loadFinanceData().then(renderFinance).catch(e=>toast(e.message,"error"));
-    return;
-  }
-  ["financeView","assistantView"].forEach(id=>$("#"+id)?.classList.add("is-hidden"));
-  return switchViewWithFinanceAI(view,load);
-};
 
 document.addEventListener("click",(event)=>{
  const nav=event.target.closest('[data-view="finance"], [data-view="assistant"]');if(nav){event.preventDefault();event.stopImmediatePropagation();switchView(nav.dataset.view);return;}
@@ -3518,5 +3508,601 @@ document.addEventListener("click",(event)=>{
  if(a==="finance-report"){event.preventDefault();event.stopImmediatePropagation();financeReport();return;}
  if(a==="finance-ai-analyze"){event.preventDefault();event.stopImmediatePropagation();switchView("assistant");askAssistant("Analisis keuangan saya berdasarkan pemasukan, pengeluaran, saldo dompet, dan anggaran bulan ini. Beri peringatan jika ada kategori mendekati overbudget.");return;}
 },true);
-document.addEventListener("click",(event)=>{const t=event.target.closest("[data-finance-type]");if(t){$("#financeType").value=t.dataset.financeType;$$('[data-finance-type]').forEach(x=>x.classList.toggle("is-active",x===t));}});
+document.addEventListener("click",(event)=>{
+ const t=event.target.closest("[data-finance-type]");
+ if(t){
+  const kind=t.dataset.financeType;$("#financeType").value=kind;
+  $$('[data-finance-type]').forEach(x=>x.classList.toggle("is-active",x===t));
+  const cats=financeCategoriesForV172(kind);const first=cats[0];
+  $("#financeCategory").value=first?.name||"Lainnya";
+  const grid=$(".finance-transaction-category-grid");
+  if(grid)grid.innerHTML=cats.map(category=>`<button type="button" class="finance-transaction-category ${category.name===first?.name?"is-active":""}" data-finance-transaction-category="${escapeHTML(category.name)}" aria-label="Kategori ${escapeHTML(category.name)}" title="${escapeHTML(category.name)}"><span>${financeCategoryIconV172(category)}</span><b>${escapeHTML(category.name)}</b></button>`).join("");
+  return;
+ }
+ const categoryButton=event.target.closest("[data-finance-transaction-category]");
+ if(categoryButton){const value=categoryButton.dataset.financeTransactionCategory;$("#financeCategory").value=value;$$('[data-finance-transaction-category]').forEach(x=>x.classList.toggle("is-active",x===categoryButton));}
+});
 document.addEventListener("submit",async(event)=>{if(event.target.id==="financeTransactionForm"){await saveFinanceTransaction(event);}else if(event.target.id==="financeWalletForm"){await saveFinanceWallet(event);}else if(event.target.id==="financeBudgetForm"){await saveFinanceBudget(event);}else if(event.target.id==="financeTransferForm"){await saveFinanceTransfer(event);}else if(event.target.id==="financeAdjustForm"){await saveFinanceAdjustment(event);}else if(event.target.id==="assistantForm"){event.preventDefault();const input=$("#assistantInput");const prompt=input.value;input.value="";await askAssistant(prompt);}},true);
+
+
+/* ====================== Cloud-in v1.7.2: Finance UX, AI and storage intelligence ====================== */
+Object.assign(state, {
+  financePage: state.financePage || "dashboard",
+  financePageStack: state.financePageStack || [],
+  financeCategoryRows: state.financeCategoryRows || [],
+  financeReportMode: state.financeReportMode || "month",
+  financeReportCategory: state.financeReportCategory || "all",
+  financeReportFrom: state.financeReportFrom || "",
+  financeReportTo: state.financeReportTo || "",
+  financeTxSearch: state.financeTxSearch || "",
+  financeTxType: state.financeTxType || "all",
+  financeTxCategory: state.financeTxCategory || "all",
+  financeSchemaReady: state.financeSchemaReady ?? true,
+  storageAiBusy: false,
+  storageAiResults: null,
+  storageAiSelectMode: false,
+  storageAiSelected: new Set()
+});
+
+Object.assign(CLOUDIN_ICONS, {
+  wallet: '<rect x="3" y="6" width="18" height="14" rx="2.5"/><path d="M3 9h18M16 14h2"/><path d="M6 6V4h12v2"/>',
+  chart: '<path d="M4 19V9m8 10V5m8 14v-7"/>',
+  coffee: '<path d="M4 8h13v7a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4Z"/><path d="M17 10h2a2 2 0 0 1 0 4h-2M7 4v2m4-2v2"/>',
+  car: '<path d="m5 11 1.5-4h11L19 11l1.5 2v5h-17v-5Z"/><path d="M4 13h16M7 18v2m10-2v2M7 15h.01M17 15h.01"/>',
+  home: '<path d="m3 11 9-8 9 8v9H3Z"/><path d="M9 20v-6h6v6"/>',
+  shopping: '<path d="M4 8h16l-1 12H5L4 8Z"/><path d="M9 9V6a3 3 0 0 1 6 0v3"/>',
+  bill: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2Z"/><path d="M9 8h6m-6 4h6m-6 4h3"/>',
+  book: '<path d="M4 4.5A2.5 2.5 0 0 1 6.5 2H20v17H6.5A2.5 2.5 0 0 0 4 21Z"/><path d="M4 4v17m4-15h8m-8 4h8"/>',
+  heart: '<path d="M20.8 8.8c0 5.4-8.8 11-8.8 11s-8.8-5.6-8.8-11A4.8 4.8 0 0 1 12 6.1a4.8 4.8 0 0 1 8.8 2.7Z"/>',
+  gift: '<rect x="3" y="9" width="18" height="12" rx="2"/><path d="M12 9v12M2 6h20v4H2Z"/><path d="M12 6H8.5a2.5 2.5 0 1 1 2.5-2.5V6Zm0 0h3.5a2.5 2.5 0 1 0-2.5-2.5V6Z"/>',
+  briefcase: '<rect x="3" y="7" width="18" height="14" rx="2"/><path d="M8 7V4h8v3M3 12h18m-11 0v2h4v-2"/>',
+  piggy: '<path d="M5 10a7 7 0 0 1 12-1h3v5h-2a7 7 0 0 1-6 4H8l-2 2H4v-4a7 7 0 0 1 1-6Z"/><path d="M13 8V5h4l1 3M9 12h.01"/>',
+  plane: '<path d="m21 3-7.5 18-3.5-7-7-3.5Z"/><path d="M10 14 21 3"/>',
+  game: '<path d="M6 9h12a4 4 0 0 1 3.8 5.2l-1 3a2 2 0 0 1-3.2 1l-3-2.2h-5l-3 2.2a2 2 0 0 1-3.2-1l-1-3A4 4 0 0 1 6 9Z"/><path d="M8 12v4m-2-2h4m6-1h.01M18 15h.01"/>',
+  moreCircle: '<circle cx="12" cy="12" r="9"/><path d="M7.5 12h.01M12 12h.01M16.5 12h.01"/>',
+  edit: '<path d="m4 16.5-.8 4.3 4.3-.8L19 8.5 15.5 5Z"/><path d="m13.8 6.7 3.5 3.5"/>',
+  arrowDownLeft: '<path d="M17 7 7 17m0-8v8h8"/>',
+  arrowUpRight: '<path d="M7 17 17 7m-10 0h10v10"/>',
+  repeat: '<path d="m17 2 4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4m14-1v2a3 3 0 0 1-3 3H3"/>',
+  calendarClock: '<rect x="3" y="4.5" width="18" height="17" rx="2"/><path d="M7 2.5v4m10-4v4M3 9h18m-9 4v4l3 1"/>',
+  filter: '<path d="M4 5h16M7 12h10m-7 7h4"/>',
+  target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
+  warning: '<path d="M12 3 2.8 20h18.4Z"/><path d="M12 9v4m0 3h.01"/>',
+  reset: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>'
+});
+
+const FINANCE_DEFAULTS_V172 = [
+  {name:"Makanan & Minuman",kind:"expense",icon:"coffee",color:"rose"},
+  {name:"Transportasi",kind:"expense",icon:"car",color:"blue"},
+  {name:"Belanja",kind:"expense",icon:"shopping",color:"violet"},
+  {name:"Tagihan",kind:"expense",icon:"bill",color:"amber"},
+  {name:"Pendidikan",kind:"expense",icon:"book",color:"blue"},
+  {name:"Kesehatan",kind:"expense",icon:"heart",color:"rose"},
+  {name:"Hiburan",kind:"expense",icon:"game",color:"violet"},
+  {name:"Rumah",kind:"expense",icon:"home",color:"cyan"},
+  {name:"Belanja pribadi",kind:"expense",icon:"shopping",color:"amber"},
+  {name:"Lainnya",kind:"expense",icon:"moreCircle",color:"slate"},
+  {name:"Gaji",kind:"income",icon:"wallet",color:"mint"},
+  {name:"Bisnis",kind:"income",icon:"briefcase",color:"cyan"},
+  {name:"Hadiah",kind:"income",icon:"gift",color:"violet"},
+  {name:"Investasi",kind:"income",icon:"chart",color:"blue"},
+  {name:"Lainnya",kind:"income",icon:"moreCircle",color:"slate"}
+];
+const FINANCE_ICON_OPTIONS_V172 = ["wallet","coffee","car","shopping","bill","book","heart","gift","briefcase","piggy","plane","game","home","chart","calendar","file","cloud","moreCircle"];
+const FINANCE_PAGE_META_V172 = {
+  dashboard:{title:"Keuangan",subtitle:"Ringkasan saldo, arus kas, dan aktivitas terbaru."},
+  transactions:{title:"Riwayat transaksi",subtitle:"Cari, filter, dan kelola catatan transaksi."},
+  wallets:{title:"Dompet",subtitle:"Kelola saldo tunai, rekening, dan e-wallet."},
+  reports:{title:"Laporan keuangan",subtitle:"Analisis arus kas berdasarkan periode dan kategori."},
+  settings:{title:"Pengaturan keuangan",subtitle:"Atur kategori, anggaran, dan target tabungan."},
+  budgets:{title:"Anggaran",subtitle:"Pantau batas pengeluaran per kategori."},
+  goals:{title:"Target tabungan",subtitle:"Rencanakan dan pantau tujuan keuangan."}
+};
+
+const financeLoadDataV170 = loadFinanceData;
+loadFinanceData = async function() {
+  await financeLoadDataV170();
+  if (!state.supabase || !state.user) return;
+  const allTransactions = [];
+  for (let offset = 0; ; offset += 1000) {
+    const {data,error} = await state.supabase.from("finance_transactions").select("*").order("transaction_at",{ascending:false}).order("id",{ascending:false}).range(offset,offset+999);
+    if (error) { console.warn("Finance history:",error.message); toast("Sebagian riwayat keuangan gagal dimuat.","warning"); break; }
+    allTransactions.push(...(data||[]));
+    if (!data || data.length < 1000) break;
+  }
+  state.financeTransactions = allTransactions;
+  const categories = await state.supabase.from("finance_categories").select("*").order("kind").order("name");
+  if (categories.error) {
+    state.financeSchemaReady = false;
+    console.warn("Finance category migration is required:",categories.error.message);
+    state.financeCategoryRows = FINANCE_DEFAULTS_V172.map((row,index)=>({...row,id:`local-${index}`}));
+  } else {
+    state.financeSchemaReady = true;
+    let rows = categories.data || [];
+    if (!rows.length) {
+      const seed = FINANCE_DEFAULTS_V172.map(row=>({...row,owner_id:state.user.id,is_system:true}));
+      const {error:seedError} = await state.supabase.from("finance_categories").insert(seed);
+      if (!seedError) {
+        const again = await state.supabase.from("finance_categories").select("*").order("kind").order("name");
+        rows = again.data || [];
+      }
+    }
+    state.financeCategoryRows = rows;
+    await Promise.all(state.financeCategoryRows.map(async row=>{
+      if (String(row.icon||"").startsWith("custom:")) {
+        const path = row.icon.slice(7);
+        const {data} = await state.supabase.storage.from("finance-category-icons").createSignedUrl(path,3600);
+        row.icon_url = data?.signedUrl || "";
+      }
+    }));
+  }
+};
+
+financeTotals = function() {
+  const now = new Date();
+  const start = new Date(now.getFullYear(),now.getMonth(),1);
+  const current = (state.financeTransactions||[]).filter(row=>new Date(row.transaction_at)>=start);
+  const income=current.filter(x=>x.type==="income").reduce((sum,x)=>sum+Number(x.amount||0),0);
+  const expense=current.filter(x=>x.type==="expense").reduce((sum,x)=>sum+Number(x.amount||0),0);
+  const balance=(state.financeWallets||[]).reduce((sum,x)=>sum+Number(x.current_balance||0),0);
+  return {income,expense,balance,net:income-expense};
+};
+
+function financeCategoryIconV172(category) {
+  if (category?.icon_url) return `<img class="finance-category-custom-icon" src="${escapeHTML(category.icon_url)}" alt="" loading="lazy">`;
+  return iconMarkup(category?.icon || "wallet");
+}
+function financeCategoriesForV172(kind="expense") {
+  const rows=(state.financeCategoryRows||[]).filter(row=>row.kind===kind);
+  return rows.length?rows:FINANCE_DEFAULTS_V172.filter(row=>row.kind===kind);
+}
+function financeRangeV172(mode=state.financeReportMode) {
+  const now=new Date(); const start=new Date(now.getFullYear(),now.getMonth(),now.getDate()); let end=new Date(start);
+  if(mode==="day") return {from:start,to:new Date(start.getTime()+86400000)};
+  if(mode==="week") { const delta=(start.getDay()+6)%7; start.setDate(start.getDate()-delta); end=new Date(start); end.setDate(end.getDate()+7); return {from:start,to:end}; }
+  if(mode==="year") return {from:new Date(now.getFullYear(),0,1),to:new Date(now.getFullYear()+1,0,1)};
+  if(mode==="custom") { const from=state.financeReportFrom?new Date(`${state.financeReportFrom}T00:00:00`):new Date(now.getFullYear(),now.getMonth(),1); const to=state.financeReportTo?new Date(`${state.financeReportTo}T00:00:00`):start; to.setDate(to.getDate()+1); return {from,to}; }
+  return {from:new Date(now.getFullYear(),now.getMonth(),1),to:new Date(now.getFullYear(),now.getMonth()+1,1)};
+}
+function financeFilteredTransactionsV172({report=false}={}) {
+  let rows=[...(state.financeTransactions||[])];
+  if(report) {
+    const range=financeRangeV172();
+    rows=rows.filter(row=>{const date=new Date(row.transaction_at);return date>=range.from&&date<range.to;});
+    if(state.financeReportCategory!=="all") rows=rows.filter(row=>row.category===state.financeReportCategory);
+  } else {
+    const q=(state.financeTxSearch||"").toLocaleLowerCase("id-ID");
+    if(state.financeTxType!=="all") rows=rows.filter(row=>row.type===state.financeTxType);
+    if(state.financeTxCategory!=="all") rows=rows.filter(row=>row.category===state.financeTxCategory);
+    if(q) rows=rows.filter(row=>`${row.title} ${row.category} ${row.note||""}`.toLocaleLowerCase("id-ID").includes(q));
+  }
+  return rows.sort((a,b)=>new Date(b.transaction_at)-new Date(a.transaction_at));
+}
+function financePageHeaderV172(page) {
+  const meta=FINANCE_PAGE_META_V172[page]||FINANCE_PAGE_META_V172.dashboard;
+  const intro=$("#financeView .page-intro");
+  if(!intro)return;
+  if(page==="dashboard") intro.innerHTML=`<div><span class="eyebrow">PERSONAL FINANCE</span><h1>Keuangan <em>terkendali.</em></h1><p>Ringkasan keuangan pribadi dalam satu tempat.</p></div><button class="primary-button liquid finance-header-add" data-action="finance-add" data-type="expense"><span data-icon="plus"></span><span>Catat transaksi</span></button>`;
+  else intro.innerHTML=`<div class="finance-subpage-heading"><button class="icon-button liquid" type="button" data-action="finance-back" aria-label="Kembali ke Keuangan">${iconMarkup("chevronLeft")}</button><div><span class="eyebrow">PERSONAL FINANCE</span><h1>${escapeHTML(meta.title)}</h1><p>${escapeHTML(meta.subtitle)}</p></div></div>${page==="transactions"?'<button class="primary-button liquid finance-header-add" data-action="finance-add" data-type="expense"><span data-icon="plus"></span><span>Transaksi</span></button>':""}`;
+  hydrateIcons(intro);
+  $("#breadcrumbTitle").textContent=meta.title;
+}
+function openFinancePageV172(page) {
+  if(!FINANCE_PAGE_META_V172[page]) return;
+  if(state.financePage!==page) state.financePageStack.push(state.financePage||"dashboard");
+  state.financePage=page;
+  renderFinance();
+}
+function backFinancePageV172() {
+  state.financePage=state.financePageStack.pop()||"dashboard";
+  renderFinance();
+}
+function financeTransactionRowV172(row) {
+  const category=(state.financeCategoryRows||[]).find(item=>item.name===row.category && item.kind===(row.type==="income"?"income":"expense"));
+  const sign=row.type==="income"?"+":row.type==="expense"?"−":"";
+  const kindLabel=row.type==="income"?"Pemasukan":row.type==="expense"?"Pengeluaran":row.type==="transfer"?"Transfer":"Penyesuaian";
+  return `<article class="finance-transaction-row finance-transaction-card"><span class="transaction-mark ${row.type}">${category?financeCategoryIconV172(category):iconMarkup(row.type==="transfer"?"repeat":"wallet")}</span><div><b>${escapeHTML(row.title||kindLabel)}</b><small>${escapeHTML(row.category||kindLabel)} · ${escapeHTML(formatDate(row.transaction_at))} · ${escapeHTML(formatTime(row.transaction_at))}</small></div><strong class="${row.type==="income"?"positive":row.type==="expense"?"negative":""}">${sign}${rupiah(row.amount)}</strong><button class="icon-button finance-delete-btn liquid" data-action="finance-delete-transaction" data-id="${escapeHTML(row.id)}" aria-label="Hapus transaksi" title="Hapus transaksi">${iconMarkup("trash")}</button></article>`;
+}
+function renderFinanceDashboardV172(root) {
+  const totals=financeTotals();
+  const recent=[...(state.financeTransactions||[])].slice(0,5);
+  const wallets=(state.financeWallets||[]).slice(0,3);
+  const alertCount=(state.financeBudgets||[]).filter(b=>{const spent=state.financeTransactions.filter(t=>t.type==="expense"&&t.category===b.category&&new Date(t.transaction_at)>=new Date(b.starts_on)).reduce((s,t)=>s+Number(t.amount),0);return spent>=Number(b.amount)*.8;}).length;
+  root.innerHTML=`
+    <section class="finance-balance-card finance-balance-compact"><div><span class="eyebrow">TOTAL SALDO</span><span class="finance-period-label">Seluruh dompet</span></div><strong>${rupiah(totals.balance)}</strong><div class="finance-balance-bottom"><span class="positive">↙ ${rupiah(totals.income)}</span><span class="negative">↗ ${rupiah(totals.expense)}</span></div></section>
+    <div class="finance-summary-grid finance-summary-compact"><article class="finance-stat-card" aria-label="Pemasukan bulan ini"><span><i class="finance-stat-icon income" aria-hidden="true">${iconMarkup("arrowDownLeft")}</i><b class="finance-stat-label">Pemasukan bulan ini</b></span><strong class="positive">${rupiah(totals.income)}</strong></article><article class="finance-stat-card" aria-label="Pengeluaran bulan ini"><span><i class="finance-stat-icon expense" aria-hidden="true">${iconMarkup("arrowUpRight")}</i><b class="finance-stat-label">Pengeluaran bulan ini</b></span><strong class="negative">${rupiah(totals.expense)}</strong></article><article class="finance-stat-card" aria-label="Arus kas bersih"><span><i class="finance-stat-icon net" aria-hidden="true">${iconMarkup("chart")}</i><b class="finance-stat-label">Arus kas bersih</b></span><strong>${rupiah(totals.net)}</strong></article></div>
+    <section class="finance-quick-grid"><button class="finance-quick-action" aria-label="Catat pemasukan" title="Pemasukan" data-action="finance-add" data-type="income"><span>${iconMarkup("arrowDownLeft")}</span><b>Pemasukan</b></button><button class="finance-quick-action" aria-label="Catat pengeluaran" title="Pengeluaran" data-action="finance-add" data-type="expense"><span>${iconMarkup("arrowUpRight")}</span><b>Pengeluaran</b></button><button class="finance-quick-action" aria-label="Kelola dompet" title="Dompet" data-finance-page="wallets"><span>${iconMarkup("wallet")}</span><b>Dompet</b></button><button class="finance-quick-action" aria-label="Buka laporan" title="Laporan" data-finance-page="reports"><span>${iconMarkup("chart")}</span><b>Laporan</b></button></section>
+    <section class="finance-panel glass-panel finance-wallet-preview"><div class="finance-panel-head"><div><span class="eyebrow">MY WALLETS</span><h2>Dompet</h2></div><button class="text-action" data-finance-page="wallets">Lihat semua</button></div><div class="finance-wallet-list">${wallets.map(wallet=>`<div class="finance-wallet-row"><span class="finance-wallet-icon">${iconMarkup(wallet.icon||"wallet")}</span><div><b>${escapeHTML(wallet.name)}</b><small>${escapeHTML(wallet.wallet_type)}</small></div><strong>${rupiah(wallet.current_balance)}</strong></div>`).join("")||'<p class="muted">Belum ada dompet.</p>'}</div></section>
+    <section class="finance-panel glass-panel finance-transactions"><div class="finance-panel-head"><div><span class="eyebrow">RECENT ACTIVITY</span><h2>Transaksi terbaru</h2></div><button class="text-action" data-finance-page="transactions">Lihat semua</button></div>${recent.length?recent.map(financeTransactionRowV172).join(""):'<p class="muted">Belum ada transaksi. Catat pemasukan atau pengeluaran pertamamu.</p>'}</section>
+    <section class="finance-ai-tip"><span>${iconMarkup("sparkles")}</span><div><b>${alertCount?`${alertCount} anggaran perlu diperhatikan`:"Pantauan keuangan AI"}</b><p>${alertCount?"Ada anggaran yang telah mencapai minimal 80% dari batasnya.":"Minta analisis pola pengeluaran dan rencana anggaran dari data transaksi."}</p></div><button class="secondary-button liquid" data-action="finance-ai-analyze">Analisis</button></section>
+    <div class="finance-feature-links"><button data-finance-page="settings"><span>${iconMarkup("settings")}</span><b>Pengaturan keuangan</b><small>Kategori, anggaran, target</small><span>${iconMarkup("chevronRight")}</span></button><button data-finance-page="transactions"><span>${iconMarkup("list")}</span><b>Kelola transaksi</b><small>Cari dan hapus transaksi</small><span>${iconMarkup("chevronRight")}</span></button></div>`;
+}
+function renderFinanceTransactionsV172(root) {
+  const rows=financeFilteredTransactionsV172();
+  const categories=[...new Set((state.financeTransactions||[]).map(row=>row.category).filter(Boolean))].sort();
+  root.innerHTML=`<section class="finance-filter-panel glass-panel"><label class="finance-search"><span>${iconMarkup("search")}</span><input id="financeTxSearch" type="search" value="${escapeHTML(state.financeTxSearch)}" placeholder="Cari nama, kategori, catatan..."></label><div class="finance-filter-row"><select id="financeTxType"><option value="all">Semua transaksi</option><option value="income" ${state.financeTxType==="income"?"selected":""}>Pemasukan</option><option value="expense" ${state.financeTxType==="expense"?"selected":""}>Pengeluaran</option><option value="transfer" ${state.financeTxType==="transfer"?"selected":""}>Transfer</option><option value="adjustment" ${state.financeTxType==="adjustment"?"selected":""}>Penyesuaian</option></select><select id="financeTxCategory"><option value="all">Semua kategori</option>${categories.map(c=>`<option ${state.financeTxCategory===c?"selected":""}>${escapeHTML(c)}</option>`).join("")}</select></div><small class="finance-results-count">${rows.length} transaksi ditemukan · Riwayat lengkap dari data yang tersimpan</small></section><section class="finance-panel glass-panel finance-transaction-list">${rows.length?rows.map(financeTransactionRowV172).join(""):'<p class="muted">Tidak ada transaksi yang cocok dengan filter.</p>'}</section>`;
+}
+function financeRangeLabelV172(range) { return `${formatDate(range.from)} – ${formatDate(new Date(range.to.getTime()-86400000))}`; }
+function renderFinanceReportsV172(root) {
+  const rows=financeFilteredTransactionsV172({report:true});
+  const income=rows.filter(x=>x.type==="income").reduce((s,x)=>s+Number(x.amount),0);
+  const expense=rows.filter(x=>x.type==="expense").reduce((s,x)=>s+Number(x.amount),0);
+  const net=income-expense;
+  const categories={}; rows.filter(x=>x.type==="expense").forEach(x=>categories[x.category]=(categories[x.category]||0)+Number(x.amount));
+  const max=Math.max(1,...Object.values(categories));
+  const cats=Object.entries(categories).sort((a,b)=>b[1]-a[1]);
+  const range=financeRangeV172();
+  const categoryOptions=[...new Set((state.financeTransactions||[]).map(x=>x.category).filter(Boolean))].sort();
+  root.innerHTML=`<section class="finance-report-filters glass-panel"><div class="finance-period-tabs">${[["day","Hari"],["week","Minggu"],["month","Bulan"],["year","Tahun"],["custom","Kustom"]].map(([v,l])=>`<button data-finance-period="${v}" class="${state.financeReportMode===v?"is-active":""}">${l}</button>`).join("")}</div><div class="finance-range-row ${state.financeReportMode==="custom"?"":"is-hidden"}"><label>Dari<input id="financeReportFrom" type="date" value="${escapeHTML(state.financeReportFrom)}"></label><label>Sampai<input id="financeReportTo" type="date" value="${escapeHTML(state.financeReportTo)}"></label></div><label class="finance-report-category">Kategori<select id="financeReportCategory"><option value="all">Semua kategori</option>${categoryOptions.map(c=>`<option ${state.financeReportCategory===c?"selected":""}>${escapeHTML(c)}</option>`).join("")}</select></label><p class="finance-report-range">${escapeHTML(financeRangeLabelV172(range))}</p></section><div class="finance-summary-grid finance-report-summary"><article class="finance-stat-card"><span>Pemasukan</span><strong class="positive">${rupiah(income)}</strong></article><article class="finance-stat-card"><span>Pengeluaran</span><strong class="negative">${rupiah(expense)}</strong></article><article class="finance-stat-card"><span>Arus kas bersih</span><strong class="${net>=0?"positive":"negative"}">${rupiah(net)}</strong></article></div><section class="finance-panel glass-panel"><div class="finance-panel-head"><div><span class="eyebrow">SPENDING BREAKDOWN</span><h2>Pengeluaran per kategori</h2></div></div>${cats.length?cats.map(([name,value])=>`<div class="finance-category-bar"><div><span>${escapeHTML(name)}</span><b>${rupiah(value)}</b></div><i><span style="width:${Math.max(2,value/max*100)}%"></span></i></div>`).join(""):'<p class="muted">Belum ada pengeluaran pada periode ini.</p>'}</section><section class="finance-panel glass-panel"><div class="finance-panel-head"><div><span class="eyebrow">REPORT TRANSACTIONS</span><h2>Rincian transaksi (${rows.length})</h2></div></div>${rows.length?rows.map(financeTransactionRowV172).join(""):'<p class="muted">Tidak ada transaksi pada periode ini.</p>'}</section>`;
+}
+function financeBudgetUsageV172(budget) {
+  const start=new Date(`${budget.starts_on||new Date().toISOString().slice(0,10)}T00:00:00`);
+  const end=new Date();
+  if(budget.period==="weekly") start.setDate(end.getDate()-6);
+  else start.setDate(1);
+  return state.financeTransactions.filter(row=>row.type==="expense"&&row.category===budget.category&&new Date(row.transaction_at)>=start&&new Date(row.transaction_at)<=end).reduce((sum,row)=>sum+Number(row.amount),0);
+}
+function financeSettingsContentV172() {
+  const categoryRows=(state.financeCategoryRows||[]).map(row=>`<div class="finance-setting-row"><span class="finance-category-icon">${financeCategoryIconV172(row)}</span><div><b>${escapeHTML(row.name)}</b><small>${row.kind==="income"?"Pemasukan":"Pengeluaran"}${row.is_system?" · Bawaan":" · Kustom"}</small></div><button class="icon-button liquid" data-action="finance-category-edit" data-id="${escapeHTML(row.id)}" aria-label="Edit kategori">${iconMarkup("edit")}</button>${row.is_system?"":`<button class="icon-button liquid" data-action="finance-category-delete" data-id="${escapeHTML(row.id)}" aria-label="Hapus kategori">${iconMarkup("trash")}</button>`}</div>`).join("");
+  const budgetRows=(state.financeBudgets||[]).map(b=>{const spent=financeBudgetUsageV172(b);const pct=Number(b.amount)>0?Math.min(100,spent/Number(b.amount)*100):0;return `<div class="finance-setting-row finance-budget-setting"><span class="finance-category-icon">${iconMarkup("target")}</span><div><b>${escapeHTML(b.category)}</b><small>${b.period==="weekly"?"Mingguan":"Bulanan"} · ${rupiah(spent)} dari ${rupiah(b.amount)}</small><i class="finance-progress"><span style="width:${pct}%"></span></i></div><strong class="${pct>=100?"negative":pct>=80?"finance-warning":""}">${pct.toFixed(0)}%</strong><button class="icon-button liquid" data-action="finance-budget-delete" data-id="${escapeHTML(b.id)}" aria-label="Hapus anggaran">${iconMarkup("trash")}</button></div>`;}).join("");
+  const goals=(state.financeGoals||[]).map(g=>{const pct=Math.min(100,Number(g.target_amount)>0?Number(g.saved_amount)/Number(g.target_amount)*100:0);return `<div class="finance-setting-row"><span class="finance-category-icon">${iconMarkup("piggy")}</span><div><b>${escapeHTML(g.name)}</b><small>${rupiah(g.saved_amount)} dari ${rupiah(g.target_amount)}${g.target_date?` · target ${formatDate(g.target_date)}`:""}</small><i class="finance-progress"><span style="width:${pct}%"></span></i></div><button class="icon-button liquid" data-action="finance-goal-delete" data-id="${escapeHTML(g.id)}" aria-label="Hapus target">${iconMarkup("trash")}</button></div>`;}).join("");
+  return `<div class="finance-settings-grid"><section class="finance-panel glass-panel"><div class="finance-panel-head"><div><span class="eyebrow">CATEGORY LIBRARY</span><h2>Kategori</h2></div><button class="text-action" data-action="finance-category-add">Tambah</button></div>${categoryRows||'<p class="muted">Belum ada kategori.</p>'}</section><section class="finance-panel glass-panel"><div class="finance-panel-head"><div><span class="eyebrow">BUDGET MONITOR</span><h2>Anggaran</h2></div><button class="text-action" data-action="finance-budget-add">Atur anggaran</button></div>${budgetRows||'<p class="muted">Belum ada anggaran. Tambahkan batas pengeluaran per kategori.</p>'}</section><section class="finance-panel glass-panel"><div class="finance-panel-head"><div><span class="eyebrow">SAVING PLAN</span><h2>Target tabungan</h2></div><button class="text-action" data-action="finance-goal-add">Tambah target</button></div>${goals||'<p class="muted">Belum ada target tabungan.</p>'}</section><section class="finance-panel glass-panel"><div class="finance-panel-head"><div><span class="eyebrow">WALLET PREFERENCES</span><h2>Dompet aktif</h2></div><button class="text-action" data-finance-page="wallets">Kelola</button></div><p class="muted">${state.financeWallets.length} dompet tersimpan. Penyesuaian saldo dan transfer tersedia di halaman Dompet.</p><button class="secondary-button liquid" data-finance-page="wallets">Buka pengelolaan dompet</button></section></div>`;
+}
+function renderFinanceSettingsV172(root) { root.innerHTML=financeSettingsContentV172(); }
+function renderFinanceWalletsV172(root) {
+  root.innerHTML=`<div class="finance-wallet-toolbar"><button class="primary-button liquid" data-action="finance-wallet-add">${iconMarkup("plus")} Tambah dompet</button><button class="secondary-button liquid" data-action="finance-transfer">${iconMarkup("repeat")} Transfer</button><button class="secondary-button liquid" data-action="finance-adjust">${iconMarkup("edit")} Sesuaikan saldo</button></div><section class="finance-wallet-grid">${(state.financeWallets||[]).map(wallet=>`<article class="finance-wallet-detail glass-panel"><span class="finance-wallet-icon">${iconMarkup(wallet.icon||"wallet")}</span><small>${escapeHTML(wallet.wallet_type)}</small><h2>${escapeHTML(wallet.name)}</h2><strong>${rupiah(wallet.current_balance)}</strong><p>Saldo pembukaan ${rupiah(wallet.opening_balance)}</p></article>`).join("")||'<p class="muted">Belum ada dompet.</p>'}</section>`;
+}
+renderFinance = function(root) {
+  root=root||$("#financeContent"); if(!root)return;
+  const page=state.financePage||"dashboard";
+  financePageHeaderV172(page);
+  if(!state.financeSchemaReady) {
+    root.innerHTML=`<div class="finance-migration-notice glass-panel"><b>Pengaturan kategori belum tersedia.</b><p>Jalankan migrasi <code>20261204_cloudin_finance_v2.sql</code> melalui Supabase SQL Editor, lalu muat ulang data Keuangan.</p><button class="secondary-button liquid" data-action="finance-refresh">Coba lagi</button></div>`;
+    return;
+  }
+  if(page==="dashboard") renderFinanceDashboardV172(root);
+  else if(page==="transactions") renderFinanceTransactionsV172(root);
+  else if(page==="wallets") renderFinanceWalletsV172(root);
+  else if(page==="reports") renderFinanceReportsV172(root);
+  else if(page==="settings") renderFinanceSettingsV172(root);
+  else if(page==="budgets") renderFinanceSettingsV172(root);
+  else if(page==="goals") renderFinanceSettingsV172(root);
+  hydrateIcons(root);
+  if(page==="transactions") { const input=$("#financeTxSearch"); input?.addEventListener("input",()=>{state.financeTxSearch=input.value;const y=root.scrollTop;renderFinanceTransactionsV172(root);const newInput=$("#financeTxSearch");newInput?.focus();newInput?.setSelectionRange(newInput.value.length,newInput.value.length);root.scrollTop=y;}); }
+};
+
+const financeTransactionModalV170 = financeTransactionModal;
+financeTransactionModal = function(type="expense") {
+  const walletOptions=(state.financeWallets||[]).map(w=>`<option value="${escapeHTML(w.id)}">${escapeHTML(w.name)} · ${rupiah(w.current_balance)}</option>`).join("");
+  const categories=financeCategoriesForV172(type);
+  const first=categories[0];
+  const categoryCards=categories.map(category=>`<button type="button" class="finance-transaction-category ${category.name===first?.name?"is-active":""}" data-finance-transaction-category="${escapeHTML(category.name)}" aria-label="Kategori ${escapeHTML(category.name)}" title="${escapeHTML(category.name)}"><span>${financeCategoryIconV172(category)}</span><b>${escapeHTML(category.name)}</b></button>`).join("");
+  setModal(`<div class="modal-head"><div><span class="eyebrow">MONEY FLOW</span><h2>${type==="income"?"Catat pemasukan":"Catat pengeluaran"}</h2><p>Transaksi akan memperbarui saldo dompet secara otomatis.</p></div><button class="modal-close" data-action="close-modal">×</button></div><form id="financeTransactionForm" class="modal-body finance-form"><label>Jenis transaksi</label><div class="segmented-filter"><button type="button" data-finance-type="income" class="${type==="income"?"is-active":""}">Pemasukan</button><button type="button" data-finance-type="expense" class="${type==="expense"?"is-active":""}">Pengeluaran</button></div><input type="hidden" id="financeType" value="${type}"><label>Nama transaksi</label><input id="financeTitle" required maxlength="100" placeholder="Contoh: ${type==="income"?"Gaji bulanan":"Belanja mingguan"}"><label>Nominal (Rp)</label><input id="financeAmount" required type="number" min="1" step="1" inputmode="numeric" placeholder="0"><label>Kategori</label><input type="hidden" id="financeCategory" value="${escapeHTML(first?.name||"Lainnya")}"><div class="finance-transaction-category-grid">${categoryCards}</div><label>Dompet</label><select id="financeWallet" required>${walletOptions}</select><label>Tanggal</label><input id="financeDate" type="datetime-local" value="${new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,16)}"><label>Catatan (opsional)</label><textarea id="financeNote" rows="2" placeholder="Keterangan tambahan"></textarea><div class="modal-foot"><span></span><button class="primary-button liquid" type="submit">Simpan transaksi</button></div></form>`,"finance-modal");
+};
+
+financeBudgetModal = function() {
+  const categories=financeCategoriesForV172("expense");
+  setModal(`<div class="modal-head"><div><span class="eyebrow">BUDGET PLANNER</span><h2>Atur anggaran</h2><p>Tetapkan batas mingguan atau bulanan untuk kategori.</p></div><button class="modal-close" data-action="close-modal">×</button></div><form id="financeBudgetForm" class="modal-body finance-form"><label>Kategori</label><select id="budgetCategory">${categories.map(c=>`<option>${escapeHTML(c.name)}</option>`).join("")}</select><label>Periode</label><select id="budgetPeriod"><option value="monthly">Bulanan</option><option value="weekly">Mingguan</option></select><label>Batas anggaran (Rp)</label><input id="budgetAmount" type="number" min="1" required inputmode="numeric" placeholder="Contoh: 1500000"><div class="modal-foot"><span></span><button class="primary-button liquid">Simpan anggaran</button></div></form>` ,"finance-modal");
+};
+saveFinanceBudget = async function(event) {
+  event.preventDefault();
+  const category=$("#budgetCategory").value,period=$("#budgetPeriod").value,amount=Number($("#budgetAmount").value);
+  if(!Number.isFinite(amount)||amount<=0)return toast("Masukkan batas anggaran yang valid.","error");
+  const today=new Date(); const starts=new Date(today.getFullYear(),today.getMonth(),period==="weekly"?today.getDate()-((today.getDay()+6)%7):1);
+  const payload={owner_id:state.user.id,category,amount,period,starts_on:starts.toISOString().slice(0,10)};
+  const {error}=await state.supabase.from("finance_budgets").upsert(payload,{onConflict:"owner_id,category,period,starts_on"});
+  if(error)return toast(error.message,"error");
+  clearModal();await loadFinanceData();renderFinance();toast("Anggaran disimpan.");
+};
+financeReport = function() { openFinancePageV172("reports"); };
+
+function financeCategoryModalV172(existing=null) {
+  const current=existing||{id:"",name:"",kind:"expense",icon:"wallet",color:"blue"};
+  const icons=FINANCE_ICON_OPTIONS_V172.map(icon=>`<button type="button" class="finance-icon-choice ${current.icon===icon?"is-active":""}" data-finance-icon="${icon}" aria-label="Ikon ${icon}">${iconMarkup(icon)}</button>`).join("");
+  setModal(`<div class="modal-head"><div><span class="eyebrow">CATEGORY DESIGN</span><h2>${current.id?"Edit kategori":"Tambah kategori"}</h2><p>Pilih ikon yang mudah dikenali atau unggah ikon sendiri.</p></div><button class="modal-close" data-action="close-modal">×</button></div><form id="financeCategoryForm" class="modal-body finance-form"><input type="hidden" id="financeCategoryId" value="${escapeHTML(current.id)}"><label>Nama kategori</label><input id="financeCategoryName" maxlength="48" required value="${escapeHTML(current.name)}" placeholder="Contoh: Perawatan kendaraan"><label>Jenis kategori</label><select id="financeCategoryKind"><option value="expense" ${current.kind==="expense"?"selected":""}>Pengeluaran</option><option value="income" ${current.kind==="income"?"selected":""}>Pemasukan</option></select><label>Ikon kategori</label><input type="hidden" id="financeCategoryIcon" value="${escapeHTML(current.icon||"wallet")}"><div class="finance-icon-picker">${icons}</div><label>Unggah gambar ikon (opsional)</label><input id="financeCategoryIconFile" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml"><small class="muted">PNG, JPG, WEBP, atau SVG · Maksimal 2 MB</small><div class="modal-foot"><span></span><button class="primary-button liquid" type="submit">Simpan kategori</button></div></form>` ,"finance-modal");
+}
+async function saveFinanceCategoryV172(event) {
+  event.preventDefault();
+  const id=$("#financeCategoryId").value||null;
+  const name=$("#financeCategoryName").value.trim();
+  const kind=$("#financeCategoryKind").value;
+  const file=$("#financeCategoryIconFile").files?.[0];
+  if(!name)return toast("Nama kategori wajib diisi.","error");
+  let icon=$("#financeCategoryIcon").value||"wallet";
+  if(file){
+    if(file.size>2*1024*1024)return toast("Ukuran ikon maksimal 2 MB.","error");
+    const allowed=["image/png","image/jpeg","image/webp","image/svg+xml"];
+    if(!allowed.includes(file.type))return toast("Format ikon tidak didukung.","error");
+    const extension=(file.name.split(".").pop()||"png").toLowerCase();
+    const path=`${state.user.id}/${crypto.randomUUID()}.${extension}`;
+    const {error:uploadError}=await state.supabase.storage.from("finance-category-icons").upload(path,file,{upsert:false,contentType:file.type});
+    if(uploadError)return toast(uploadError.message,"error");
+    icon=`custom:${path}`;
+  }
+  const payload={owner_id:state.user.id,name,kind,icon,color:"blue",is_system:false,updated_at:new Date().toISOString()};
+  const result=id?await state.supabase.from("finance_categories").update(payload).eq("id",id):await state.supabase.from("finance_categories").insert(payload);
+  if(result.error)return toast(result.error.message,"error");
+  clearModal();await loadFinanceData();renderFinance();toast(id?"Kategori diperbarui.":"Kategori ditambahkan.");
+}
+async function deleteFinanceTransactionV172(id) {
+  const row=state.financeTransactions.find(x=>x.id===id);if(!row)return;
+  const confirmed=await confirmDialog("Hapus transaksi ini?",`Transaksi “${row.title}” sebesar ${rupiah(row.amount)} akan dihapus. Saldo dompet akan dikoreksi secara atomik.`,"Hapus transaksi");
+  if(!confirmed)return;
+  const {error}=await state.supabase.rpc("finance_delete_transaction",{p_transaction_id:id});
+  if(error)return toast(error.message,"error");
+  await loadFinanceData();renderFinance();toast("Transaksi dihapus dan saldo disesuaikan.");
+}
+async function deleteFinanceCategoryV172(id) {
+  const row=state.financeCategoryRows.find(x=>x.id===id);if(!row||row.is_system)return;
+  const confirmed=await confirmDialog("Hapus kategori?",`Kategori “${row.name}” akan dihapus dari pilihan baru. Riwayat transaksi lama tetap menyimpan nama kategori ini.`,"Hapus kategori");if(!confirmed)return;
+  if(String(row.icon||"").startsWith("custom:"))await state.supabase.storage.from("finance-category-icons").remove([row.icon.slice(7)]);
+  const {error}=await state.supabase.from("finance_categories").delete().eq("id",id);if(error)return toast(error.message,"error");
+  await loadFinanceData();renderFinance();toast("Kategori dihapus.");
+}
+function financeGoalModalV172() {
+  setModal(`<div class="modal-head"><div><span class="eyebrow">SAVING GOAL</span><h2>Tambah target tabungan</h2></div><button class="modal-close" data-action="close-modal">×</button></div><form id="financeGoalForm" class="modal-body finance-form"><label>Nama target</label><input id="financeGoalName" required maxlength="80" placeholder="Contoh: Dana darurat"><label>Target nominal (Rp)</label><input id="financeGoalAmount" type="number" min="1" required><label>Tabungan saat ini (Rp)</label><input id="financeGoalSaved" type="number" min="0" value="0"><label>Tanggal target (opsional)</label><input id="financeGoalDate" type="date"><div class="modal-foot"><span></span><button class="primary-button liquid">Simpan target</button></div></form>`,"finance-modal");
+}
+async function saveFinanceGoalV172(event) {
+  event.preventDefault();const target=Number($("#financeGoalAmount").value),saved=Number($("#financeGoalSaved").value||0);if(target<=0||saved<0)return toast("Nominal target tidak valid.","error");
+  const {error}=await state.supabase.from("finance_goals").insert({owner_id:state.user.id,name:$("#financeGoalName").value.trim(),target_amount:target,saved_amount:saved,target_date:$("#financeGoalDate").value||null});if(error)return toast(error.message,"error");clearModal();await loadFinanceData();renderFinance();toast("Target tabungan dibuat.");
+}
+
+/* AI: context is grounded in the user's own RLS-filtered local state. */
+buildAssistantContext = function(prompt="") {
+  const text=String(prompt).toLocaleLowerCase("id-ID");
+  const context={application:"Aura Cloud / Cloud-in",contextNote:"Data dihimpun dari sesi pengguna yang sedang login melalui Supabase RLS. Jangan mengasumsikan data yang tidak ada.",availableModules:["Catatan","Pinned","Foto & video","Album","Penyimpanan","Arsip","Sampah","Keuangan","Pengaturan"],snapshot:{notes:(state.storageNotesInventory||state.notes||[]).filter(n=>!n.deleted_at&&!n.is_archived).length,pinnedNotes:(state.notes||[]).filter(n=>n.is_pinned&&!n.deleted_at).length,media:(state.allMedia||[]).filter(m=>!m.is_encrypted&&!m.deleted_at&&!m.is_archived).length,photos:(state.allMedia||[]).filter(m=>m.media_type!=="video"&&!m.is_encrypted&&!m.deleted_at&&!m.is_archived).length,videos:(state.allMedia||[]).filter(m=>m.media_type==="video"&&!m.is_encrypted&&!m.deleted_at&&!m.is_archived).length,albums:(state.albums||[]).filter(a=>!a.is_encrypted&&!a.deleted_at&&!a.is_archived).map(a=>a.name),archivedNotes:(state.notes||[]).filter(n=>n.is_archived&&!n.deleted_at).length,trashedNotes:(state.notes||[]).filter(n=>n.deleted_at).length,archivedMedia:(state.allMedia||[]).filter(m=>m.is_archived&&!m.deleted_at&&!m.is_encrypted).length,trashedMedia:(state.allMedia||[]).filter(m=>m.deleted_at&&!m.is_encrypted).length,theme:state.localTheme,device:state.deviceMode}};
+  if(/keuangan|uang|budget|anggaran|pengeluaran|pemasukan|saldo|transaksi|dompet|tabungan|laporan/i.test(text)) {
+    const totals=financeTotals();
+    const allRows=state.financeTransactions||[];
+    const now=new Date();
+    const monthRows=allRows.filter(row=>{const d=new Date(row.transaction_at);return d.getFullYear()===now.getFullYear()&&d.getMonth()===now.getMonth();});
+    const rollingStart=new Date(now.getFullYear(),now.getMonth()-11,1);
+    const rollingRows=allRows.filter(row=>new Date(row.transaction_at)>=rollingStart);
+    const monthlyTrend=Array.from({length:12},(_,index)=>{
+      const monthStart=new Date(now.getFullYear(),now.getMonth()-11+index,1);
+      const nextMonth=new Date(monthStart.getFullYear(),monthStart.getMonth()+1,1);
+      const rows=rollingRows.filter(row=>{const date=new Date(row.transaction_at);return date>=monthStart&&date<nextMonth;});
+      return {month:monthStart.toISOString().slice(0,7),income:rows.filter(x=>x.type==="income").reduce((sum,x)=>sum+Number(x.amount||0),0),expense:rows.filter(x=>x.type==="expense").reduce((sum,x)=>sum+Number(x.amount||0),0),count:rows.length};
+    });
+    const expenseRows=monthRows.filter(x=>x.type==="expense");
+    const budgetRows=(state.financeBudgets||[]).map(b=>{const spent=financeBudgetUsageV172(b);return {category:b.category,limit:Number(b.amount),period:b.period,spent,ratio:Number(b.amount)>0?spent/Number(b.amount):0,status:Number(b.amount)>0&&spent>=Number(b.amount)?"overbudget":Number(b.amount)>0&&spent>=Number(b.amount)*.8?"mendekati batas":"aman"};});
+    context.finance={currency:"IDR",dataWindow:{transactionCountLoaded:allRows.length,oldestTransaction:allRows.length?allRows[allRows.length-1].transaction_at:null,newestTransaction:allRows.length?allRows[0].transaction_at:null,monthlyTrendCoverage:"12 bulan terakhir berdasarkan seluruh transaksi yang berhasil dimuat"},wallets:(state.financeWallets||[]).map(w=>({name:w.name,type:w.wallet_type,balance:Number(w.current_balance)})),totals:{currentWalletBalance:totals.balance,monthIncome:totals.income,monthExpense:totals.expense,monthNet:totals.net,monthTransactionCount:monthRows.length,rolling12MonthIncome:monthlyTrend.reduce((sum,x)=>sum+x.income,0),rolling12MonthExpense:monthlyTrend.reduce((sum,x)=>sum+x.expense,0)},monthlyTrend,expenseByCategory:Object.entries(expenseRows.reduce((acc,x)=>{acc[x.category]=(acc[x.category]||0)+Number(x.amount);return acc;},{})).map(([category,amount])=>({category,amount})).sort((a,b)=>b.amount-a.amount),budgets:budgetRows,recent:allRows.slice(0,30).map(x=>({type:x.type,title:x.title,category:x.category,amount:Number(x.amount),date:x.transaction_at,wallet:(state.financeWallets||[]).find(w=>w.id===x.wallet_id)?.name||null}))};
+  }
+  if(/penyimpanan|storage|file besar|ruang|foto|video|sampah|arsip/i.test(text)) {
+    const all=(state.allMedia||[]).filter(x=>!x.is_encrypted);
+    context.storage={stats:state.storageStats?{used:state.storageStats.used,available:state.storageStats.available,photos:state.storageStats.photoBytes,videos:state.storageStats.videoBytes,notes:state.storageStats.notesBytes,trash:state.storageStats.trashBytes,archive:state.storageStats.archiveBytes}:null,mediaCount:all.length,largestFiles:all.filter(x=>!x.deleted_at&&!x.is_archived).sort((a,b)=>Number(b.size_bytes)-Number(a.size_bytes)).slice(0,50).map(x=>({id:x.id,name:x.file_name,sizeBytes:Number(x.size_bytes||0),type:x.media_type||x.mime_type,status:x.deleted_at?"trash":x.is_archived?"archive":"active",date:x.day_key})),attachments:(state.attachments||[]).sort((a,b)=>Number(b.size_bytes)-Number(a.size_bytes)).slice(0,30).map(x=>({id:x.id,name:x.file_name,sizeBytes:Number(x.size_bytes||0),noteId:x.note_id})),encryptedVaultExcluded:true};
+  }
+  if(/catatan|notes|draf/i.test(text)) {
+    const match=String(prompt).match(/(?:mengenai|tentang|berkaitan dengan|yang berisi|cari(?:kan)?|kata kunci)\s+["“]?(.+?)["”]?$/i);
+    const query=(match?.[1]||"").trim();
+    const sensitive=/(password|kata sandi|sandi|pin|token|api.?key|secret|credential)/i.test(query);
+    const safe=(state.storageNotesInventory||state.notes||[]).filter(n=>!n.deleted_at&&!n.is_archived&&!/(password|kata sandi|sandi|pin|token|api.?key|secret|credential)/i.test(`${n.title||""} ${stripHTML(n.body_html||"")}`));
+    const results=query&&!sensitive?safe.filter(n=>`${n.title||""} ${stripHTML(n.body_html||"")}`.toLocaleLowerCase("id-ID").includes(query.toLocaleLowerCase("id-ID"))).slice(0,15):[];
+    context.notes={query,sensitiveQuery:sensitive,searchPerformedLocally:true,results:results.map(n=>({id:n.id,title:n.title,excerpt:stripHTML(n.body_html||"").slice(0,180),updatedAt:n.updated_at}))};
+  }
+  if(/album|foto|video|pinned|sematkan/i.test(text)) context.library={albums:(state.albums||[]).filter(a=>!a.is_encrypted&&!a.deleted_at&&!a.is_archived).map(a=>({name:a.name,mediaType:a.media_type,pinned:Boolean(a.is_pinned)})),pinnedNotes:(state.notes||[]).filter(n=>n.is_pinned&&!n.deleted_at).map(n=>({title:n.title,updatedAt:n.updated_at})).slice(0,15),pinnedMedia:(state.allMedia||[]).filter(m=>m.is_pinned&&!m.is_encrypted&&!m.deleted_at&&!m.is_archived).length};
+  return context;
+};
+async function requestCloudAssistantV172(prompt, context, history=[]) {
+  const {data,error}=await state.supabase.auth.getSession();if(error||!data?.session?.access_token)throw new Error("Sesi login tidak tersedia. Silakan login ulang.");
+  const response=await fetch("/api/assistant",{method:"POST",headers:{"Content-Type":"application/json",Authorization:`Bearer ${data.session.access_token}`},body:JSON.stringify({prompt,context,history})});
+  const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||"Asisten AI tidak dapat dihubungi.");return result.answer;
+}
+appendAssistantMessage = function(role,text) {
+  const root=$("#assistantMessages");if(!root)return;
+  root.querySelector(".assistant-welcome")?.remove();
+  const el=document.createElement("div");el.className=`assistant-message ${role}`;el.textContent=text;root.append(el);
+  requestAnimationFrame(()=>{root.scrollTo({top:root.scrollHeight,behavior:"smooth"});});
+};
+async function routeAssistantIntentV172(prompt) {
+  const text=prompt.toLocaleLowerCase("id-ID");
+  const noteMatch=prompt.match(/(?:tampilkan|cari|buka|temukan)\s+(?:catatan\s+)?(?:saya\s*)?(?:mengenai|tentang|yang berisi|dengan kata kunci)?\s*["“]?(.+?)["”]?$/i);
+  if(/catatan/.test(text)&&noteMatch) {
+    const query=noteMatch[1].trim();
+    const allRows=await fetchAllCloudRows(()=>state.supabase.from("notes").select("*") );
+    const needle=query.toLocaleLowerCase("id-ID");
+    state.assistantNoteSearchResults=allRows.filter(note=>!note.deleted_at&&!note.is_archived&&`${note.title||""} ${stripHTML(note.body_html||"")}`.toLocaleLowerCase("id-ID").includes(needle));
+    state.noteSearch=query;switchView("notes");const input=$("#notesSearch");if(input)input.value=query;renderNotes();
+    return `Saya membuka Catatan dan mencari “${query}” langsung di perangkat. Ditemukan ${state.assistantNoteSearchResults.length} catatan yang cocok. Isi catatan tidak dikirim ke layanan AI.`;
+  }
+  if(/buka|tampilkan|masuk ke|lihat/.test(text)) {
+    if(/laporan keuangan|laporan transaksi/.test(text)){switchView("finance");openFinancePageV172("reports");return "Saya membuka Laporan Keuangan. Gunakan filter periode dan kategori pada halaman tersebut.";}
+    if(/riwayat transaksi|semua transaksi/.test(text)){switchView("finance");openFinancePageV172("transactions");return "Saya membuka Riwayat Transaksi.";}
+    if(/anggaran|budget/.test(text)){switchView("finance");openFinancePageV172("settings");return "Saya membuka Pengaturan Keuangan, bagian pengelolaan anggaran.";}
+    if(/dompet|wallet/.test(text)){switchView("finance");openFinancePageV172("wallets");return "Saya membuka halaman Dompet.";}
+    if(/keuangan/.test(text)){switchView("finance");return "Saya membuka dashboard Keuangan.";}
+    if(/penyimpanan|storage/.test(text)){switchView("storage");return "Saya membuka halaman Penyimpanan.";}
+    if(/arsip/.test(text)){switchView("archive");return "Saya membuka Arsip.";}
+    if(/sampah/.test(text)){switchView("trash");return "Saya membuka Sampah.";}
+    if(/pinned|sematkan/.test(text)){switchView("pinned");return "Saya membuka Pinned.";}
+    if(/foto|video|galeri|album/.test(text)){switchView("gallery");return "Saya membuka Galeri Foto & Video. Pilih album untuk melanjutkan.";}
+    if(/pengaturan keuangan|setting keuangan/.test(text)){switchView("finance");openFinancePageV172("settings");return "Saya membuka Pengaturan Keuangan.";}
+    if(/pengaturan/.test(text)){switchView("settings");return "Saya membuka Pengaturan.";}
+    if(/draf|draft/.test(text)){switchView("drafts");return "Saya membuka daftar Draf Catatan.";}
+    if(/foto pribadi|ruang pribadi|private vault/.test(text)){return "Ruang Pribadi memerlukan autentikasi lokal. Buka menu Foto → tahan → Pribadi, lalu masukkan PIN. Saya tidak dapat membuka atau membaca isi Vault.";}
+  }
+  return "";
+}
+askAssistant = async function(prompt) {
+  const clean=String(prompt||"").trim();if(!clean)return;
+  appendAssistantMessage("user",clean);
+  const routed=await routeAssistantIntentV172(clean);
+  if(routed){appendAssistantMessage("assistant",routed);return;}
+  const loading=appendAssistantMessage("assistant","Sedang membaca konteks Cloud-in...");
+  const context=buildAssistantContext(clean);
+  try {
+    const history=(state.assistantHistory||[]).slice(-8).map(m=>({role:m.role,content:String(m.content||"").slice(0,1200)}));
+    const answer=await requestCloudAssistantV172(clean,context,history);
+    $("#assistantMessages")?.lastElementChild?.remove();appendAssistantMessage("assistant",answer);
+    state.assistantHistory.push({role:"user",content:clean},{role:"assistant",content:answer});
+    if(state.assistantHistory.length>20)state.assistantHistory=state.assistantHistory.slice(-20);
+  } catch(error) { $("#assistantMessages")?.lastElementChild?.remove();appendAssistantMessage("assistant",error.message||"Terjadi kesalahan saat menghubungi AI."); }
+};
+function resetAssistantChatV172() {
+  state.assistantHistory=[];
+  const root=$("#assistantMessages");if(root)root.innerHTML=`<div class="assistant-welcome"><span class="assistant-orb">${iconMarkup("sparkles")}</span><h2>Ada yang bisa saya bantu?</h2><p>Asisten menggunakan data Cloud-in sesuai pertanyaan. Ruang Pribadi dan kredensial tidak pernah dikirim.</p></div>`;
+  $("#assistantInput")?.focus();
+}
+
+/* AI-assisted Smart Cleanup: the model explains the metadata; selectable IDs always come from local RLS data. */
+function buildStorageCandidatesV172() {
+  const candidates=[];
+  for(const item of state.allMedia||[]) {
+    if(item.is_encrypted||item.deleted_at||item.is_archived)continue;
+    candidates.push({kind:"media",id:item.id,name:item.file_name||"Media tanpa nama",size:Number(item.size_bytes||0),type:item.media_type||item.mime_type||"file",date:item.day_key||""});
+  }
+  const attachmentByNote=new Map();
+  for(const file of state.attachments||[]) attachmentByNote.set(file.note_id,(attachmentByNote.get(file.note_id)||0)+Number(file.size_bytes||0));
+  for(const note of state.storageNotesInventory||state.notes||[]) {
+    if(note.deleted_at||note.is_archived)continue;
+    const bodyBytes=new TextEncoder().encode(`${note.title||""}${note.body_html||""}`).length;
+    const attachmentBytes=attachmentByNote.get(note.id)||0;
+    const bytes=bodyBytes+attachmentBytes;
+    if(bytes>=4096)candidates.push({kind:"note",id:note.id,name:note.title||"Catatan dengan lampiran",size:bytes,type:attachmentBytes?"catatan + lampiran":"catatan teks",date:note.updated_at||note.created_at||""});
+  }
+  return candidates.sort((a,b)=>b.size-a.size).slice(0,80);
+}
+async function analyzeStorageWithAIV172() {
+  if(state.storageAiBusy)return;
+  state.storageAiBusy=true;renderStorage();
+  try {
+    await refreshStorageStats();
+    const candidates=buildStorageCandidatesV172();
+    const trashMedia=(state.allMedia||[]).filter(x=>x.deleted_at&&!x.is_encrypted);
+    const inventoryNotes=state.storageNotesInventory||state.notes||[];
+    const trashNotes=inventoryNotes.filter(x=>x.deleted_at);
+    const totalTrashBytes=trashMedia.reduce((s,x)=>s+Number(x.size_bytes||0),0)+(state.attachments||[]).filter(a=>trashNotes.some(n=>n.id===a.note_id)).reduce((s,a)=>s+Number(a.size_bytes||0),0);
+    const context={task:"storage_cleanup_analysis",inventory:candidates.map(({kind,id,name,size,type,date})=>({kind,id,name,sizeBytes:size,type,date})),trash:{mediaCount:trashMedia.length,noteCount:trashNotes.length,estimatedBytes:totalTrashBytes},archive:{mediaCount:(state.allMedia||[]).filter(x=>x.is_archived&&!x.deleted_at&&!x.is_encrypted).length,noteCount:inventoryNotes.filter(x=>x.is_archived&&!x.deleted_at).length},privacy:{encryptedVaultExcluded:true,fileContentsNotRead:true}};
+    const prompt="Analisis seluruh inventaris metadata yang disediakan dari hasil pembacaan Supabase bertahap. Gunakan hanya nama, ukuran, jenis, tanggal, dan status yang benar-benar ada. Beri prioritas pada media berukuran besar, catatan/lampiran besar, arsip yang tidak aktif, dan kapasitas sampah yang masih terpakai. Bedakan kandidat aktif yang dapat dipilih untuk dipindahkan ke sampah dari item yang sudah berada di sampah. Jangan mengarang nama, ukuran, atau penghematan. Nyatakan estimasi penghematan dari jumlah byte yang benar-benar tersedia, dan ingatkan pengguna agar meninjau pilihan sebelum pemindahan.";
+    const answer=await requestCloudAssistantV172(prompt,context,[]);
+    state.storageAiResults={answer,candidates,trashBytes:totalTrashBytes,createdAt:new Date().toISOString()};
+    state.storageAiSelectMode=false;state.storageAiSelected=new Set();
+    toast("Analisis AI penyimpanan selesai.");
+  } catch(error) { state.storageAiResults=null;toast(error.message||"Analisis AI gagal.","error"); }
+  finally {state.storageAiBusy=false;renderStorage();updateTopbarControls();}
+}
+const renderStorageV170 = renderStorage;
+renderStorage = function() {
+  renderStorageV170();
+  const root=$("#storageContent");if(!root)return;
+  const advisor=root.querySelector(".storage-advisor");
+  if(advisor) {
+    const old=advisor.querySelector("[data-storage-ai-button]");old?.remove();
+    const actions=document.createElement("div");actions.className="storage-ai-actions";
+    actions.innerHTML=`<button class="primary-button liquid" data-action="storage-ai-analyze" data-storage-ai-button ${state.storageAiBusy?"disabled":""}>${iconMarkup(state.storageAiBusy?"refresh":"sparkles")}<span>${state.storageAiBusy?"Menganalisis...":"Analisa AI"}</span></button><small>AI menilai metadata file, ukuran, arsip, dan sampah. Isi file tidak dibaca.</small>`;
+    advisor.append(actions);hydrateIcons(actions);
+  }
+  root.querySelector(".storage-ai-results")?.remove();
+  if(state.storageAiResults) {
+    const selected=state.storageAiSelected||new Set();
+    const candidateMarkup=state.storageAiResults.candidates.map(item=>`<label class="storage-ai-file ${selected.has(`${item.kind}:${item.id}`)?"is-selected":""}"><input type="checkbox" data-storage-ai-item="${escapeHTML(item.kind)}:${escapeHTML(item.id)}" ${state.storageAiSelectMode?"":"disabled"} ${selected.has(`${item.kind}:${item.id}`)?"checked":""}><span class="storage-ai-file-icon">${iconMarkup(item.kind==="note"?"note":item.type.includes("video")?"video":"file")}</span><span class="storage-ai-file-meta"><b>${escapeHTML(item.name)}</b><small>${escapeHTML(item.type)} · ${item.date?escapeHTML(formatDate(item.date)):""}</small></span><strong>${humanSize(item.size)}</strong></label>`).join("");
+    const panel=document.createElement("article");panel.className="storage-ai-results glass-panel";
+    panel.innerHTML=`<div class="finance-panel-head"><div><span class="eyebrow">AI STORAGE REVIEW</span><h2>Hasil analisis</h2><small>${escapeHTML(formatDate(state.storageAiResults.createdAt))}</small></div><button class="icon-button liquid" data-action="storage-ai-clear" aria-label="Tutup hasil">${iconMarkup("close")}</button></div><p class="storage-ai-answer">${escapeHTML(state.storageAiResults.answer)}</p><div class="storage-ai-result-head"><b>File terbesar yang bisa ditinjau</b><span>${state.storageAiResults.candidates.length} kandidat</span></div>${candidateMarkup||'<p class="muted">Tidak ditemukan file aktif untuk ditinjau.</p>'}${state.storageAiSelectMode?`<div class="storage-ai-selection"><span>${selected.size} item dipilih</span><button class="secondary-button liquid" data-action="storage-ai-cancel">Batal</button><button class="danger-button liquid" data-action="storage-ai-trash-selected" ${selected.size?"":"disabled"}>${iconMarkup("trash")} Pindahkan ke sampah</button></div>`:''}`;
+    root.append(panel);hydrateIcons(panel);
+  }
+};
+const updateTopbarControlsV170 = updateTopbarControls;
+updateTopbarControls = function() {
+  updateTopbarControlsV170();
+  const button=$("#topbarSelectButton");
+  const available=state.activeView==="storage"&&Boolean(state.storageAiResults?.candidates?.length);
+  if(available&&button) {
+    button.classList.remove("is-hidden");button.classList.toggle("is-active",state.storageAiSelectMode);
+    button.innerHTML=`${iconMarkup(state.storageAiSelectMode?"check":"checkSquare")}<span class="topbar-tool-label">${state.storageAiSelectMode?"Selesai":"Pilih"}</span>`;
+    button.setAttribute("aria-label",state.storageAiSelectMode?"Selesai memilih file analisis":"Pilih file hasil analisis AI");
+    hydrateIcons(button);
+  }
+};
+const toggleTopbarSelectionV170 = toggleTopbarSelection;
+toggleTopbarSelection = function() {
+  if(state.activeView==="storage"&&state.storageAiResults) {
+    state.storageAiSelectMode=!state.storageAiSelectMode;state.storageAiSelected=new Set();renderStorage();updateTopbarControls();return;
+  }
+  return toggleTopbarSelectionV170();
+};
+async function moveStorageAISelectionToTrashV172() {
+  const selected=[...(state.storageAiSelected||new Set())].map(key=>{const [kind,...parts]=key.split(":");return {kind,id:parts.join(":")};});
+  if(!selected.length)return;
+  const ok=await confirmDialog("Pindahkan pilihan ke sampah?",`${selected.length} item hasil analisis AI akan dipindahkan ke sampah. Tidak ada file yang dihapus permanen.`,"Pindahkan ke sampah");if(!ok)return;
+  const now=new Date().toISOString();
+  const mediaIds=selected.filter(x=>x.kind==="media").map(x=>x.id),noteIds=selected.filter(x=>x.kind==="note").map(x=>x.id);
+  if(mediaIds.length){const {error}=await state.supabase.from("photos").update({deleted_at:now,is_archived:false}).in("id",mediaIds).eq("is_encrypted",false);if(error)return toast(error.message,"error");}
+  if(noteIds.length){const {error}=await state.supabase.from("notes").update({deleted_at:now,is_archived:false}).in("id",noteIds);if(error)return toast(error.message,"error");}
+  state.storageAiResults=null;state.storageAiSelectMode=false;state.storageAiSelected=new Set();
+  await Promise.all([loadNotes(),loadAllMedia()]);await refreshStorageStats();renderStorage();updateTopbarControls();toast(`${selected.length} item dipindahkan ke sampah.`);
+}
+
+/* Hide free-text search on Pinned: pinned is a mixed library filtered by content type instead. */
+const renderNotesV172 = renderNotes;
+renderNotes = function() {
+  renderNotesV172();
+  $("#notesView")?.classList.toggle("is-pinned-view",state.activeView==="pinned");
+};
+
+/* Navigation and event wiring for the new finance pages and assistant controls. */
+document.addEventListener("click",async event=>{
+  const page=event.target.closest("[data-finance-page]");
+  if(page){event.preventDefault();openFinancePageV172(page.dataset.financePage);return;}
+  const action=event.target.closest("[data-action]")?.dataset.action;
+  if(action==="finance-back"){backFinancePageV172();return;}
+  if(action==="finance-refresh"){await loadFinanceData();renderFinance();return;}
+  if(action==="finance-category-add"){financeCategoryModalV172();return;}
+  if(action==="finance-category-edit"){financeCategoryModalV172(state.financeCategoryRows.find(row=>row.id===event.target.closest("[data-id]")?.dataset.id));return;}
+  if(action==="finance-category-delete"){await deleteFinanceCategoryV172(event.target.closest("[data-id]")?.dataset.id);return;}
+  if(action==="finance-budget-delete") {const id=event.target.closest("[data-id]")?.dataset.id;const ok=await confirmDialog("Hapus anggaran?","Batas anggaran ini akan dihapus. Riwayat transaksi tidak berubah.","Hapus anggaran");if(ok){const {error}=await state.supabase.from("finance_budgets").delete().eq("id",id);if(error)toast(error.message,"error");else{await loadFinanceData();renderFinance();toast("Anggaran dihapus.");}}return;}
+  if(action==="finance-goal-add"){financeGoalModalV172();return;}
+  if(action==="finance-goal-delete"){const id=event.target.closest("[data-id]")?.dataset.id;const ok=await confirmDialog("Hapus target tabungan?","Target ini akan dihapus.","Hapus target");if(ok){const {error}=await state.supabase.from("finance_goals").delete().eq("id",id);if(error)toast(error.message,"error");else{await loadFinanceData();renderFinance();toast("Target dihapus.");}}return;}
+  if(action==="finance-delete-transaction"){await deleteFinanceTransactionV172(event.target.closest("[data-id]")?.dataset.id);return;}
+  if(action==="finance-ai-analyze"){switchView("assistant");await askAssistant("Analisis keuangan saya berdasarkan seluruh ringkasan transaksi, saldo dompet, tren pengeluaran kategori, dan anggaran. Jelaskan risiko overbudget berdasarkan data yang tersedia.");return;}
+  if(action==="assistant-reset"){resetAssistantChatV172();return;}
+  if(action==="storage-ai-analyze"){await analyzeStorageWithAIV172();return;}
+  if(action==="storage-ai-clear"){state.storageAiResults=null;state.storageAiSelectMode=false;state.storageAiSelected=new Set();renderStorage();updateTopbarControls();return;}
+  if(action==="storage-ai-cancel"){state.storageAiSelectMode=false;state.storageAiSelected=new Set();renderStorage();updateTopbarControls();return;}
+  if(action==="storage-ai-trash-selected"){await moveStorageAISelectionToTrashV172();return;}
+},true);
+document.addEventListener("click",event=>{
+  const iconChoice=event.target.closest("[data-finance-icon]");
+  if(iconChoice){const value=iconChoice.dataset.financeIcon;$("#financeCategoryIcon").value=value;$$('[data-finance-icon]').forEach(node=>node.classList.toggle("is-active",node===iconChoice));}
+  const period=event.target.closest("[data-finance-period]");
+  if(period){state.financeReportMode=period.dataset.financePeriod;renderFinance();}
+},true);
+document.addEventListener("change",event=>{
+  const t=event.target;
+  if(t.id==="financeTxType"){state.financeTxType=t.value;renderFinance();}
+  if(t.id==="financeTxCategory"){state.financeTxCategory=t.value;renderFinance();}
+  if(t.id==="financeReportCategory"){state.financeReportCategory=t.value;renderFinance();}
+  if(t.id==="financeReportFrom"){state.financeReportFrom=t.value;}
+  if(t.id==="financeReportTo"){state.financeReportTo=t.value;}
+  if(t.matches("[data-storage-ai-item]")){
+    const key=t.dataset.storageAiItem;
+    if(t.checked)state.storageAiSelected.add(key);else state.storageAiSelected.delete(key);
+    renderStorage();updateTopbarControls();
+  }
+},true);
+document.addEventListener("submit",async event=>{
+  if(event.target.id==="financeCategoryForm"){await saveFinanceCategoryV172(event);return;}
+  if(event.target.id==="financeGoalForm"){await saveFinanceGoalV172(event);return;}
+},true);
+
+document.addEventListener("input",event=>{
+  if(event.target.id==="financeReportFrom"){state.financeReportFrom=event.target.value;}
+  if(event.target.id==="financeReportTo"){state.financeReportTo=event.target.value;}
+},true);
+document.addEventListener("change",event=>{
+  if(event.target.id==="financeReportFrom"||event.target.id==="financeReportTo")renderFinance();
+},true);
+
+
+// Navigation into Finance always starts from its compact dashboard; internal subpages keep their own back stack.
+Object.assign(CLOUDIN_ICONS, {
+  chevronLeft: '<path d="m15 18-6-6 6-6"/>',
+  chevronRight: '<path d="m9 18 6-6-6-6"/>'
+});
+const switchViewV172 = switchView;
+switchView = function(view, load=true) {
+  if(view==="finance" && state.activeView!=="finance") {
+    state.financePage="dashboard";
+    state.financePageStack=[];
+  }
+  return switchViewV172(view,load);
+};

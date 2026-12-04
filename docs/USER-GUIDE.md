@@ -90,3 +90,41 @@ Item terenkripsi tidak masuk ke Arsip/Sampah biasa dan tidak diproses oleh pembe
 - Saldo dan transaksi disimpan melalui RPC database transaksional agar perubahan saldo dan catatan transaksi terjadi dalam satu transaksi database.
 - Asisten AI berada di sidebar. AI menerima ringkasan yang relevan untuk pertanyaan keuangan/penyimpanan. Pencarian catatan yang diminta secara eksplisit dilakukan lokal di perangkat.
 - Private Vault tidak pernah dimasukkan ke konteks AI. Jangan menulis kredensial ke prompt chatbot.
+
+
+## Aura Cloud 1.8.0 — Keuangan dan AI
+
+### Dashboard Keuangan
+
+- Dashboard menampilkan saldo seluruh dompet, pemasukan/pengeluaran periode berjalan, arus kas bersih, dompet teratas, dan transaksi terbaru. Pada layar kecil, label statistik dipadatkan agar ikon dan nominal tetap mudah dibaca.
+- Tombol Pemasukan dan Pengeluaran membuka form transaksi. Pilih kategori dari kartu ikon kategori, dompet, tanggal, dan nominal sebelum menyimpan.
+- Tombol Dompet, Laporan, Pengaturan Keuangan, dan Kelola Transaksi membuka subhalaman tersendiri. Gunakan tombol Kembali untuk kembali ke halaman Keuangan sebelumnya.
+
+### Riwayat dan laporan
+
+- Riwayat Transaksi mendukung pencarian nama/kategori/catatan, filter jenis transaksi, dan kategori. Transaksi dapat dihapus satu per satu melalui aksi pada barisnya; penghapusan memakai RPC yang membalik efek saldo secara atomik jika riwayatnya masih dapat dibalik.
+- Laporan mendukung periode Hari, Minggu, Bulan, Tahun, dan Kustom (tanggal mulai–akhir), ditambah filter kategori. Angka laporan dihitung dari transaksi yang berhasil dimuat dari Supabase.
+
+### Pengaturan Keuangan
+
+- Kelola kategori pemasukan/pengeluaran, nama, warna dan ikon. Kategori dapat memakai ikon bawaan atau ikon gambar pribadi yang diunggah ke bucket privat `finance-category-icons`.
+- Budget Monitor ditempatkan di Pengaturan Keuangan, bukan dashboard. Atur batas mingguan/bulanan per kategori dan pantau status mendekati batas/overbudget.
+- Target tabungan dan pengelolaan dompet juga tersedia pada halaman pengaturan/subhalaman terkait.
+
+### Asisten AI
+
+- Tombol Reset chat berada di luar area percakapan. Pesan bergulir di dalam jendela chat; kolom mengetik tetap di bagian bawah panel.
+- Asisten menggunakan konteks yang relevan dengan pertanyaan, seperti saldo/dompet/transaksi/anggaran, metadata penyimpanan, metadata album, dan hasil pencarian catatan lokal. Jika suatu data tidak tersedia, AI harus menyatakannya dan tidak mengarang.
+- Perintah seperti “buka laporan keuangan”, “tampilkan penyimpanan”, “buka album”, atau “buka arsip” dapat mengarahkan ke halaman terkait. Pencarian judul/isi catatan dilakukan di perangkat dan dapat membaca semua halaman catatan, tidak hanya halaman daftar 600 catatan pertama. Teks yang tampak seperti password, PIN, token, atau API key tidak dikirim sebagai isi catatan ke layanan AI.
+- AI bukan pengganti pemeriksaan pengguna: AI tidak menghapus file, menyimpan transaksi, memindahkan saldo, atau mengubah anggaran sendiri.
+
+### Smart Cleanup berbantuan AI
+
+1. Buka Penyimpanan dan tekan **Analisa AI**. Aplikasi membaca seluruh halaman inventaris media, lampiran, dan metadata isi catatan melalui paginasi Supabase, menghitung ukuran catatan/lampiran, dan menilai metadata arsip/sampah. Isi foto/video dan isi Vault tidak dibaca.
+2. Setelah hasil muncul, gunakan **Pilih** pada topbar untuk menandai kandidat yang ingin dipindahkan ke Sampah.
+3. Tekan Pindahkan ke Sampah dan baca dialog konfirmasi. Tidak ada kandidat yang dipindahkan otomatis hanya karena AI merekomendasikannya.
+4. Private Vault dikecualikan dari inventory dan rekomendasi cleanup.
+
+### Pinned
+
+Pinned menampilkan gabungan catatan serta media yang disematkan melalui filter jenis konten. Kotak pencarian teks tidak ditampilkan pada halaman Pinned karena isinya bukan hanya catatan.

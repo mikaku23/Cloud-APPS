@@ -1,6 +1,6 @@
 {
-  "name": "cloud-in-personal-cloud",
-  "version": "1.7.0",
+  "name": "aura-cloud-personal-cloud",
+  "version": "1.8.0",
   "private": true,
   "type": "module",
   "description": "Personal cloud with notes, media, private vault, personal finance, and server-side AI assistant.",

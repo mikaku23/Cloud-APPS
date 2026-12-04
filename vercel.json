@@ -7,6 +7,9 @@
     },
     "api/purge-trash.js": {
       "maxDuration": 10
+    },
+    "api/assistant.js": {
+      "maxDuration": 60
     }
   },
   "headers": [

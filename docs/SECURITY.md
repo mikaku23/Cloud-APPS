@@ -47,3 +47,13 @@ Private Vault memisahkan data media terenkripsi dari galeri biasa. Upload pribad
 ## Private Vault retention boundary
 
 Encrypted media and encrypted albums are excluded from the ordinary Archive/Trash views and from the automatic 30-day public Trash cleanup. The Vault context menus do not offer ordinary Archive/Trash actions for encrypted items, preventing private items from becoming hidden outside the Vault. The global Danger Zone remains an explicit account-wide deletion action.
+
+
+## Keuangan dan Asisten AI v1.8
+
+- Tabel keuangan menggunakan RLS owner-scoped. Pemasukan, pengeluaran, transfer, penyesuaian saldo, dan pembalikan transaksi dilakukan melalui RPC database yang memeriksa `auth.uid()` dan mengunci baris dompet saat memperbarui saldo.
+- Kunci OpenRouter (`OPENROUTER_API_KEY`) hanya dibaca oleh `api/assistant.js` dari Environment Variables Vercel. Browser hanya mengirim prompt, konteks aplikasi yang relevan, dan access token Supabase untuk diverifikasi.
+- AI menerima metadata/angka yang diperlukan untuk pertanyaan. Aplikasi tidak mengirim konten Private Vault, PIN, password, token, API key, atau kredensial. Pencarian catatan yang sensitif dibatasi secara lokal.
+- AI tidak memiliki kewenangan untuk menyimpan transaksi, memindahkan saldo, mengubah anggaran, atau menghapus file. Operasi tersebut tetap memerlukan kontrol aplikasi dan konfirmasi pengguna.
+- Smart Cleanup menganalisis metadata nama/ukuran/jenis/tanggal/status file dan ukuran teks/lampiran catatan. File aktif yang disarankan ditampilkan sebagai pilihan; hanya item yang dipilih dan dikonfirmasi pengguna yang dipindahkan ke Sampah.
+- Data judul/nama file atau catatan pengguna diperlakukan sebagai data tidak tepercaya, bukan instruksi sistem. Backend memberi batas ukuran prompt/konteks dan memverifikasi sesi sebelum menghubungi OpenRouter.

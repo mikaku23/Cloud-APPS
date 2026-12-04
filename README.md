@@ -1,97 +1,79 @@
-# Cloud-in 1.6.1 — Personal Cloud
+# Aura Cloud / Cloud-in 1.8.0 — Personal Cloud
 
-
-Cloud-in adalah personal cloud berbasis web yang dapat dipasang dari Chrome (PWA). Versi ini berfokus pada dua ruang utama: **Catatan** dan **Foto & Video**, dengan Supabase sebagai layanan autentikasi, database, dan object storage.
-
-## Catatan versi 1.6.1
-
-- Tombol Pilih berada di topbar tepat sebelum indikator Online.
-- Tombol Tambah terpusat di topbar pada Catatan/Draf dan Foto & Video, termasuk Vault.
-- Arsip dan Sampah menggunakan kontrol ikon untuk Pulihkan semua dan Hapus permanen.
-- Navigasi kembali Album → tumpukan tanggal → detail media mengikuti tingkat halaman sebelumnya.
-- Setelah PIN berhasil diverifikasi, aksi menjadikan media/tumpukan/album pribadi dilanjutkan otomatis.
-- Tidak ada migrasi SQL tambahan dari v1.6.0.
+Aura Cloud (nama aplikasi: **Cloud-in**) adalah personal cloud berbasis web yang dapat dipasang dari Chrome sebagai PWA. Aplikasi menggabungkan Catatan, Foto & Video, Private Vault, Penyimpanan, Keuangan, dan Asisten AI dalam satu aplikasi responsif.
 
 ## Fitur utama
 
-- Login admin menggunakan Supabase Auth; pendaftaran publik dapat dimatikan.
-- Catatan: auto-save, draf, pinned, lampiran, arsip, sampah, pencarian, dan tampilan grid/daftar.
-- Media: album Foto dan Video dibuat otomatis, album tambahan, unggah banyak file, kelompok per tanggal, sampul tumpuk maksimal tiga media terbaru, detail, pinned, arsip, dan sampah.
-- Pilih banyak catatan, media, tumpukan tanggal, atau album; arsipkan, pulihkan, pindahkan ke sampah, atau hapus permanen dengan konfirmasi.
-- Unduh satu file atau pilihan banyak foto/video sebagai ZIP dengan indikator progres.
-- Menu tahan/geser pada sidebar dan dock mobile; tahan kartu untuk menu konteks.
-- Ruang Pribadi: album yang dienkripsi di browser memakai Web Crypto AES-GCM. PIN/password/pola hanya digunakan untuk membuka kunci lokal.
-- Dashboard penyimpanan, saran file terbesar, pengaturan tema/perangkat, tes koneksi, dan Danger Zone.
-- Sampah dibersihkan setelah 30 hari melalui Vercel Cron (perlu environment variables server-only).
-- PWA: ikon Cloud-in, splash screen, offline cache untuk shell statis, dan instalasi dari Chrome.
+- **Catatan:** auto-save, draft, pinned, lampiran, arsip, sampah, pencarian, dan tampilan grid/daftar.
+- **Foto & Video:** album Foto/Video otomatis, album tambahan, upload massal, tumpukan per tanggal dengan maksimal tiga sampul, detail media, pinned, arsip, sampah, serta unduhan ZIP.
+- **Private Vault:** enkripsi file dan metadata di browser dengan Web Crypto AES-GCM/PBKDF2; upload Vault terpisah dari upload biasa.
+- **Penyimpanan:** pemakaian per kategori, kapasitas tampilan, arsip/sampah, inventory media dan lampiran yang dibaca dengan paginasi, serta Smart Cleanup berbantuan AI dengan pilihan manual sebelum item dipindahkan ke Sampah.
+- **Keuangan:** dompet, pemasukan/pengeluaran, transfer, penyesuaian saldo, riwayat, kategori dengan ikon, anggaran, target tabungan, dan laporan harian/mingguan/bulanan/tahunan/rentang kustom.
+- **Asisten AI:** DeepSeek melalui OpenRouter, konteks data aplikasi yang dibatasi sesuai pertanyaan, navigasi halaman, analisis keuangan, dan rekomendasi storage. AI tidak melakukan perubahan destruktif atau menyimpan transaksi tanpa tindakan pengguna.
+- **Navigasi Liquid Glass:** sidebar dan dock dengan gesture tahan/geser, menu konteks kartu, topbar adaptif, tema terang/gelap, dan PWA.
 
 ## Stack
 
 - Frontend: HTML, CSS, JavaScript ES Modules.
-- Auth / database / storage: Supabase.
-- Hosting: Vercel.
-- ZIP: JSZip dimuat saat diperlukan.
-- Enkripsi ruang pribadi: Web Crypto API (AES-GCM + PBKDF2).
+- Auth, database, dan file storage: Supabase.
+- Hosting/serverless API: Vercel.
+- LLM: OpenRouter `deepseek/deepseek-chat` melalui endpoint server-only `api/assistant.js`.
+- PWA/offline shell: Web App Manifest dan Service Worker.
 
-## Struktur penting
+## Struktur proyek
 
 ```text
-api/
-  config.js                # hanya mengirim Supabase URL + publishable key ke browser
-  purge-trash.js           # Cron; memakai service-role key di server saja
-assets/
-  css/app.css
-  js/app.js
-  js/config.js
-  icons/cloudin-*.png
-supabase/
-  schema.sql               # skema + migrasi untuk project Cloud-in
-index.html
-manifest.webmanifest
-sw.js
-vercel.json
+aura-cloud/
+  api/                    # serverless API: config, Assistant AI, cleanup Cron
+  assets/                 # CSS, JavaScript, ikon PWA
+  docs/                   # panduan deploy, keamanan, penggunaan, UI
+  scripts/                # pemeriksaan otomatis
+  supabase/
+    schema.sql            # instalasi baru
+    migrations/           # upgrade database yang sudah ada
+  index.html
+  manifest.webmanifest
+  sw.js
+  vercel.json
 ```
 
-## Menjalankan lokal
+## Instalasi baru
 
 1. Buat project Supabase.
-2. Jalankan seluruh `supabase/schema.sql` melalui SQL Editor.
-3. Buat akun Admin pada **Authentication → Users**. Matikan pendaftaran publik pada Authentication settings.
-4. Salin URL project dan publishable key ke Environment Variables Vercel; untuk lokal, gunakan `assets/js/config.local.example.js` sebagai contoh dan simpan konfigurasi lokal di `assets/js/config.local.js` (file ini diabaikan Git).
-5. Jalankan server statis dari root project, misalnya `npx serve .` atau `python -m http.server 8000`.
+2. Jalankan `supabase/schema.sql` melalui SQL Editor.
+3. Buat satu akun Admin melalui Authentication → Users dan matikan public sign-up.
+4. Tambahkan Environment Variables Vercel sesuai tabel di bawah.
+5. Import repository ke Vercel dan deploy.
+6. Buka domain HTTPS melalui Chrome untuk memasang PWA.
+
+Untuk database produksi yang sudah berisi data, **jangan jalankan ulang `schema.sql`**. Ikuti `docs/DEPLOYMENT.md` dan jalankan hanya migrasi versi yang belum diterapkan.
 
 ## Environment Variables Vercel
 
-| Nama | Tempat digunakan | Sensitivitas |
+| Nama | Penggunaan | Sensitivitas |
 |---|---|---|
-| `SUPABASE_URL` | API config dan Cron | URL project |
-| `SUPABASE_PUBLISHABLE_KEY` | API config | Public/publishable; dilindungi RLS |
-| `SUPABASE_SECRET_KEY` | Hanya `/api/purge-trash` | **Secret key `sb_secret_...`; server-only** |
-| `CRON_SECRET` | Hanya `/api/purge-trash` | **Rahasia server-only** |
+| `SUPABASE_URL` | Supabase Auth/API dan Cron | URL project |
+| `SUPABASE_PUBLISHABLE_KEY` | Browser/API config | Publishable; dibatasi RLS |
+| `SUPABASE_SECRET_KEY` | Cron server-side | **Secret `sb_secret_...`; server-only** |
+| `CRON_SECRET` | Proteksi endpoint Cron | **Server-only** |
+| `OPENROUTER_API_KEY` | DeepSeek Assistant | **Server-only** |
+| `APP_URL` | HTTP Referer OpenRouter | URL domain, opsional |
 
-> Untuk key baru `sb_secret_...`, endpoint server mengirim key melalui header `apikey` saja karena key ini bukan JWT. Nama variabel lama `SUPABASE_SERVICE_ROLE_KEY` tetap didukung untuk deployment lama.
-
-Jangan membuat variabel `SUPABASE_SECRET_KEY` tersedia pada client bundle, jangan menaruh nilainya pada file JavaScript, dan jangan commit `.env` atau `assets/js/config.local.js`.
-
-## Deploy
-
-Ikuti langkah terperinci pada [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md). Setelah deployment HTTPS, buka domain melalui Chrome → menu ⋮ → **Install app / Tambahkan ke layar utama**.
-
-## Keamanan dan batasan penting
-
-- Seluruh tabel utama memakai Row Level Security (RLS) berdasarkan `auth.uid()`.
-- Bucket `cloud-media`, `cloud-photos`, dan `note-attachments` bersifat private.
-- Publishable key (`sb_publishable_...`) memang boleh terlihat di browser; gunakan Secret key (`sb_secret_...`) hanya di server. Key lama `anon` dan `service_role` tetap dapat dipakai selama masih aktif melalui fallback `SUPABASE_SERVICE_ROLE_KEY`. Keselamatan data bergantung pada Auth, RLS, dan kebijakan Storage.
-- Private Vault mengenkripsi **isi file** serta nama file, MIME type, dan tanggal asli sebelum upload. Database tetap menyimpan ukuran file, jenis media, dan waktu saat file masuk ke Vault untuk kebutuhan penyimpanan dan pengelompokan. Jangan kehilangan PIN/password/pola sekaligus jawaban pemulihan: server tidak menyimpan kunci mentah untuk memulihkan file.
-- Bar penyimpanan menggunakan kapasitas tampilan yang kamu pilih. Kuota paket dan pemakaian resmi Supabase tidak dapat dibaca dari publishable key; cocokkan angka kapasitas pada Settings dengan kuota paketmu.
-- Saran “file terbesar” adalah analisis lokal berbasis ukuran, bukan model AI eksternal.
-- Cron penghapusan 30 hari aktif setelah `SUPABASE_SECRET_KEY` dan `CRON_SECRET` diisi pada Vercel. Cron berjalan sekali sehari; item yang melewati 30 hari akan dibersihkan pada siklus terjadwal berikutnya.
-- Batas unggah per file pada bucket baru adalah 100 MB. Sesuaikan pada skema Supabase jika dibutuhkan dan didukung paket project.
+Jangan menyimpan `SUPABASE_SECRET_KEY`, `CRON_SECRET`, atau `OPENROUTER_API_KEY` di JavaScript frontend, ZIP publik, atau GitHub. `.env.example` hanya berisi placeholder.
 
 ## Pemeriksaan lokal
 
 ```bash
+npm run check:syntax
 npm run check
 ```
 
-Lihat [`TEST-REPORT.md`](TEST-REPORT.md) untuk daftar pemeriksaan dan hal yang tetap perlu diuji terhadap project Supabase milikmu.
+Build ini lulus 124 pemeriksaan statis/sintaks. Tes tersebut tidak menggantikan pengujian langsung pada Supabase, OpenRouter, Vercel, atau perangkat fisik.
+
+## Dokumentasi
+
+- [Panduan deployment](docs/DEPLOYMENT.md)
+- [Panduan penggunaan](docs/USER-GUIDE.md)
+- [Dokumentasi keamanan](docs/SECURITY.md)
+- [Sistem UI](docs/UI-SYSTEM.md)
+- [Laporan pengujian](TEST-REPORT.md)

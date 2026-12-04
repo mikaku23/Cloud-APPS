@@ -17,7 +17,7 @@ const requiredFiles = [
   'index.html','manifest.webmanifest','sw.js','vercel.json','.env.example','package.json',
   'assets/css/app.css','assets/js/app.js','assets/js/config.js',
   'assets/icons/cloudin-mark.svg','assets/icons/cloudin-192.png','assets/icons/cloudin-512.png',
-  'api/config.js','api/purge-trash.js','api/assistant.js','supabase/schema.sql','supabase/migrations/20261204_cloudin_finance.sql','supabase/migrations/20261204_cloudin_v16_private_bulk.sql',
+  'api/config.js','api/purge-trash.js','api/assistant.js','supabase/schema.sql','supabase/migrations/20261204_cloudin_finance.sql','supabase/migrations/20261204_cloudin_finance_v2.sql','supabase/migrations/20261204_cloudin_v16_private_bulk.sql',
   'docs/DEPLOYMENT.md','docs/SECURITY.md','docs/USER-GUIDE.md'
 ];
 for (const file of requiredFiles) check(`required file: ${file}`, exists(file));
@@ -74,7 +74,7 @@ check('leaving Vault scrubs decrypted metadata and temporary object URLs', js.in
 check('leaving Vault reloads normal gallery day groups', js.includes('Public gallery refresh after Vault') && /if \(leavingPrivate\) void loadPhotoDays\(\)/.test(js));
 check('bulk actions fetch large Trash datasets in stable pages', js.includes('async function fetchAllCloudRows(queryFactory, pageSize = 500)') && js.includes('.range(offset, offset + pageSize - 1)'));
 check('mixed cards anchor selection markers to the card', css.includes('.mixed-card { position:relative; }'));
-check('PWA shell cache is bumped for v1.7.0', read('sw.js').includes('cloudin-shell-v6'));
+check('PWA shell cache is bumped for v1.8.0', read('sw.js').includes('cloudin-shell-v9'));
 check('client and Cron cleanup exclude encrypted Vault files', js.includes('.eq("is_encrypted",false).lt("deleted_at",expired)') && cron.includes('is_encrypted=eq.false'));
 check('Vault media and day stacks cannot be sent to ordinary Archive or Trash', js.includes('Media pribadi') && js.includes('Tumpukan pribadi') && js.includes('if (media.is_encrypted)'));
 
@@ -112,7 +112,35 @@ check('modern sb_secret key is sent through apikey without Bearer JWT header', /
 check('server secrets are not embedded in browser files', !/SUPABASE_SERVICE_ROLE_KEY|CRON_SECRET/.test(html + js + read('assets/js/config.js')));
 check('light/dark contrast rules exist', css.includes('html[data-theme="light"] .sidebar') && css.includes('html[data-theme="dark"] .sidebar'));
 check('font family is standardized', css.includes('--font: "DM Sans"') && css.includes('button, input, textarea, select { font-family: var(--font)'));
-check('package version is Cloud-in 1.7.0', JSON.parse(read('package.json')).version === '1.7.0');
+check('package version is Aura Cloud 1.8.0', JSON.parse(read('package.json')).version === '1.8.0');
+
+check('storage inventory reads every page of media and note attachments for complete analysis', /fetchAllCloudRows\(\(\) => state\.supabase\.from\("photos"\)/.test(js.slice(js.indexOf('async function refreshStorageStats'), js.indexOf('function renderStorage'))) && /fetchAllCloudRows\(\(\) => state\.supabase\.from\("note_attachments"\)/.test(js.slice(js.indexOf('async function refreshStorageStats'), js.indexOf('function renderStorage'))));
+
+check('storage inventory reads every page of notes as well as media and attachments', /fetchAllCloudRows\(\(\) => state\.supabase\.from\("notes"\)/.test(js.slice(js.indexOf('async function refreshStorageStats'), js.indexOf('function renderStorage'))) && js.includes('state.storageNotesInventory = noteInventoryRows'));
+check('AI note search reads all active notes locally with pagination and can open notes beyond the initial UI page', js.includes('async function routeAssistantIntentV172') && /fetchAllCloudRows\(\(\)=>state\.supabase\.from\("notes"\)\.select\("\*"\)/.test(js) && js.includes('state.assistantNoteSearchResults=allRows.filter') && js.includes('if (!note && state.supabase)'));
+
+check('finance transaction history is paginated beyond the 1000-row API page and sorted deterministically', /for \(let offset = 0; ; offset \+= 1000\)/.test(js) && /order\("transaction_at",\{ascending:false\}\)\.order\("id",\{ascending:false\}\)/.test(js));
+check('finance dashboard keeps Budget Monitor in finance settings only', /function renderFinanceDashboardV172\(root\)[\s\S]*?function renderFinanceTransactionsV172/.test(js) && !js.slice(js.indexOf('function renderFinanceDashboardV172'),js.indexOf('function renderFinanceTransactionsV172')).includes('BUDGET MONITOR') && js.includes('BUDGET MONITOR'));
+check('finance dashboard has compact icon-led stats and mobile icon-only label styling', js.includes('finance-stat-icon income') && js.includes('finance-stat-label') && css.includes('.finance-summary-compact .finance-stat-card>span{display:grid;justify-items:center;gap:4px;font-size:0'));
+check('finance reports support day, week, month, year, custom range and category filter', ['[\"day\",\"Hari\"]','[\"week\",\"Minggu\"]','[\"month\",\"Bulan\"]','[\"year\",\"Tahun\"]','[\"custom\",\"Kustom\"]'].every(x=>js.includes(x)) && js.includes('financeReportCategory'));
+check('finance category settings include icon choices and private custom icon upload', js.includes('FINANCE_ICON_OPTIONS_V172') && js.includes('financeCategoryIconFile') && read('supabase/migrations/20261204_cloudin_finance_v2.sql').includes('finance-category-icons'));
+check('finance settings own Budget Monitor and savings goals while dashboard is concise', /function financeSettingsContentV172\(\)[\s\S]*?function renderFinanceSettingsV172/.test(js) && js.includes('BUDGET MONITOR') && js.includes('SAVING PLAN'));
+check('finance transaction history provides filters and per-transaction safe deletion', js.includes('financeTxSearch') && js.includes('financeTxType') && js.includes('finance-delete-transaction') && read('supabase/migrations/20261204_cloudin_finance_v2.sql').includes('finance_delete_transaction'));
+
+check('finance transaction modal renders a selectable icon grid from owner categories', /financeTransactionModal = function\(type="expense"\)[\s\S]*?finance-transaction-category-grid/.test(js) && /data-finance-transaction-category=/.test(js) && /financeCategoryIconV172\(category\)/.test(js));
+check('finance category selection stores the selected icon-card category and switches by transaction type', js.includes('data-finance-transaction-category') && js.includes('financeCategoriesForV172(kind)') && js.includes('$("#financeCategory").value=value'));
+check('finance transaction history pagination reads until the final short page', /for \(let offset = 0; ; offset \+= 1000\)/.test(js) && /if \(!data \|\| data.length < 1000\) break/.test(js));
+
+check('finance v2 migration enables RLS for category metadata and keeps finance icon storage private', read('supabase/migrations/20261204_cloudin_finance_v2.sql').includes('alter table public.finance_categories enable row level security') && read('supabase/migrations/20261204_cloudin_finance_v2.sql').includes("values ('finance-category-icons', 'finance-category-icons', false"));
+check('AI finance context contains twelve-month trends and budget status from loaded transactions', js.includes('monthlyTrend') && js.includes('rolling12MonthExpense') && js.includes('overbudget'));
+check('AI storage cleanup includes note body plus attachment byte sizes', js.includes('const bodyBytes=new TextEncoder()') && js.includes('const attachmentBytes=attachmentByNote.get(note.id)||0'));
+check('AI storage cleanup reviews trash/archive totals and only selects active non-encrypted content', js.includes('totalTrashBytes') && js.includes('encryptedVaultExcluded:true') && /if\(item\.is_encrypted\|\|item\.deleted_at\|\|item\.is_archived\)continue/.test(js));
+check('storage AI analysis presents user-selectable results and only moves selected items to Trash', js.includes('data-storage-ai-item') && js.includes('moveStorageAISelectionToTrashV172') && js.includes('Pindahkan pilihan ke sampah'));
+check('assistant reset button is outside the scrollable chat and messages scroll within chat only', /assistant-page-intro[\s\S]*?data-action="assistant-reset"/.test(html) && html.indexOf('data-action="assistant-reset"') < html.indexOf('class="assistant-chat') && js.includes('root.scrollTo({top:root.scrollHeight,behavior:"smooth"})') && css.includes('grid-template-rows:minmax(0,1fr) auto'));
+check('pinned removes free-text search while preserving mixed content-type filters', css.includes('#notesView.is-pinned-view .notes-toolbar .search-shell{display:none}') && html.includes('data-pinned-filter="notes"') && html.includes('data-pinned-filter="media"'));
+check('AI API uses server-only OpenRouter key and instructs model not to invent application data', read('api/assistant.js').includes('process.env.OPENROUTER_API_KEY') && read('api/assistant.js').includes('Jangan menebak data yang tidak ada') && !/sk-or-v1-[a-zA-Z0-9]{20,}/.test(read('api/assistant.js')+js+html));
+check('OpenRouter server function has a bounded Vercel execution duration', JSON.parse(read('vercel.json')).functions['api/assistant.js'].maxDuration === 60);
+
 check('PWA manifest declares Cloud-in and maskable icons', manifest.name.includes('Cloud-in') && manifest.icons.some((icon) => icon.src.includes('cloudin-512') && icon.purpose.includes('maskable')));
 
 for (const [file, expected] of [['assets/icons/cloudin-192.png',192],['assets/icons/cloudin-512.png',512]]) {

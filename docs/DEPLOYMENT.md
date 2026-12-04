@@ -145,3 +145,26 @@ Do not run `supabase/schema.sql` or the v1.6.0 migration again for this UI-only 
 4. Deploy the updated repository. The sidebar gains Keuangan and Asisten AI; the mobile dock remains unchanged.
 
 The assistant sends only context selected by the user query. It never receives Private Vault files, Vault keys, or raw credentials. Note searches are handled locally; requests matching password/PIN/token/API-key terms are not sent as note contents.
+
+
+## Upgrade Aura Cloud / Cloud-in 1.8.0
+
+Versi 1.8.0 merapikan dashboard Keuangan, menambahkan laporan multi-periode dan pengaturan kategori berikon, memperluas konteks AI, membuat inventaris Penyimpanan dibaca secara paginasi, dan memperbaiki panel chat. Topbar dan dock tetap mengikuti struktur yang sudah ada.
+
+1. Backup database sebelum mengubah schema. Jangan hapus project, tabel, bucket, atau akun Admin lama.
+2. Jika tabel `finance_categories` belum ada, atau aplikasi menampilkan pesan bahwa migrasi kategori belum tersedia, jalankan `supabase/migrations/20261204_cloudin_finance_v2.sql` satu kali melalui Supabase SQL Editor. Migrasi v2 memakai `IF NOT EXISTS`, mengganti policy dengan aman, dan tidak menghapus transaksi atau dompet. Jika migrasi v2 sebelumnya sudah berhasil dijalankan, tidak perlu menjalankannya lagi.
+3. Pastikan Environment Variables Vercel berisi `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `CRON_SECRET`, serta `OPENROUTER_API_KEY`. Nilai `OPENROUTER_API_KEY` adalah key OpenRouter dan hanya boleh disimpan sebagai Secret pada Vercel. Jangan memasukkan token ke source code, ZIP, GitHub, atau chat.
+4. Ganti isi repository GitHub dengan seluruh isi folder `aura-cloud` dari paket v1.8.0. Jangan commit `.env`, `assets/js/config.local.js`, atau secret apa pun.
+5. Push perubahan dan tunggu Vercel menampilkan deployment **Ready**. Lakukan redeploy setelah mengubah Environment Variables.
+6. Muat ulang aplikasi atau tutup/buka kembali PWA.
+7. Uji login, pencatatan transaksi uji, transfer antar-dompet, kategori ikon, laporan periode, Asisten AI, analisis Penyimpanan, serta pemilihan file hasil rekomendasi.
+
+### Konfigurasi AI dan durasi API
+
+- Tambahkan `OPENROUTER_API_KEY` pada Vercel Production (dan Preview bila diperlukan). Backend memanggil model `deepseek/deepseek-chat` melalui `api/assistant.js`.
+- Endpoint memverifikasi access token Supabase terlebih dahulu. API key OpenRouter tidak pernah dikirim ke browser.
+- `api/assistant.js` dikonfigurasi dengan `maxDuration: 60` detik agar permintaan model memiliki ruang waktu yang cukup; batas aktual tetap mengikuti fitur komputasi dan paket Vercel yang aktif.
+- AI hanya menerima ringkasan data yang relevan dengan pertanyaan. Private Vault, kunci enkripsi, password, PIN, dan token tidak dikirim.
+- Analisis Smart Cleanup mengirim metadata file (nama, tipe, ukuran, tanggal, status) dan tidak membaca isi foto/video. File hanya dipindahkan ke Sampah setelah pengguna memilih dan mengonfirmasi.
+
+Tidak ada migrasi SQL baru untuk perubahan UI/AI v1.8.0. Migrasi `finance_v2` hanya diperlukan bila belum pernah diterapkan pada database yang digunakan.
