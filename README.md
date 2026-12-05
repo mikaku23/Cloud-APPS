@@ -1,4 +1,4 @@
-# Cloud-in v1.9.7
+# Aura Cloud / Cloud-in v2.0.0
 
 ## Revisi v1.9.7
 - Konfirmasi pemindahan kandidat hasil AI ke Sampah tampil di bagian atas kartu analisis, tidak lagi di modal global di luar kartu.
@@ -114,8 +114,14 @@ npm run check
 
 Build ini lulus 158 pemeriksaan statis/regresi/sintaks. Tes tersebut tidak menggantikan pengujian langsung pada Supabase, OpenRouter, Vercel, atau perangkat fisik.
 
+## Aura Cloud v2.0.0
+
+Aura Cloud v2.0 menambahkan Backup & Restore Center, Note Version History, Smart Global Search, Offline Note Queue & Smart Sync, Finance Intelligence (transaksi berulang, kalender, hutang/piutang), AI Storage Intelligence (deteksi duplikat SHA-256 di browser), MFA TOTP, perangkat/aktivitas, serta widget Dashboard. Fitur ditambahkan di atas fondasi v1.11 tanpa mengganti project Supabase. Lihat `docs/UPGRADE-v2.0.0.md` untuk migrasi dan batas operasional.
+
 ## Dokumentasi
 
+- [Panduan upgrade v2.0.0](docs/UPGRADE-v2.0.0.md)
+- [Changelog v2.0.0](docs/CHANGELOG-v2.0.0.md)
 - [Panduan deployment](docs/DEPLOYMENT.md)
 - [Panduan penggunaan](docs/USER-GUIDE.md)
 - [Dokumentasi keamanan](docs/SECURITY.md)
@@ -142,3 +148,20 @@ See [docs/MOBILE-NAV-FIX-v1.8.3.md](docs/MOBILE-NAV-FIX-v1.8.3.md) for the mobil
 - Ketiga helper kini berupa deklarasi fungsi yang aman untuk ES Module.
 - Cache PWA dibump ke `cloudin-shell-v12` dan URL aset memakai `?v=1.8.3`.
 - Navigasi diuji di Chromium pada viewport mobile menggunakan stub Supabase: drawer sidebar, Keuangan, dan Asisten AI berhasil berpindah panel tanpa error JavaScript.
+
+
+## Upgrade to v2.0.0
+
+1. Back up your Supabase database.
+2. Run `supabase/migrations/20261205_cloudin_v20.sql` once in SQL Editor.
+3. Replace the GitHub repository contents with this folder and push.
+4. Redeploy Vercel. No new environment variables are required.
+
+See `docs/CHANGELOG-v2.0.0.md` for feature limits (offline note scope and automatic backup schedule).
+
+
+## Cloud-in v2.0.0
+
+Upgrade v2.0 menambahkan Backup & Restore Center, snapshot riwayat versi catatan, Smart Global Search, antrean catatan offline dengan deteksi konflik, pusat keamanan akun (MFA TOTP, daftar browser terdaftar, aktivitas, logout global), transaksi berulang, agenda keuangan, hutang/piutang, target dana darurat, ekspor laporan PDF/Excel/CSV, widget Dashboard, dan analisis duplikasi media berbasis SHA-256 lokal.
+
+Jalankan migrasi `supabase/migrations/20261205_cloudin_v20.sql` satu kali pada database lama setelah backup. Migrasi ini bersifat additive; tidak ada DROP TABLE/TRUNCATE. Backup otomatis harian berjalan ketika aplikasi dibuka dan koneksi tersedia, tidak berjalan saat browser sepenuhnya tertutup. Offline mode v2.0 mengantrekan perubahan teks catatan; lampiran, foto, video, dan transaksi keuangan masih memerlukan koneksi. Registrasi perangkat menyimpan riwayat browser yang pernah login, bukan daftar sesi aktif yang dapat dicabut satu per satu.

@@ -1417,6 +1417,7 @@ async function attachSignedUrls(rows, decryptPrivate = false) {
 }
 visiblePhotoDays = function() {
   let days = [...state.photoDays];
+  if(state.currentAlbum&&!state.privateGallery){const keys=new Set((state.v20AlbumPhotoDays||[]).map(row=>row.day_key));days=days.filter(day=>keys.has(day.day_key));}
   if (state.galleryDateFilter) days = days.filter((day) => day.day_key === state.galleryDateFilter);
   days.sort((a, b) => state.gallerySort === "newest" ? String(b.day_key).localeCompare(String(a.day_key)) : String(a.day_key).localeCompare(String(b.day_key)));
   return days;
@@ -3334,12 +3335,12 @@ async function restoreAllArchived() {
     await Promise.all([loadNotes(),loadAlbums(),loadAllMedia()]);await loadPhotoDays();renderNotes();updateProgressDialog(100,"Arsip dikembalikan",`${count} item berhasil dikembalikan.`,true);
   }catch(error){updateProgressDialog(100,"Gagal memulihkan arsip",error.message||"Terjadi kesalahan.",false,true);}
 }
-async function fetchAllCloudRows(queryFactory, pageSize = 500) {
+async function fetchAllCloudRows(queryFactory, pageSize = 500, orderColumn = "id") {
   const rows = [];
   let offset = 0;
   while (true) {
     const { data, error } = await queryFactory()
-      .order("id", { ascending: true })
+      .order(orderColumn, { ascending: true })
       .range(offset, offset + pageSize - 1);
     if (error) throw error;
     const batch = data || [];
@@ -3861,7 +3862,7 @@ function financeBudgetUsageV172(budget) {
 function financeSettingsContentV172() {
   const categoryRows=(state.financeCategoryRows||[]).map(row=>`<div class="finance-setting-row"><span class="finance-category-icon">${financeCategoryIconV172(row)}</span><div><b>${escapeHTML(row.name)}</b><small>${row.kind==="income"?"Pemasukan":"Pengeluaran"}${row.is_system?" · Bawaan":" · Kustom"}</small></div><button class="icon-button liquid" data-action="finance-category-edit" data-id="${escapeHTML(row.id)}" aria-label="Edit kategori">${iconMarkup("edit")}</button>${row.is_system?"":`<button class="icon-button liquid" data-action="finance-category-delete" data-id="${escapeHTML(row.id)}" aria-label="Hapus kategori">${iconMarkup("trash")}</button>`}</div>`).join("");
   const budgetRows=(state.financeBudgets||[]).map(b=>{const spent=financeBudgetUsageV172(b);const pct=Number(b.amount)>0?Math.min(100,spent/Number(b.amount)*100):0;return `<div class="finance-setting-row finance-budget-setting"><span class="finance-category-icon">${iconMarkup("target")}</span><div><b>${escapeHTML(b.category)}</b><small>${b.period==="weekly"?"Mingguan":"Bulanan"} · ${rupiah(spent)} dari ${rupiah(b.amount)}</small><i class="finance-progress"><span style="width:${pct}%"></span></i></div><strong class="${pct>=100?"negative":pct>=80?"finance-warning":""}">${pct.toFixed(0)}%</strong><button class="icon-button liquid" data-action="finance-budget-delete" data-id="${escapeHTML(b.id)}" aria-label="Hapus anggaran">${iconMarkup("trash")}</button></div>`;}).join("");
-  const goals=(state.financeGoals||[]).map(g=>{const pct=Math.min(100,Number(g.target_amount)>0?Number(g.saved_amount)/Number(g.target_amount)*100:0);return `<div class="finance-setting-row"><span class="finance-category-icon">${iconMarkup("piggy")}</span><div><b>${escapeHTML(g.name)}</b><small>${rupiah(g.saved_amount)} dari ${rupiah(g.target_amount)}${g.target_date?` · target ${formatDate(g.target_date)}`:""}</small><i class="finance-progress"><span style="width:${pct}%"></span></i></div><button class="icon-button liquid" data-action="finance-goal-delete" data-id="${escapeHTML(g.id)}" aria-label="Hapus target">${iconMarkup("trash")}</button></div>`;}).join("");
+  const goals=(state.financeGoals||[]).map(g=>{const pct=Math.min(100,Number(g.target_amount)>0?Number(g.saved_amount)/Number(g.target_amount)*100:0);return `<div class="finance-setting-row"><span class="finance-category-icon">${iconMarkup("piggy")}</span><div><b>${escapeHTML(g.name)}</b><small>${g.goal_type==='emergency_fund'?'Dana darurat · ':'Tabungan · '}${rupiah(g.saved_amount)} dari ${rupiah(g.target_amount)}${g.target_date?` · target ${formatDate(g.target_date)}`:""}</small><i class="finance-progress"><span style="width:${pct}%"></span></i></div><button class="icon-button liquid" data-action="finance-goal-delete" data-id="${escapeHTML(g.id)}" aria-label="Hapus target">${iconMarkup("trash")}</button></div>`;}).join("");
   return `<div class="finance-settings-grid"><section class="finance-panel glass-panel"><div class="finance-panel-head"><div><span class="eyebrow">CATEGORY LIBRARY</span><h2>Kategori</h2></div><button class="text-action" data-action="finance-category-add">Tambah</button></div>${categoryRows||'<p class="muted">Belum ada kategori.</p>'}</section><section class="finance-panel glass-panel"><div class="finance-panel-head"><div><span class="eyebrow">BUDGET MONITOR</span><h2>Anggaran</h2></div><button class="text-action" data-action="finance-budget-add">Atur anggaran</button></div>${budgetRows||'<p class="muted">Belum ada anggaran. Tambahkan batas pengeluaran per kategori.</p>'}</section><section class="finance-panel glass-panel"><div class="finance-panel-head"><div><span class="eyebrow">SAVING PLAN</span><h2>Target tabungan</h2></div><button class="text-action" data-action="finance-goal-add">Tambah target</button></div>${goals||'<p class="muted">Belum ada target tabungan.</p>'}</section><section class="finance-panel glass-panel"><div class="finance-panel-head"><div><span class="eyebrow">WALLET PREFERENCES</span><h2>Dompet aktif</h2></div><button class="text-action" data-finance-page="wallets">Kelola</button></div><p class="muted">${state.financeWallets.length} dompet tersimpan. Penyesuaian saldo dan transfer tersedia di halaman Dompet.</p><button class="secondary-button liquid" data-finance-page="wallets">Buka pengelolaan dompet</button></section></div>`;
 }
 function renderFinanceSettingsV172(root) { root.innerHTML=financeSettingsContentV172(); }
@@ -3956,11 +3957,11 @@ async function deleteFinanceCategoryV172(id) {
   await loadFinanceData();renderFinance();toast("Kategori dihapus.");
 }
 function financeGoalModalV172() {
-  setModal(`<div class="modal-head"><div><span class="eyebrow">SAVING GOAL</span><h2>Tambah target tabungan</h2></div><button class="modal-close" data-action="close-modal">×</button></div><form id="financeGoalForm" class="modal-body finance-form"><label>Nama target</label><input id="financeGoalName" required maxlength="80" placeholder="Contoh: Dana darurat"><label>Target nominal (Rp)</label><input id="financeGoalAmount" type="number" min="1" required><label>Tabungan saat ini (Rp)</label><input id="financeGoalSaved" type="number" min="0" value="0"><label>Tanggal target (opsional)</label><input id="financeGoalDate" type="date"><div class="modal-foot"><span></span><button class="primary-button liquid">Simpan target</button></div></form>`,"finance-modal");
+  setModal(`<div class="modal-head"><div><span class="eyebrow">SAVING GOAL</span><h2>Tambah target tabungan</h2></div><button class="modal-close" data-action="close-modal">×</button></div><form id="financeGoalForm" class="modal-body finance-form"><label>Nama target</label><input id="financeGoalName" required maxlength="80" placeholder="Contoh: Dana darurat"><label>Jenis target</label><select id="financeGoalType"><option value="savings">Tabungan umum</option><option value="emergency_fund">Dana darurat</option></select><label>Target nominal (Rp)</label><input id="financeGoalAmount" type="number" min="1" required><label>Tabungan saat ini (Rp)</label><input id="financeGoalSaved" type="number" min="0" value="0"><label>Tanggal target (opsional)</label><input id="financeGoalDate" type="date"><div class="modal-foot"><span></span><button class="primary-button liquid">Simpan target</button></div></form>`,"finance-modal");
 }
 async function saveFinanceGoalV172(event) {
   event.preventDefault();const target=Number($("#financeGoalAmount").value),saved=Number($("#financeGoalSaved").value||0);if(target<=0||saved<0)return toast("Nominal target tidak valid.","error");
-  const {error}=await state.supabase.from("finance_goals").insert({owner_id:state.user.id,name:$("#financeGoalName").value.trim(),target_amount:target,saved_amount:saved,target_date:$("#financeGoalDate").value||null});if(error)return toast(error.message,"error");clearModal();await loadFinanceData();renderFinance();toast("Target tabungan dibuat.");
+  const {error}=await state.supabase.from("finance_goals").insert({owner_id:state.user.id,name:$("#financeGoalName").value.trim(),target_amount:target,saved_amount:saved,target_date:$("#financeGoalDate").value||null,goal_type:$("#financeGoalType")?.value||"savings"});if(error)return toast(error.message,"error");clearModal();await loadFinanceData();renderFinance();toast("Target tabungan dibuat.");
 }
 
 /* Cloud-in AI companion: expressions are selected locally from interaction state and response cues. */
@@ -4075,6 +4076,41 @@ function buildAssistantContext(prompt="") {
   if(/album|foto|video|pinned|sematkan/i.test(text)) context.library={albums:(state.albums||[]).filter(a=>!a.is_encrypted&&!a.deleted_at&&!a.is_archived).map(a=>({name:a.name,mediaType:a.media_type,pinned:Boolean(a.is_pinned)})),pinnedNotes:(state.notes||[]).filter(n=>n.is_pinned&&!n.deleted_at).map(n=>({title:n.title,updatedAt:n.updated_at})).slice(0,15),pinnedMedia:(state.allMedia||[]).filter(m=>m.is_pinned&&!m.is_encrypted&&!m.deleted_at&&!m.is_archived).length};
   return context;
 }
+const v20BuildAssistantContextBase=buildAssistantContext;
+buildAssistantContext=function(prompt=''){
+  const context=v20BuildAssistantContextBase(prompt);
+  if(context.finance){
+    context.finance.recurring=(state.v20RecurringRules||[]).map(row=>({title:row.title,type:row.type,amount:Number(row.amount),frequency:row.frequency,nextRun:row.next_run_on,isActive:row.is_active!==false}));
+    context.finance.liabilities=(state.v20Liabilities||[]).map(row=>({kind:row.kind,title:row.title,person:row.person,total:Number(row.total_amount),paid:Number(row.paid_amount),remaining:Math.max(0,Number(row.total_amount)-Number(row.paid_amount)),dueDate:row.due_date,status:row.status}));
+    const expenses=(state.financeTransactions||[]).filter(row=>row.type==='expense');
+    const now=new Date();const months=Array.from({length:3},(_,i)=>new Date(now.getFullYear(),now.getMonth()-i,1));
+    const monthly=months.map(start=>{const end=new Date(start.getFullYear(),start.getMonth()+1,1);const rows=expenses.filter(row=>{const d=new Date(row.transaction_at);return d>=start&&d<end;});return {month:start.toISOString().slice(0,7),expense:rows.reduce((sum,row)=>sum+Number(row.amount||0),0),transactions:rows.length};}).reverse();
+    const average=monthly.length?monthly.reduce((sum,row)=>sum+row.expense,0)/monthly.length:0;
+    context.finance.spendingProjection={basis:'rata-rata pengeluaran tiga bulan yang tersedia; bukan jaminan atau transaksi otomatis',monthlyExpense:monthly,averageMonthlyExpense:Math.round(average),projectedMonthEnd:Math.round(average)};
+  }
+  if(context.storage){context.storage.exactDuplicateGroups=(state.v20DuplicateGroups||[]).slice(0,30);context.storage.duplicateAnalysisNote='Duplikat hanya berdasarkan SHA-256 pada file yang dapat dibaca dan diunduh; file privat/Vault dikecualikan.';}
+  return context;
+};
+
+async function v20AnalyzeExactDuplicates(){
+  if(!state.supabase||!navigator.onLine)return [];
+  const items=[...(state.allMedia||[]).filter(row=>!row.is_encrypted&&!row.deleted_at).map(row=>({id:row.id,name:row.file_name||'Media',size:Number(row.size_bytes||0),mime:row.mime_type||row.media_type||'',bucket:row.bucket_id||'cloud-media',path:row.object_path,kind:'media'})),...(state.attachments||[]).map(row=>({id:row.id,name:row.file_name||'Lampiran',size:Number(row.size_bytes||0),mime:row.mime_type||'',bucket:'note-attachments',path:row.object_path,kind:'attachment'}))].filter(row=>row.path&&row.size>0&&row.size<=30*1024*1024);
+  const bySize=new Map();for(const item of items){const key=`${item.size}|${item.mime}`;if(!bySize.has(key))bySize.set(key,[]);bySize.get(key).push(item);}
+  const candidates=[...bySize.values()].filter(group=>group.length>1).flat();
+  if(!candidates.length){state.v20DuplicateGroups=[];return [];}
+  const hashes=new Map();let index=0;
+  async function worker(){while(index<candidates.length){const item=candidates[index++];try{const {data,error}=await state.supabase.storage.from(item.bucket).download(item.path);if(error)continue;const buffer=await data.arrayBuffer();const digest=await crypto.subtle.digest('SHA-256',buffer);const hash=[...new Uint8Array(digest)].map(byte=>byte.toString(16).padStart(2,'0')).join('');if(!hashes.has(hash))hashes.set(hash,[]);hashes.get(hash).push({...item,hash});}catch(error){console.warn('Duplicate scan skipped:',item.name,error);}}}
+  await Promise.all(Array.from({length:Math.min(2,candidates.length)},()=>worker()));
+  state.v20DuplicateGroups=[...hashes.values()].filter(group=>group.length>1).map(group=>({hash:group[0].hash,sizeBytes:group[0].size,count:group.length,files:group.map(({hash,...file})=>file)}));
+  return state.v20DuplicateGroups;
+}
+const v20StorageAnalyzeBase=analyzeStorageWithAIV172;
+analyzeStorageWithAIV172=async function(){
+  try{toast('Memeriksa kandidat duplikat dengan hash lokal...','info',2200);await v20AnalyzeExactDuplicates();}
+  catch(error){console.warn('Duplicate intelligence unavailable:',error);state.v20DuplicateGroups=[];}
+  return v20StorageAnalyzeBase();
+};
+
 async function requestCloudAssistantV172(prompt, context, history=[]) {
   const {data,error}=await state.supabase.auth.getSession();if(error||!data?.session?.access_token)throw new Error("Sesi login tidak tersedia. Silakan login ulang.");
   const response=await fetch("/api/assistant",{method:"POST",headers:{"Content-Type":"application/json",Authorization:`Bearer ${data.session.access_token}`},body:JSON.stringify({prompt,context,history})});
@@ -5005,3 +5041,412 @@ if (typeof MutationObserver !== "undefined") {
   });
   liquidSelectObserverV192.observe(document.body, { childList: true, characterData: true, subtree: true });
 }
+
+
+/* ============================== CLOUD-IN v2.0.0 ==============================
+   Data safety, backup/restore, version history, global search, offline sync,
+   finance extensions, device/MFA controls, dashboard widgets, and AI companion cues.
+   This layer extends v1.11.0; it never replaces the existing Supabase client or RLS model.
+============================================================================= */
+Object.assign(state, {
+  v20BackupBusy:false, v20SearchBusy:false, v20OfflineBusy:false,
+  v20RecurringRules:[], v20Liabilities:[], v20Devices:[], v20Activity:[],
+  v20SyncConflicts:[], v20DashboardPrefs:JSON.parse(localStorage.getItem('cloudin-dashboard-widgets')||'null')||{finance:true,storage:true,recent:true,ai:true},
+  v20SearchResults:[], v20SearchReturnView:null, v20DuplicateGroups:[]
+});
+
+const V20_TABLES = [
+  'notes','note_attachments','albums','photos','private_vault_settings',
+  'finance_wallets','finance_transactions','finance_budgets','finance_goals','finance_categories',
+  'finance_recurring_rules','finance_liabilities','finance_recurring_runs','note_versions',
+  'cloudin_activity_logs','cloudin_devices'
+];
+const V20_SENSITIVE_NOTE_RE = /(password|kata sandi|sandi|pin|token|api.?key|secret|credential|recovery key)/i;
+const V20_RUDE_WORDS = ['anjing','asu','bangsat','kontol','memek','pepek','ngentot','bajingan','goblok','tolol','kampret','brengsek','jancuk','monyet'];
+const V20_MOODS = {
+  sedih:'sad',marah:'angry',kesal:'angry',bahagia:'joyful',senang:'joyful',ceria:'excited',ramah:'friendly',bersahabat:'friendly',penasaran:'curious',berpikir:'thinking',terkejut:'surprised',kaget:'surprised',bingung:'confused',mengantuk:'sleepy',ngantuk:'sleepy',tenang:'calm',suka:'love',cinta:'love',merayakan:'celebrating',berkedip:'wink',bercanda:'wink',netral:'neutral'
+};
+
+function v20NowIso(){return new Date().toISOString();}
+function v20SafeLabel(value){return String(value||'').replace(/[<>]/g,'').slice(0,120);}
+function v20DeviceLabel(){const ua=navigator.userAgent||'';if(/Android/i.test(ua))return /Chrome/i.test(ua)?'Android · Chrome':'Android';if(/iPhone|iPad/i.test(ua))return /CriOS/i.test(ua)?'iOS · Chrome':'iOS · Safari';if(/Windows/i.test(ua))return 'Windows';if(/Mac OS/i.test(ua))return 'macOS';return 'Browser';}
+function v20Idb(){return new Promise((resolve,reject)=>{const req=indexedDB.open('cloudin-v20-offline',1);req.onupgradeneeded=()=>{const db=req.result;if(!db.objectStoreNames.contains('notes'))db.createObjectStore('notes',{keyPath:'id'});if(!db.objectStoreNames.contains('queue'))db.createObjectStore('queue',{keyPath:'id'});if(!db.objectStoreNames.contains('conflicts'))db.createObjectStore('conflicts',{keyPath:'id'});};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
+async function v20IdbAction(store,mode,action){const db=await v20Idb();return new Promise((resolve,reject)=>{const tx=db.transaction(store,mode);const os=tx.objectStore(store);let req;try{req=action(os);}catch(e){reject(e);return;}if(req){req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);}else{tx.oncomplete=()=>resolve(true);tx.onerror=()=>reject(tx.error);}});}
+async function v20IdbPut(store,value){return v20IdbAction(store,'readwrite',os=>os.put(value));}
+async function v20IdbGetAll(store){return (await v20IdbAction(store,'readonly',os=>os.getAll()))||[];}
+async function v20IdbDelete(store,id){return v20IdbAction(store,'readwrite',os=>os.delete(id));}
+async function v20CacheNotes(rows){try{const db=await v20Idb();await new Promise((resolve,reject)=>{const tx=db.transaction('notes','readwrite');const os=tx.objectStore('notes');for(const row of rows||[])os.put(row);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});}catch(e){console.warn('Offline notes cache:',e);}}
+async function v20QueueNote(note,baseUpdatedAt=null){
+  const row={...note,owner_id:state.user.id,updated_at:v20NowIso(),_offline_pending:true};
+  await v20IdbPut('notes',row);
+  await v20IdbPut('queue',{id:row.id,note:row,baseUpdatedAt:baseUpdatedAt||null,queuedAt:v20NowIso()});
+  state.notes=state.notes.filter(n=>n.id!==row.id);state.notes.unshift(row);
+  const status=$('#connectionLabel');if(status)status.textContent='Tersimpan lokal';
+  return row;
+}
+async function v20SyncOfflineNotes(){
+  if(!state.user||!state.supabase||!navigator.onLine||state.v20OfflineBusy)return;
+  state.v20OfflineBusy=true;
+  try{
+    const queue=await v20IdbGetAll('queue');
+    for(const entry of queue){
+      const note=entry.note;
+      const {data:remote,error:readError}=await state.supabase.from('notes').select('*').eq('id',note.id).maybeSingle();
+      if(readError)throw readError;
+      if(remote&&entry.baseUpdatedAt&&new Date(remote.updated_at)>new Date(entry.baseUpdatedAt)&&
+         (remote.title!==note.title||remote.body_html!==note.body_html)){
+        const conflict={id:note.id,note,remote,detectedAt:v20NowIso()};
+        await v20IdbPut('conflicts',conflict);state.v20SyncConflicts.push(conflict);continue;
+      }
+      const payload={...note};delete payload._offline_pending;
+      const {error}=await state.supabase.from('notes').upsert(payload,{onConflict:'id'});
+      if(error)throw error;
+      await v20IdbDelete('queue',entry.id);await v20IdbPut('notes',{...payload,_offline_pending:false});
+    }
+    const conflicts=await v20IdbGetAll('conflicts');state.v20SyncConflicts=conflicts;
+    if(queue.length&&!conflicts.length){toast('Perubahan offline berhasil disinkronkan.');await v20LoadNotesBase();}
+    if(conflicts.length)toast(`${conflicts.length} konflik sinkronisasi perlu ditinjau.`,'warning',6500);
+    const label=$('#connectionLabel');if(label)label.textContent=conflicts.length?'Perlu ditinjau':'Online';
+  }catch(error){console.warn('Offline sync:',error);toast('Sinkronisasi belum selesai. Perubahan lokal tetap disimpan.','warning');}
+  finally{state.v20OfflineBusy=false;}
+}
+async function v20LoadNotesBase(){
+  const rows=await fetchAllCloudRows(()=>state.supabase.from('notes').select('*').order('updated_at',{ascending:false}),500);
+  state.notes=rows;await v20CacheNotes(rows);renderNotes();return rows;
+}
+const v20LoadNotesOriginal=loadNotes;
+loadNotes=async function(){
+  if(!state.supabase||!state.user)return;
+  if(!navigator.onLine){const cached=await v20IdbGetAll('notes');state.notes=cached.filter(n=>n.owner_id===state.user.id);renderNotes();toast('Mode offline: menampilkan catatan tersimpan di perangkat.','warning');return;}
+  try{return await v20LoadNotesBase();}
+  catch(error){console.warn(error);const cached=await v20IdbGetAll('notes');if(cached.length){state.notes=cached.filter(n=>n.owner_id===state.user.id);renderNotes();toast('Cloud tidak terjangkau. Menampilkan cache lokal.','warning');}else await v20LoadNotesOriginal();}
+};
+const v20SaveEditorOriginal=saveEditorContent;
+saveEditorContent=async function(publish=false,silent=false){
+  if(!state.editor||state.editorSaving)return;
+  const title=$('#editorTitle')?.value.trim()||'';
+  const body=sanitizeHTML($('#editorContent')?.innerHTML||'');
+  const base=state.editor.updated_at||state.editor.created_at||null;
+  const payload={...state.editor,title,body_html:body,updated_at:v20NowIso(),...(publish?{is_draft:false}:{})};
+  if(!navigator.onLine){state.editor=await v20QueueNote(payload,base);setEditorStatus('Disimpan di perangkat · menunggu sinkronisasi');if(!silent)toast('Catatan disimpan offline dan akan disinkronkan saat online.','warning');return true;}
+  let result=false;
+  try{result=await v20SaveEditorOriginal(publish,silent);}
+  catch(error){if(!navigator.onLine||/failed to fetch|network|timeout|load failed/i.test(String(error?.message||error))){state.editor=await v20QueueNote(payload,base);setEditorStatus('Disimpan di perangkat · menunggu sinkronisasi');if(!silent)toast('Jaringan terputus. Catatan disimpan lokal dan menunggu sinkronisasi.','warning');return true;}throw error;}
+  if(result){await v20CacheNotes(state.notes);}
+  else if(!navigator.onLine){state.editor=await v20QueueNote(payload,base);setEditorStatus('Disimpan di perangkat · menunggu sinkronisasi');return true;}
+  return result;
+};
+const v20CreateNoteOriginal=createNote;
+createNote=async function(){
+  if(!state.user)return;
+  if(!navigator.onLine){const now=v20NowIso();const local={id:crypto.randomUUID(),owner_id:state.user.id,title:'',body_html:'',is_draft:true,is_pinned:false,is_archived:false,deleted_at:null,tags:[],created_at:now,updated_at:now,_offline_pending:true};await v20QueueNote(local,null);await openEditor(local.id);return;}
+  const result=await v20CreateNoteOriginal();await v20CacheNotes(state.notes);return result;
+};
+window.addEventListener('online',()=>{if(state.user)void v20SyncOfflineNotes();});
+
+
+const v20LoadPhotoDaysBase=loadPhotoDays;
+loadPhotoDays=async function(){
+  await v20LoadPhotoDaysBase();
+  if(state.currentAlbum&&!state.privateGallery&&state.supabase){
+    const rows=await fetchAllCloudRows(()=>state.supabase.from('photos').select('day_key').eq('album_id',state.currentAlbum.id).eq('is_encrypted',false).is('deleted_at',null).eq('is_archived',false),500);
+    state.v20AlbumPhotoDays=rows; if(state.activeView==='gallery')renderGallery();
+  } else state.v20AlbumPhotoDays=[];
+};
+const v20LoadDayPhotosBase=loadDayPhotos;
+loadDayPhotos=async function(reset=false){
+  if(!state.currentAlbum||state.privateGallery)return v20LoadDayPhotosBase(reset);
+  if(reset){state.dayPhotos=[];state.dayPage=0;$('#galleryContainer').innerHTML='<div class="loading-state"><span class="loader"></span><p>Membuka album...</p></div>';}
+  const from=state.dayPage*120;const {data,error}=await state.supabase.from('photos').select('*').eq('day_key',state.galleryDay).eq('album_id',state.currentAlbum.id).eq('is_encrypted',false).is('deleted_at',null).eq('is_archived',false).order('taken_at',{ascending:false}).range(from,from+119);
+  if(error)return toast(`Album gagal dimuat: ${error.message}`,'error');const rows=data||[];
+  if(rows.length){const {data:signed,error:signedError}=await state.supabase.storage.from('cloud-photos').createSignedUrls(rows.map(row=>row.object_path),3600);if(signedError)console.warn(signedError.message);rows.forEach((row,index)=>row.signedUrl=signed?.[index]?.signedUrl||'');state.dayPhotos.push(...rows);}
+  state.dayHasMore=rows.length===120;renderDayDetail();
+};
+
+/* Note Version History is captured server-side by the v2 migration trigger. */
+async function v20OpenNoteHistory(noteId){
+  const {data,error}=await state.supabase.from('note_versions').select('*').eq('note_id',noteId).order('created_at',{ascending:false}).limit(50);
+  if(error)return toast(`Riwayat versi belum tersedia: ${error.message}`,'error');
+  const rows=data||[];
+  setModal(`<div class="modal-head"><div><span class="eyebrow">VERSION HISTORY</span><h2>Riwayat catatan</h2><p>${rows.length} versi sebelumnya</p></div><button class="modal-close" data-action="close-modal">×</button></div><div class="modal-body v20-history-list">${rows.map(row=>`<article class="v20-history-row"><div><b>${escapeHTML(row.title||'Tanpa judul')}</b><small>${escapeHTML(formatDate(row.created_at,{hour:'2-digit',minute:'2-digit'}))} · ${row.is_draft?'Draf':'Catatan'}</small><p>${escapeHTML(stripHTML(row.body_html||'').slice(0,150))}</p></div><button class="secondary-button liquid" data-action="v20-restore-version" data-version-id="${escapeHTML(row.id)}" data-note-id="${escapeHTML(noteId)}">Pulihkan</button></article>`).join('')||'<p class="muted">Belum ada perubahan sebelumnya. Versi akan tercatat ketika catatan diedit setelah migrasi v2.0.</p>'}</div>`, 'v20-history-modal');
+}
+const v20RenderEditorOriginal=renderEditor;
+renderEditor=function(){v20RenderEditorOriginal();const foot=$('#modalRoot .modal-foot .editor-actions');if(foot&&!foot.querySelector('[data-action="v20-note-history"]')){const btn=document.createElement('button');btn.className='editor-action';btn.dataset.action='v20-note-history';btn.innerHTML=`${iconMarkup('history')} <span>Riwayat</span>`;foot.prepend(btn);}};
+
+/* Global search spans user-owned, non-Vault app data. */
+function v20OpenGlobalSearch(){
+  setModal(`<div class="modal-head"><div><span class="eyebrow">GLOBAL SEARCH</span><h2>Cari di Cloud-in</h2><p>Catatan, foto, video, album, dan transaksi.</p></div><button class="modal-close" data-action="close-modal">×</button></div><div class="modal-body"><label class="v20-search-box"><span>${iconMarkup('search')}</span><input id="v20GlobalSearchInput" type="search" autocomplete="off" placeholder="Cari apa saja di Cloud-in..."></label><div id="v20SearchResults" class="v20-search-results"><div class="empty-state"><h3>Mulai mencari</h3><p>Ketik judul, nama file, album, atau transaksi.</p></div></div></div>`, 'v20-search-modal');
+  const input=$('#v20GlobalSearchInput');input?.focus();
+  let timer;
+  input?.addEventListener('input',()=>{clearTimeout(timer);timer=setTimeout(()=>v20RunGlobalSearch(input.value),220);});
+}
+async function v20RunGlobalSearch(query){
+  const root=$('#v20SearchResults');const q=String(query||'').trim();if(!root)return;if(q.length<2){root.innerHTML='<p class="muted">Masukkan minimal dua karakter.</p>';return;}
+  if(state.v20SearchBusy)return;state.v20SearchBusy=true;root.innerHTML='<div class="loading-state"><span class="loader"></span><p>Mencari di seluruh ruang...</p></div>';
+  try{
+    const escaped=q.replace(/[,%()]/g,' ');
+    const [notes,media,albums,txs]=await Promise.all([
+      state.supabase.from('notes').select('id,title,body_html,updated_at,is_archived,deleted_at').or(`title.ilike.%${escaped}%,body_html.ilike.%${escaped}%`).limit(20),
+      state.supabase.from('photos').select('id,file_name,media_type,day_key,size_bytes,is_archived,deleted_at,is_encrypted').ilike('file_name',`%${escaped}%`).eq('is_encrypted',false).limit(20),
+      state.supabase.from('albums').select('id,name,media_type,is_archived,deleted_at,is_encrypted').ilike('name',`%${escaped}%`).eq('is_encrypted',false).limit(20),
+      state.supabase.from('finance_transactions').select('id,title,category,amount,type,transaction_at').or(`title.ilike.%${escaped}%,category.ilike.%${escaped}%,note.ilike.%${escaped}%`).limit(20)
+    ]);
+    for(const [name,r] of [['Catatan',notes],['Media',media],['Album',albums],['Keuangan',txs]])if(r.error&&!/does not exist|schema cache/i.test(r.error.message))console.warn(`Global search ${name}:`,r.error.message);
+    const groups=[['Catatan',notes.data||[],'notes'],['Foto & video',media.data||[],'media'],['Album',albums.data||[],'albums'],['Transaksi',txs.data||[],'finance']];
+    const total=groups.reduce((n,g)=>n+g[1].length,0);
+    root.innerHTML=total?groups.filter(g=>g[1].length).map(([label,rows,type])=>`<section class="v20-search-group"><h3>${label} <small>${rows.length}</small></h3>${rows.map(row=>{const title=type==='notes'?row.title||'Catatan tanpa judul':type==='media'?row.file_name:type==='albums'?row.name:row.title;const sub=type==='notes'?`${row.is_archived?'Arsip · ':row.is_pinned?'Disematkan · ':''}${stripHTML(row.body_html||'').slice(0,90)}`:type==='media'?`${row.media_type==='video'?'Video':'Foto'}${row.is_archived?' · Arsip':row.is_pinned?' · Disematkan':''} · ${humanSize(row.size_bytes)} · ${dateShort(row.day_key)}`:type==='albums'?row.media_type:'Transaksi · '+rupiah(row.amount);return `<button class="v20-search-result liquid" data-action="v20-search-open" data-kind="${type}" data-id="${escapeHTML(row.id)}"><span>${type==='notes'?iconMarkup('note'):type==='media'?iconMarkup(row.media_type==='video'?'video':'image'):type==='albums'?iconMarkup('folder'):iconMarkup('wallet')}</span><span><b>${escapeHTML(title)}</b><small>${escapeHTML(sub||'')}</small></span>${iconMarkup('chevronRight')}</button>`;}).join('')}</section>`).join(''):`<div class="empty-state"><h3>Tidak ditemukan</h3><p>Tidak ada hasil cocok untuk “${escapeHTML(q)}”.</p></div>`;
+  }catch(error){root.innerHTML=`<p class="muted">Pencarian gagal: ${escapeHTML(error.message)}</p>`;}
+  finally{state.v20SearchBusy=false;}
+}
+
+/* Backup Center: explicit user-triggered ZIP exports; restore is a non-destructive merge. */
+async function v20ZipLibrary(){const mod=await import('https://cdn.jsdelivr.net/npm/jszip@3.10.1/+esm');return mod.default;}
+async function v20CollectBackupData(){
+  const tables={};
+  for(const table of V20_TABLES){try{tables[table]=await fetchAllCloudRows(()=>state.supabase.from(table).select('*'),500,table==='private_vault_settings'?'owner_id':'id');}catch(error){if(/does not exist|schema cache/i.test(error.message)){tables[table]=[];continue;}throw new Error(`Gagal membaca ${table}: ${error.message}`);}}
+  return {format:'cloudin-backup',version:2,createdAt:v20NowIso(),ownerId:state.user.id,appVersion:'2.0.0',tables};
+}
+async function v20BuildBackupZip(onProgress=()=>{}){
+  const JSZip=await v20ZipLibrary();const zip=new JSZip();
+  const data=await v20CollectBackupData();zip.file('backup.json',JSON.stringify(data));
+  const objectMap=new Map();
+  for(const row of data.tables.photos||[]){if(row.object_path)objectMap.set(`${row.bucket_id||'cloud-media'}|${row.object_path}`,{bucket:row.bucket_id||'cloud-media',path:row.object_path,kind:'media'});}
+  for(const row of data.tables.note_attachments||[]){if(row.object_path)objectMap.set(`note-attachments|${row.object_path}`,{bucket:'note-attachments',path:row.object_path,kind:'attachment'});}
+  for(const row of data.tables.finance_categories||[]){if(String(row.icon||'').startsWith('custom:')){const path=row.icon.slice(7);objectMap.set(`finance-category-icons|${path}`,{bucket:'finance-category-icons',path,kind:'finance_category_icon'});}}
+  const objects=[...objectMap.values()];let completed=0;const manifest=[];
+  for(const object of objects){
+    try{const {data:blob,error}=await state.supabase.storage.from(object.bucket).download(object.path);if(error)throw error;const archivePath=`objects/${object.bucket}/${object.path}`;zip.file(archivePath,blob);manifest.push({bucket:object.bucket,path:object.path,archivePath,kind:object.kind,size:blob.size});}
+    catch(error){manifest.push({bucket:object.bucket,path:object.path,kind:object.kind,missing:true,error:String(error.message||error)});}
+    completed++;onProgress(objects.length?completed/objects.length:1,completed,objects.length);
+  }
+  const preferences={theme:localStorage.getItem('cloudin-theme'),language:localStorage.getItem('cloudin-language'),deviceMode:localStorage.getItem('cloudin-device'),dashboardWidgets:localStorage.getItem('cloudin-dashboard-widgets')};
+  zip.file('preferences.json',JSON.stringify(preferences,null,2));
+  zip.file('objects-manifest.json',JSON.stringify(manifest,null,2));
+  zip.file('README.txt',`Cloud-in Backup v2\nDibuat: ${data.createdAt}\nPemilik: ${data.ownerId}\nBackup mencakup metadata dan objek Storage yang berhasil diunduh. Objek Private Vault tetap disalin sebagai ciphertext; file tidak didekripsi. Pemulihan menggunakan mode merge dan tidak menghapus data yang lebih baru. Objek yang gagal diunduh ditandai pada objects-manifest.json.`);
+  const blob=await zip.generateAsync({type:'blob',compression:'DEFLATE',compressionOptions:{level:5}},meta=>onProgress(meta.percent/100,completed,objects.length));
+  return {blob,data,manifest};
+}
+async function v20ExportBackup(){
+  if(state.v20BackupBusy)return;state.v20BackupBusy=true;
+  try{setProgressDialog('Menyiapkan backup','Mengumpulkan data dan file...','File Vault disalin sebagai ciphertext dan tidak didekripsi.');const result=await v20BuildBackupZip((pct,done,total)=>updateProgressDialog(Math.round(pct*100),'Membuat backup',`${done}/${total} objek diproses.`,false));triggerDownload(result.blob,`cloud-in-backup-${new Date().toISOString().replace(/[:.]/g,'-')}.zip`);updateProgressDialog(100,'Backup berhasil dibuat',`${result.data.tables.notes?.length||0} catatan · ${result.data.tables.photos?.length||0} media.`,true);await v20LogActivity('backup.export','backup',null,'Backup ZIP diekspor',{bytes:result.blob.size});}
+  catch(error){console.error(error);updateProgressDialog(100,'Backup gagal',error.message||'Terjadi kesalahan saat membuat backup.',false,true);}
+  finally{state.v20BackupBusy=false;}
+}
+async function v20UploadCloudBackup(){
+  if(state.v20BackupBusy)return;state.v20BackupBusy=true;
+  try{setProgressDialog('Menyimpan backup cloud','Mengumpulkan data dan file...','Backup disimpan pada bucket private milik akun.');const result=await v20BuildBackupZip((pct,done,total)=>updateProgressDialog(Math.round(pct*80),'Menyiapkan backup',`${done}/${total} objek diproses.`,false));const path=`${state.user.id}/backups/${Date.now()}_cloud-in-v2.zip`;const {error}=await state.supabase.storage.from('cloud-backups').upload(path,result.blob,{upsert:false,contentType:'application/zip'});if(error)throw error;const {error:logError}=await state.supabase.from('cloudin_backups').insert({owner_id:state.user.id,object_path:path,size_bytes:result.blob.size,record_count:Object.values(result.data.tables).reduce((n,a)=>n+(a?.length||0),0),created_at:v20NowIso()});if(logError)throw logError;updateProgressDialog(100,'Backup cloud berhasil',`Disimpan secara privat · ${humanSize(result.blob.size)}`,true);await v20LogActivity('backup.cloud','backup',path,'Backup cloud dibuat',{bytes:result.blob.size});return true;}
+  catch(error){updateProgressDialog(100,'Backup cloud gagal',error.message||'Pastikan migrasi v2.0 sudah dijalankan.',false,true);return false;}
+  finally{state.v20BackupBusy=false;}
+}
+async function v20RestoreBackupFile(file){
+  if(!file||file.size>1024*1024*1024)return toast('Pilih backup ZIP yang valid (maksimal 1 GB).','error');
+  const ok=await confirmDialog('Pulihkan backup Cloud-in?','Pemulihan menggunakan mode MERGE: data backup akan digabung atau memperbarui item dengan ID sama. Data baru yang tidak ada di backup tidak dihapus.','Pulihkan backup');if(!ok)return;
+  setProgressDialog('Memeriksa backup','Membaca arsip...','Belum ada data yang diubah.');
+  try{
+    const JSZip=await v20ZipLibrary();const zip=await JSZip.loadAsync(file);const dataFile=zip.file('backup.json');if(!dataFile)throw new Error('File backup.json tidak ditemukan.');const backup=JSON.parse(await dataFile.async('string'));
+    if(backup.format!=='cloudin-backup'||!backup.tables||Number(backup.version)!==2)throw new Error('Format backup tidak didukung.');
+    if(backup.ownerId!==state.user.id)throw new Error('Backup ini dibuat oleh akun Cloud-in yang berbeda. Masuk menggunakan akun asal untuk memulihkannya.');
+    const tables=backup.tables;const manifest=zip.file('objects-manifest.json')?JSON.parse(await zip.file('objects-manifest.json').async('string')):[];
+    const missingObjects=new Set(manifest.filter(x=>x.missing).map(x=>`${x.bucket}|${x.path}`));
+    const missingCount=missingObjects.size;
+    if(missingCount){
+      tables.photos=(tables.photos||[]).filter(row=>!missingObjects.has(`${row.bucket_id||'cloud-media'}|${row.object_path}`));
+      tables.note_attachments=(tables.note_attachments||[]).filter(row=>!missingObjects.has(`note-attachments|${row.object_path}`));
+      for(const row of tables.finance_categories||[])if(String(row.icon||'').startsWith('custom:')&&missingObjects.has(`finance-category-icons|${row.icon.slice(7)}`))row.icon='wallet';
+    }
+    const manifestMap=new Map(manifest.filter(x=>x.archivePath&&!x.missing).map(x=>[`${x.bucket}|${x.path}`,x]));
+    const pathMap=new Map();
+    const objectRows=[];
+    for(const row of tables.photos||[])if(row.object_path)objectRows.push({bucket:row.bucket_id||'cloud-media',path:row.object_path,row,field:'object_path'});
+    for(const row of tables.note_attachments||[])if(row.object_path)objectRows.push({bucket:'note-attachments',path:row.object_path,row,field:'object_path'});
+    for(const row of tables.finance_categories||[])if(String(row.icon||'').startsWith('custom:'))objectRows.push({bucket:'finance-category-icons',path:row.icon.slice(7),row,field:'icon'});
+    let objectDone=0;
+    for(const item of objectRows){
+      const found=manifestMap.get(`${item.bucket}|${item.path}`);
+      if(found){
+        const entry=zip.file(found.archivePath);
+        if(entry){
+          const blob=await entry.async('blob');
+          const oldPrefix=`${backup.ownerId}/`;
+          const targetPath=item.path.startsWith(oldPrefix)?`${state.user.id}/${item.path.slice(oldPrefix.length)}`:item.path;
+          const {error}=await state.supabase.storage.from(item.bucket).upload(targetPath,blob,{upsert:true,contentType:blob.type||item.row.mime_type||'application/octet-stream'});
+          if(error)throw new Error(`Storage ${item.bucket}: ${error.message}`);
+          pathMap.set(`${item.bucket}|${item.path}`,targetPath);
+          item.row[item.field]=item.field==='icon'?`custom:${targetPath}`:targetPath;
+        }
+      }
+      objectDone++;updateProgressDialog(Math.round(objectDone/Math.max(1,objectRows.length)*25),'Memulihkan file',`${objectDone}/${objectRows.length} objek`,false);
+    }
+    const ordered=['albums','notes','private_vault_settings','finance_wallets','finance_categories','finance_budgets','finance_goals','finance_transactions','finance_recurring_rules','finance_liabilities','photos','note_attachments','note_versions','finance_recurring_runs','cloudin_devices','cloudin_activity_logs'];
+    let done=0;
+    for(const table of ordered){
+      const rows=tables[table]||[];
+      if(rows.length){
+        const payload=rows.map(row=>({...row,owner_id:state.user.id}));
+        let conflict='id';let ignoreDuplicates=false;
+        if(table==='private_vault_settings')conflict='owner_id';
+        if(table==='cloudin_devices')conflict='owner_id,device_id';
+        if(table==='finance_recurring_runs'){conflict='rule_id,occurrence_date';ignoreDuplicates=true;}
+        const {error}=await state.supabase.from(table).upsert(payload,{onConflict:conflict,ignoreDuplicates});
+        if(error&&!/does not exist|schema cache/i.test(error.message))throw new Error(`${table}: ${error.message}`);
+      }
+      done++;updateProgressDialog(25+Math.round(done/ordered.length*70),'Memulihkan data',`${table} selesai`,false);
+    }
+    const prefsFile=zip.file('preferences.json');
+    if(prefsFile){const prefs=JSON.parse(await prefsFile.async('string'));if(prefs.theme){localStorage.setItem('cloudin-theme',prefs.theme);setTheme(prefs.theme);}if(prefs.language){setCloudinLanguageV190(prefs.language);renderSettings();}if(prefs.deviceMode){localStorage.setItem('cloudin-device',prefs.deviceMode);state.deviceMode=prefs.deviceMode;applyDeviceMode(prefs.deviceMode);}if(prefs.dashboardWidgets)localStorage.setItem('cloudin-dashboard-widgets',prefs.dashboardWidgets);}
+    await Promise.all([loadNotes(),loadAlbums(),loadAllMedia(),loadFinanceData()]);await refreshStorageStats();updateProgressDialog(100,'Pemulihan selesai',`Data digabungkan. ${missingCount?`${missingCount} objek yang gagal masuk backup dilewati agar tidak membuat file rusak. `:''}Data lain yang tidak terdapat di backup tetap dipertahankan.`,true);await v20LogActivity('backup.restore','backup',null,'Backup dipulihkan',{sourceCreatedAt:backup.createdAt,objectsRestored:objectDone});
+  }catch(error){updateProgressDialog(100,'Pemulihan gagal',error.message||'Backup tidak dapat dipulihkan.',false,true);}
+}
+async function v20OpenBackupCenter(){
+  let history=[];try{const {data,error}=await state.supabase.from('cloudin_backups').select('*').order('created_at',{ascending:false}).limit(20);if(!error)history=data||[];}catch{}
+  setModal(`<div class="modal-head"><div><span class="eyebrow">BACKUP & RESTORE CENTER</span><h2>Pusat pencadangan</h2><p>Export dan pulihkan data Cloud-in secara aman.</p></div><button class="modal-close" data-action="close-modal">×</button></div><div class="modal-body v20-backup-center"><div class="v20-backup-info"><b>Backup lengkap v2</b><p>Catatan, lampiran, album, foto/video, Vault terenkripsi, dompet, transaksi, kategori, anggaran, target, dan konfigurasi terkait.</p><small>Restore memakai mode merge. Data yang tidak ada di backup tidak dihapus.</small></div><button class="primary-button liquid" data-action="v20-backup-export">${iconMarkup('download')} Unduh backup ZIP</button><button class="secondary-button liquid" data-action="v20-backup-cloud">${iconMarkup('cloud')} Simpan backup ke cloud</button><label class="secondary-button liquid v20-file-label">${iconMarkup('upload')} Pulihkan dari ZIP<input id="v20RestoreInput" type="file" accept=".zip,application/zip" hidden></label><label class="v20-auto-backup"><input id="v20AutoBackupToggle" type="checkbox" ${localStorage.getItem('cloudin-auto-backup')==='true'?'checked':''}><span><b>Backup otomatis harian</b><small>Berjalan saat aplikasi dibuka dan koneksi tersedia, bukan ketika browser sepenuhnya tertutup.</small></span></label><div class="v20-cloud-backups"><h3>Backup cloud terbaru</h3>${history.map(row=>`<div class="v20-backup-row"><span>${iconMarkup('fileArchive')}</span><div><b>${escapeHTML(formatDate(row.created_at,{hour:'2-digit',minute:'2-digit'}))}</b><small>${humanSize(row.size_bytes)} · ${Number(row.record_count||0)} record</small></div><button class="icon-button liquid" data-action="v20-backup-download" data-path="${escapeHTML(row.object_path)}" aria-label="Unduh backup">${iconMarkup('download')}</button></div>`).join('')||'<p class="muted">Belum ada backup cloud.</p>'}</div></div>`, 'v20-backup-modal');
+  $('#v20RestoreInput')?.addEventListener('change',event=>{const file=event.target.files?.[0];if(file)void v20RestoreBackupFile(file);});
+  $('#v20AutoBackupToggle')?.addEventListener('change',event=>{localStorage.setItem('cloudin-auto-backup',String(event.target.checked));toast(event.target.checked?'Backup otomatis aktif saat aplikasi dibuka.':'Backup otomatis dinonaktifkan.');});
+}
+async function v20DownloadCloudBackup(path){const {data,error}=await state.supabase.storage.from('cloud-backups').download(path);if(error)return toast(error.message,'error');triggerDownload(data,path.split('/').pop()||'cloud-in-backup.zip');}
+async function v20MaybeAutoBackup(){
+  if(localStorage.getItem('cloudin-auto-backup')!=='true'||!navigator.onLine||!state.user||state.v20BackupBusy)return;
+  const last=Number(localStorage.getItem('cloudin-auto-backup-last')||0);if(Date.now()-last<24*60*60*1000)return;
+  const uploaded=await v20UploadCloudBackup();if(uploaded)localStorage.setItem('cloudin-auto-backup-last',String(Date.now()));
+}
+
+/* Security: register this browser, show activity, support Supabase Auth TOTP MFA, and global sign-out. */
+async function v20LogActivity(action,entityType=null,entityId=null,summary='',metadata={}){
+  if(!state.user||!state.supabase)return;
+  try{await state.supabase.from('cloudin_activity_logs').insert({owner_id:state.user.id,action,entity_type:entityType,entity_id:entityId,summary:String(summary).slice(0,240),metadata});}catch(error){console.warn('Activity log:',error);}
+}
+async function v20RegisterDevice(){
+  const key='cloudin-device-id';let deviceId=localStorage.getItem(key);if(!deviceId){deviceId=crypto.randomUUID();localStorage.setItem(key,deviceId);}
+  const payload={owner_id:state.user.id,device_id:deviceId,device_name:v20DeviceLabel(),user_agent:(navigator.userAgent||'').slice(0,300),last_seen_at:v20NowIso()};
+  const {error}=await state.supabase.from('cloudin_devices').upsert(payload,{onConflict:'owner_id,device_id'});if(error&&!/does not exist|schema cache/i.test(error.message))console.warn('Device registry:',error.message);
+}
+async function v20OpenSecurityCenter(){
+  const factors=await state.supabase.auth.mfa.listFactors().catch(()=>({data:{all:[]}}));
+  const mfa=(factors.data?.totp||[]).filter(x=>x.status==='verified');
+  const {data:devices}=await state.supabase.from('cloudin_devices').select('*').order('last_seen_at',{ascending:false}).limit(20);
+  const {data:logs}=await state.supabase.from('cloudin_activity_logs').select('*').order('created_at',{ascending:false}).limit(25);
+  setModal(`<div class="modal-head"><div><span class="eyebrow">ACCOUNT SECURITY</span><h2>Keamanan akun</h2><p>Perangkat terdaftar, MFA, dan aktivitas.</p></div><button class="modal-close" data-action="close-modal">×</button></div><div class="modal-body v20-security-center"><section><h3>Autentikasi dua langkah</h3><p>${mfa.length?'MFA TOTP aktif.':'MFA belum diaktifkan.'}</p><button class="secondary-button liquid" data-action="v20-mfa-toggle">${mfa.length?'Kelola faktor MFA':'Aktifkan MFA TOTP'}</button></section><section><h3>Perangkat terdaftar</h3>${(devices||[]).map(d=>`<div class="v20-device-row"><span>${iconMarkup('monitorSmartphone')}</span><div><b>${escapeHTML(d.device_name||'Browser')}</b><small>${escapeHTML(d.last_seen_at?formatDate(d.last_seen_at,{hour:'2-digit',minute:'2-digit'}):'')}</small></div><small>${d.device_id===localStorage.getItem('cloudin-device-id')?'Perangkat ini':''}</small></div>`).join('')||'<p class="muted">Belum ada riwayat perangkat. Jalankan migrasi v2.0.</p>'}</section><section><h3>Aktivitas terbaru</h3>${(logs||[]).map(log=>`<div class="v20-activity-row"><b>${escapeHTML(log.summary||log.action)}</b><small>${escapeHTML(formatDate(log.created_at,{hour:'2-digit',minute:'2-digit'}))}</small></div>`).join('')||'<p class="muted">Belum ada aktivitas tercatat.</p>'}</section><button class="danger-button liquid" data-action="v20-global-logout">Keluar dari semua perangkat</button><small class="muted">Logout global mengakhiri sesi Supabase pada semua perangkat yang menggunakan akun ini. Data cloud tidak dihapus.</small></div>`, 'v20-security-modal');
+}
+async function v20StartMfa(){
+  const {data,error}=await state.supabase.auth.mfa.enroll({factorType:'totp',friendlyName:`Cloud-in ${v20DeviceLabel()}`});
+  if(error)return toast(`MFA gagal dimulai: ${error.message}`,'error');
+  setModal(`<div class="modal-head"><div><span class="eyebrow">TWO-FACTOR AUTH</span><h2>Verifikasi authenticator</h2><p>Tambahkan faktor ini ke aplikasi authenticator.</p></div></div><div class="modal-body v20-mfa-enroll">${data.totp?.qr_code?`<img alt="QR code MFA" src="${data.totp.qr_code}">`:''}<p>Secret manual: <code>${escapeHTML(data.totp?.secret||'')}</code></p><label>Kode 6 digit<input id="v20MfaCode" inputmode="numeric" maxlength="6" pattern="[0-9]{6}"></label><button class="primary-button liquid" data-action="v20-mfa-verify" data-factor-id="${escapeHTML(data.id)}">Verifikasi dan aktifkan</button></div>`, 'v20-mfa-modal');
+}
+async function v20VerifyMfa(factorId){const code=$('#v20MfaCode')?.value.trim()||'';if(!/^\d{6}$/.test(code))return toast('Masukkan kode enam digit.','error');const challenge=await state.supabase.auth.mfa.challenge({factorId});if(challenge.error)return toast(challenge.error.message,'error');const verify=await state.supabase.auth.mfa.verify({factorId,challengeId:challenge.data.id,code});if(verify.error)return toast(verify.error.message,'error');toast('MFA berhasil diaktifkan.');await v20OpenSecurityCenter();}
+async function v20GlobalLogout(){const ok=await confirmDialog('Keluar dari semua perangkat?','Semua sesi login Supabase untuk akun ini akan diakhiri. Data cloud tetap tersimpan.','Keluar dari semua perangkat');if(!ok)return;await v20LogActivity('auth.global_signout','account',state.user.id,'Logout seluruh perangkat');const {error}=await state.supabase.auth.signOut({scope:'global'});if(error)toast(error.message,'error');}
+
+/* Finance v2: recurring entries, calendar, liabilities, and export tools. */
+FINANCE_PAGE_META_V172.recurring={title:'Transaksi berulang',subtitle:'Jadwal transaksi rutin dan pengingat jatuh tempo.'};
+FINANCE_PAGE_META_V172.liabilities={title:'Hutang & piutang',subtitle:'Pantau uang yang kamu pinjam atau pinjamkan.'};
+FINANCE_PAGE_META_V172.calendar={title:'Kalender keuangan',subtitle:'Lihat transaksi dan jadwal rutin berdasarkan tanggal.'};
+async function v20LoadFinanceExtras(){
+  if(!state.user||!state.supabase)return;
+  const [rec,liab]=await Promise.all([
+    state.supabase.from('finance_recurring_rules').select('*').order('next_run_on'),
+    state.supabase.from('finance_liabilities').select('*').order('due_date',{ascending:true,nullsFirst:false})
+  ]);
+  state.v20RecurringRules=rec.data||[];state.v20Liabilities=liab.data||[];
+  for(const [name,r] of [['transaksi berulang',rec],['hutang/piutang',liab]])if(r.error&&!/does not exist|schema cache/i.test(r.error.message))console.warn(name,r.error.message);
+}
+const v20LoadFinanceBase=loadFinanceData;
+loadFinanceData=async function(){await v20LoadFinanceBase();await v20LoadFinanceExtras();};
+function v20RenderRecurring(root){
+  root.innerHTML=`<div class="v20-finance-toolbar"><button class="primary-button liquid" data-action="v20-recurring-add">${iconMarkup('plus')} Tambah jadwal</button><p class="muted">Jadwal tidak otomatis membebankan dompet di latar belakang. Ketika jatuh tempo, kamu meninjau lalu menekan Catat transaksi agar tidak ada pemotongan tanpa persetujuan.</p></div><div class="v20-finance-list">${state.v20RecurringRules.map(row=>`<article class="finance-panel glass-panel v20-rule-row"><div><b>${escapeHTML(row.title)}</b><small>${escapeHTML(row.type==='income'?'Pemasukan':'Pengeluaran')} · ${escapeHTML(row.frequency)} · Berikutnya ${formatDate(row.next_run_on)}</small></div><strong>${rupiah(row.amount)}</strong><button class="secondary-button liquid" data-action="v20-recurring-run" data-id="${escapeHTML(row.id)}" ${row.is_active===false?'disabled':''}>Catat sekarang</button><button class="icon-button liquid" data-action="v20-recurring-delete" data-id="${escapeHTML(row.id)}" aria-label="Hapus jadwal">${iconMarkup('trash')}</button></article>`).join('')||'<p class="muted">Belum ada transaksi berulang.</p>'}</div>`;
+}
+function v20RecurringModal(){const wallets=(state.financeWallets||[]).map(w=>`<option value="${w.id}">${escapeHTML(w.name)}</option>`).join('');const cats=financeCategoriesForV172('expense');setModal(`<div class="modal-head"><div><span class="eyebrow">RECURRING RULE</span><h2>Jadwalkan transaksi</h2></div><button class="modal-close" data-action="close-modal">×</button></div><form id="v20RecurringForm" class="modal-body finance-form"><label>Nama transaksi</label><input id="v20RecurringTitle" required maxlength="100"><label>Jenis</label><select id="v20RecurringType"><option value="expense">Pengeluaran</option><option value="income">Pemasukan</option></select><label>Nominal (Rp)</label><input id="v20RecurringAmount" type="number" min="1" required><label>Kategori</label><select id="v20RecurringCategory">${cats.map(c=>`<option>${escapeHTML(c.name)}</option>`).join('')}</select><label>Dompet</label><select id="v20RecurringWallet">${wallets}</select><label>Frekuensi</label><select id="v20RecurringFrequency"><option value="weekly">Mingguan</option><option value="monthly" selected>Bulanan</option><option value="yearly">Tahunan</option></select><label>Jatuh tempo pertama</label><input id="v20RecurringDate" type="date" value="${new Date().toISOString().slice(0,10)}" required><div class="modal-foot"><span></span><button class="primary-button liquid">Simpan jadwal</button></div></form>`,'finance-modal');}
+function v20RenderLiabilities(root){root.innerHTML=`<div class="v20-finance-toolbar"><button class="primary-button liquid" data-action="v20-liability-add">${iconMarkup('plus')} Tambah hutang/piutang</button></div><div class="v20-finance-list">${state.v20Liabilities.map(row=>{const remaining=Math.max(0,Number(row.total_amount)-Number(row.paid_amount));return `<article class="finance-panel glass-panel v20-rule-row"><div><b>${escapeHTML(row.title)}</b><small>${row.kind==='debt'?'Hutang':'Piutang'} · ${escapeHTML(row.person||'Tanpa nama')} · ${row.due_date?formatDate(row.due_date):'Tanpa jatuh tempo'}</small><small>${rupiah(row.paid_amount)} dibayar dari ${rupiah(row.total_amount)}</small></div><strong>${rupiah(remaining)}</strong>${remaining>0?`<button class="secondary-button liquid" data-action="v20-liability-pay" data-id="${escapeHTML(row.id)}">Catat pembayaran</button>`:'<span class="connection-state good">Lunas</span>'}<button class="icon-button liquid" data-action="v20-liability-delete" data-id="${escapeHTML(row.id)}" aria-label="Hapus">${iconMarkup('trash')}</button></article>`;}).join('')||'<p class="muted">Belum ada hutang atau piutang.</p>'}</div>`;}
+function v20LiabilityPayModal(row){
+  const remaining=Math.max(0,Number(row.total_amount)-Number(row.paid_amount));
+  const wallets=(state.financeWallets||[]).map(wallet=>`<option value="${wallet.id}">${escapeHTML(wallet.name)} · ${rupiah(wallet.current_balance)}</option>`).join('');
+  setModal(`<div class="modal-head"><div><span class="eyebrow">LIABILITY PAYMENT</span><h2>${row.kind==='debt'?'Bayar hutang':'Terima piutang'}</h2><p>${escapeHTML(row.title)} · Sisa ${rupiah(remaining)}</p></div><button class="modal-close" data-action="close-modal">×</button></div><form id="v20LiabilityPayForm" class="modal-body finance-form"><input type="hidden" id="v20LiabilityPayId" value="${escapeHTML(row.id)}"><label>Nominal pembayaran (Rp)</label><input id="v20LiabilityPayAmount" type="number" min="1" max="${remaining}" step="1" value="${remaining}" required><label>${row.kind==='debt'?'Dompet sumber pembayaran':'Dompet penerima'}</label><select id="v20LiabilityPayWallet" required>${wallets}</select><label>Tanggal transaksi</label><input id="v20LiabilityPayDate" type="datetime-local" value="${new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,16)}" required><div class="modal-foot"><button type="button" class="secondary-button liquid" data-action="close-modal">Batal</button><button class="primary-button liquid">Catat pembayaran</button></div></form>`,'finance-modal');
+}
+function v20LiabilityModal(){setModal(`<div class="modal-head"><div><span class="eyebrow">LIABILITIES</span><h2>Catat hutang / piutang</h2></div><button class="modal-close" data-action="close-modal">×</button></div><form id="v20LiabilityForm" class="modal-body finance-form"><label>Jenis</label><select id="v20LiabilityKind"><option value="debt">Hutang saya</option><option value="receivable">Piutang saya</option></select><label>Nama / keterangan</label><input id="v20LiabilityTitle" required maxlength="100"><label>Orang terkait (opsional)</label><input id="v20LiabilityPerson" maxlength="100"><label>Nominal total (Rp)</label><input id="v20LiabilityAmount" type="number" min="1" required><label>Sudah dibayar (Rp)</label><input id="v20LiabilityPaid" type="number" min="0" value="0"><label>Jatuh tempo</label><input id="v20LiabilityDue" type="date"><label>Catatan</label><textarea id="v20LiabilityNote" rows="2"></textarea><div class="modal-foot"><span></span><button class="primary-button liquid">Simpan</button></div></form>`,'finance-modal');}
+function v20RenderFinanceCalendar(root){const events=[...(state.financeTransactions||[]).map(row=>({date:row.transaction_at,title:row.title,kind:row.type,amount:Number(row.amount),status:'Transaksi'})),...(state.v20RecurringRules||[]).filter(r=>r.is_active!==false).map(row=>({date:row.next_run_on,title:row.title,kind:row.type,amount:Number(row.amount),status:'Jadwal'}))].sort((a,b)=>new Date(a.date)-new Date(b.date));root.innerHTML=`<section class="finance-panel glass-panel"><div class="finance-panel-head"><div><span class="eyebrow">CASHFLOW CALENDAR</span><h2>Agenda keuangan</h2></div></div>${events.slice(0,120).map(e=>`<div class="finance-transaction-row"><span class="transaction-mark ${e.kind}">${iconMarkup('calendar')}</span><div><b>${escapeHTML(e.title)}</b><small>${escapeHTML(e.status)} · ${formatDate(e.date)}</small></div><strong>${e.kind==='income'?'+':'−'}${rupiah(e.amount)}</strong></div>`).join('')||'<p class="muted">Belum ada agenda keuangan.</p>'}</section>`;}
+const v20RenderFinanceBase=renderFinance;
+renderFinance=function(root){root=root||$('#financeContent');const page=state.financePage||'dashboard';if(page==='recurring'){financePageHeaderV172(page);v20RenderRecurring(root);hydrateIcons(root);return;}if(page==='liabilities'){financePageHeaderV172(page);v20RenderLiabilities(root);hydrateIcons(root);return;}if(page==='calendar'){financePageHeaderV172(page);v20RenderFinanceCalendar(root);hydrateIcons(root);return;}v20RenderFinanceBase(root);if(page==='dashboard'){const host=root.querySelector('.finance-feature-links');if(host&&!host.querySelector('[data-finance-page="recurring"]')){host.insertAdjacentHTML('beforeend',`<button data-finance-page="recurring"><span>${iconMarkup('repeat')}</span><b>Transaksi berulang</b><small>Jadwal rutin dan tagihan</small><span>${iconMarkup('chevronRight')}</span></button><button data-finance-page="liabilities"><span>${iconMarkup('handCoins')}</span><b>Hutang & piutang</b><small>Kelola kewajiban dan tagihan</small><span>${iconMarkup('chevronRight')}</span></button><button data-finance-page="calendar"><span>${iconMarkup('calendar')}</span><b>Kalender keuangan</b><small>Agenda arus kas</small><span>${iconMarkup('chevronRight')}</span></button>`);hydrateIcons(host);}}if(page==='reports'&&!root.querySelector('.v20-finance-export')){root.insertAdjacentHTML('afterbegin',`<div class="v20-finance-export"><button class="secondary-button liquid" data-action="v20-finance-export-csv">CSV</button><button class="secondary-button liquid" data-action="v20-finance-export-xlsx">Excel</button><button class="secondary-button liquid" data-action="v20-finance-export-pdf">PDF</button></div>`);hydrateIcons(root.querySelector('.v20-finance-export'));}};
+
+async function v20FinanceExport(format){
+  const rows=financeFilteredTransactionsV172({report:true});const headers=['Tanggal','Jenis','Nama','Kategori','Nominal','Dompet','Catatan'];const data=rows.map(r=>[r.transaction_at,r.type,r.title,r.category,r.amount,state.financeWallets.find(w=>w.id===r.wallet_id)?.name||'',r.note||'']);
+  if(format==='csv'){const csv=[headers,...data].map(row=>row.map((v,index)=>{let value=String(v??'');if(index!==4&&/^[\s]*[=+@-]/.test(value))value=`'${value}`;return `"${value.replace(/"/g,'""')}"`;}).join(',')).join('\r\n');triggerDownload(new Blob(['\ufeff',csv],{type:'text/csv;charset=utf-8'}),`laporan-keuangan-${Date.now()}.csv`);return;}
+  if(format==='xlsx'){try{const XLSX=await import('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/+esm');const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([headers,...data]),'Transaksi');XLSX.writeFile(wb,`laporan-keuangan-${Date.now()}.xlsx`);return;}catch(error){toast('Export Excel membutuhkan koneksi untuk memuat library. Mengunduh CSV sebagai alternatif.','warning');return v20FinanceExport('csv');}}
+  const win=window.open('about:blank','_blank');if(!win)return toast('Popup diblokir. Izinkan popup untuk cetak PDF.','warning');win.document.write(`<!doctype html><html><head><title>Laporan Keuangan Cloud-in</title><style>body{font:12px Arial;padding:28px;color:#111}h1{font-size:20px}table{width:100%;border-collapse:collapse}td,th{padding:7px;border:1px solid #ccc;text-align:left}th{background:#eee}.num{text-align:right}</style></head><body><h1>Laporan Keuangan Cloud-in</h1><p>${new Date().toLocaleString('id-ID')}</p><table><thead><tr>${headers.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${data.map(row=>`<tr>${row.map((v,i)=>`<td>${escapeHTML(i===4?rupiah(v):v)}</td>`).join('')}</tr>`).join('')}</tbody></table><script>window.onload=()=>window.print()</script></body></html>`);win.document.close();
+}
+
+/* Dashboard widgets: compact summaries that link to their owning module. */
+const v20RenderDashboardBase=renderDashboardV190;
+renderDashboardV190=function(){v20RenderDashboardBase();const root=$('#dashboardContent');if(!root)return;const prefs=state.v20DashboardPrefs;const t=financeTotals();const cards=`<div class="v20-dashboard-grid">${prefs.finance?`<button class="v20-dashboard-widget glass-panel" data-view="finance"><span>${iconMarkup('wallet')}</span><b>Keuangan</b><strong>${rupiah(t.balance)}</strong><small>Saldo seluruh dompet</small></button>`:''}${prefs.storage?`<button class="v20-dashboard-widget glass-panel" data-view="storage"><span>${iconMarkup('cloud')}</span><b>Penyimpanan</b><strong>${humanSize(state.storageStats?.used||0)}</strong><small>Ruang terpakai</small></button>`:''}${prefs.recent?`<button class="v20-dashboard-widget glass-panel" data-view="notes"><span>${iconMarkup('note')}</span><b>Catatan</b><strong>${state.notes.filter(n=>!n.deleted_at&&!n.is_archived).length}</strong><small>Catatan aktif</small></button>`:''}${prefs.ai?`<button class="v20-dashboard-widget glass-panel" data-view="assistant"><span>${iconMarkup('sparkles')}</span><b>Asisten AI</b><strong>Cloud-in AI</strong><small>Tanya dan analisis data</small></button>`:''}</div><div class="v20-dashboard-tools"><button class="secondary-button liquid" data-action="v20-global-search">${iconMarkup('search')} Pencarian global</button><button class="secondary-button liquid" data-action="v20-backup-open">${iconMarkup('shieldCheck')} Backup & Restore</button><button class="secondary-button liquid" data-action="v20-dashboard-widgets">${iconMarkup('sliders')} Atur widget</button></div>`;root.insertAdjacentHTML('afterbegin',cards);hydrateIcons(root);};
+function v20OpenDashboardWidgetSettings(){const names=[['finance','Keuangan'],['storage','Penyimpanan'],['recent','Catatan'],['ai','Asisten AI']];setModal(`<div class="modal-head"><div><span class="eyebrow">DASHBOARD PERSONALIZATION</span><h2>Atur widget dashboard</h2></div><button class="modal-close" data-action="close-modal">×</button></div><div class="modal-body">${names.map(([key,label])=>`<label class="v20-widget-toggle"><input type="checkbox" data-v20-widget="${key}" ${state.v20DashboardPrefs[key]?'checked':''}><span>${label}</span></label>`).join('')}</div><div class="modal-foot"><span></span><button class="primary-button liquid" data-action="v20-dashboard-widgets-save">Simpan</button></div>`,'v20-widget-modal');}
+
+/* Settings extensions */
+const v20RenderSettingsBase=renderSettings;
+renderSettings=function(){v20RenderSettingsBase();const root=$('#settingsContent');if(!root||root.querySelector('#v20DataCareCard'))return;root.insertAdjacentHTML('beforeend',`<section class="settings-card glass-panel" id="v20DataCareCard"><div class="settings-card-title">${iconMarkup('shieldCheck')}<div><strong>Backup & Restore</strong><small>Cadangkan dan pulihkan seluruh data cloud</small></div></div><p class="settings-help">Backup ZIP mencakup metadata dan objek Storage yang dapat dibaca akun. Objek Private Vault tetap berupa ciphertext.</p><button class="secondary-button liquid" data-action="v20-backup-open">Buka Backup Center</button></section><section class="settings-card glass-panel"><div class="settings-card-title">${iconMarkup('history')}<div><strong>Version History</strong><small>Riwayat perubahan catatan</small></div></div><p class="settings-help">Setelah migrasi v2.0, setiap perubahan isi catatan menyimpan snapshot versi sebelumnya.</p><small class="muted">Buka catatan → Riwayat untuk memulihkan versi tertentu.</small></section><section class="settings-card glass-panel"><div class="settings-card-title">${iconMarkup('wifi')}<div><strong>Offline & Smart Sync</strong><small>Antrean perubahan dan deteksi konflik</small></div></div><div class="settings-row"><span>Status</span><span class="connection-state ${navigator.onLine?'good':'warning'}">${navigator.onLine?'Online':'Offline'}</span></div><p class="settings-help">Catatan teks dapat disunting offline dan disinkronkan saat koneksi kembali. Lampiran dan media memerlukan koneksi.</p><button class="secondary-button liquid" data-action="v20-sync-now">Sinkronkan sekarang</button><button class="secondary-button liquid" data-action="v20-sync-conflicts">Tinjau konflik (${state.v20SyncConflicts.length})</button></section><section class="settings-card glass-panel"><div class="settings-card-title">${iconMarkup('monitorSmartphone')}<div><strong>Perangkat & Aktivitas</strong><small>Perangkat dikenal, MFA, dan sesi</small></div></div><button class="secondary-button liquid" data-action="v20-security-open">Buka Security Center</button></section>`);hydrateIcons(root);};
+
+/* Wrap workspace entry so local queue, devices, and optional daily backup initialize after auth. */
+const v20EnterWorkspaceBase=enterWorkspace;
+enterWorkspace=async function(user){await v20EnterWorkspaceBase(user);await v20CacheNotes(state.notes||[]);await v20RegisterDevice();await v20SyncOfflineNotes();void v20MaybeAutoBackup();};
+
+/* Emotion commands and language monitoring for the AI robot are local-only. */
+function v20DetectRobotInstruction(prompt){const text=String(prompt||'').toLocaleLowerCase('id-ID');if(!/(buat|ubah|tampilkan|jadi|ekspresi|mimik|robot)/i.test(text))return null;for(const [word,mood] of Object.entries(V20_MOODS)){if(new RegExp(`\\b${word}\\b`,'i').test(text))return mood;}return null;}
+function v20ContainsRudeLanguage(prompt){const words=String(prompt||'').toLocaleLowerCase('id-ID').normalize('NFKC').match(/[a-z0-9]+/g)||[];return words.some(word=>V20_RUDE_WORDS.includes(word));}
+const v20AskAssistantBase=askAssistant;
+askAssistant=async function(prompt){const requestedMood=v20DetectRobotInstruction(prompt);const rude=v20ContainsRudeLanguage(prompt);await v20AskAssistantBase(prompt);if(requestedMood){setAssistantRobotMood(requestedMood,ASSISTANT_ROBOT_MOODS[requestedMood]?.captionId||'');}else if(rude){setAssistantRobotMood('angry','Kamu kok kasar sih?! Aku tetap akan bantu, ya.');const last=$('#assistantMessages')?.lastElementChild;if(last&&!last.querySelector('.v20-tone-note')){const note=document.createElement('small');note.className='v20-tone-note';note.textContent='Kamu kok kasar sih?! Aku tetap akan bantu dengan sopan.';last.append(note);}}};
+
+/* Capture-phase actions ensure new controls are handled once before legacy delegates. */
+document.addEventListener('click',async(event)=>{
+  const el=event.target.closest('[data-action]');const action=el?.dataset.action;if(!action)return;
+  const stop=()=>{event.preventDefault();event.stopImmediatePropagation();};
+  if(action==='v20-global-search'){stop();v20OpenGlobalSearch();return;}
+  if(action==='v20-backup-open'){stop();await v20OpenBackupCenter();return;}
+  if(action==='v20-backup-export'){stop();clearModal();await v20ExportBackup();return;}
+  if(action==='v20-backup-cloud'){stop();clearModal();await v20UploadCloudBackup();return;}
+  if(action==='v20-backup-download'){stop();await v20DownloadCloudBackup(el.dataset.path);return;}
+  if(action==='v20-note-history'){stop();await v20OpenNoteHistory(state.editor?.id);return;}
+  if(action==='v20-restore-version'){stop();const {data,error}=await state.supabase.from('note_versions').select('*').eq('id',el.dataset.versionId).single();if(error)return toast(error.message,'error');const ok=await confirmDialog('Pulihkan versi catatan?',`Versi ${formatDate(data.created_at)} akan menggantikan isi catatan saat ini. Versi sekarang tetap tercatat sebagai snapshot baru.`,'Pulihkan versi');if(!ok)return;const {error:updateError}=await state.supabase.from('notes').update({title:data.title,body_html:data.body_html,is_draft:data.is_draft,tags:data.tags||[]}).eq('id',data.note_id);if(updateError)return toast(updateError.message,'error');clearModal();await loadNotes();const restored=state.notes.find(n=>n.id===data.note_id);if(restored)await openEditor(restored.id);await v20LogActivity('note.version_restore','note',data.note_id,'Versi catatan dipulihkan');return;}
+  if(action==='v20-search-open'){stop();const kind=el.dataset.kind,id=el.dataset.id;clearModal();if(kind==='notes'){switchView('notes');await openEditor(id);}else if(kind==='finance'){const row=(state.financeTransactions||[]).find(item=>item.id===id);switchView('finance');openFinancePageV172('transactions');state.financeTxSearch=row?.title||'';renderFinance();}else if(kind==='albums'){switchView('gallery');await loadAlbums();const album=state.albums.find(a=>a.id===id);if(album){state.galleryRootMode='albums';state.currentAlbum=album;state.privateGallery=false;state.galleryMode='albums';state.galleryDay=null;state.galleryDateFilter='';await loadPhotoDays();}}else if(kind==='media'){const {data}=await state.supabase.from('photos').select('*').eq('id',id).eq('is_encrypted',false).single();if(data){switchView('gallery');state.currentAlbum=(state.albums||[]).find(a=>a.id===data.album_id&&!a.is_encrypted)||null;state.privateGallery=false;state.galleryMode='albums';state.galleryDay=null;await openGalleryDay(data.day_key);state.lightboxId=id;renderLightbox();}}return;}
+  if(action==='v20-dashboard-widgets'){stop();v20OpenDashboardWidgetSettings();return;}
+  if(action==='v20-dashboard-widgets-save'){stop();$$('[data-v20-widget]').forEach(input=>state.v20DashboardPrefs[input.dataset.v20Widget]=input.checked);localStorage.setItem('cloudin-dashboard-widgets',JSON.stringify(state.v20DashboardPrefs));clearModal();renderDashboardV190();return;}
+  if(action==='v20-sync-now'){stop();await v20SyncOfflineNotes();return;}
+  if(action==='v20-sync-conflicts'){stop();await v20OpenSyncConflicts();return;}
+  if(action==='v20-conflict-local'){stop();await v20ResolveConflict(el.dataset.id,'local');return;}
+  if(action==='v20-conflict-cloud'){stop();await v20ResolveConflict(el.dataset.id,'cloud');return;}
+  if(action==='v20-security-open'){stop();await v20OpenSecurityCenter();return;}
+  if(action==='v20-mfa-toggle'){stop();await v20StartMfa();return;}
+  if(action==='v20-mfa-verify'){stop();await v20VerifyMfa(el.dataset.factorId);return;}
+  if(action==='v20-global-logout'){stop();await v20GlobalLogout();return;}
+  if(action==='v20-recurring-add'){stop();v20RecurringModal();return;}
+  if(action==='v20-recurring-run'){stop();const {error}=await state.supabase.rpc('finance_run_recurring',{p_rule_id:el.dataset.id});if(error)return toast(error.message,'error');await loadFinanceData();renderFinance();toast('Transaksi rutin berhasil dicatat.');await v20LogActivity('finance.recurring_run','finance',el.dataset.id,'Transaksi berulang dicatat');return;}
+  if(action==='v20-recurring-delete'){stop();const ok=await confirmDialog('Hapus jadwal berulang?','Riwayat transaksi yang sudah dibuat tidak ikut dihapus.','Hapus jadwal');if(!ok)return;const {error}=await state.supabase.from('finance_recurring_rules').delete().eq('id',el.dataset.id);if(error)return toast(error.message,'error');await loadFinanceData();renderFinance();return;}
+  if(action==='v20-liability-add'){stop();v20LiabilityModal();return;}
+  if(action==='v20-liability-pay'){stop();const row=state.v20Liabilities.find(x=>x.id===el.dataset.id);if(row)v20LiabilityPayModal(row);return;}
+  if(action==='v20-liability-delete'){stop();const ok=await confirmDialog('Hapus catatan hutang/piutang?','Catatan ini akan dihapus. Transaksi pada dompet tidak berubah.','Hapus');if(!ok)return;const {error}=await state.supabase.from('finance_liabilities').delete().eq('id',el.dataset.id);if(error)return toast(error.message,'error');await loadFinanceData();renderFinance();return;}
+  if(action==='v20-finance-export-csv'){stop();await v20FinanceExport('csv');return;}
+  if(action==='v20-finance-export-xlsx'){stop();await v20FinanceExport('xlsx');return;}
+  if(action==='v20-finance-export-pdf'){stop();await v20FinanceExport('pdf');return;}
+},true);
+
+document.addEventListener('submit',async event=>{
+  const form=event.target;
+  if(form.id==='v20RecurringForm'){event.preventDefault();event.stopImmediatePropagation();const payload={owner_id:state.user.id,title:$('#v20RecurringTitle').value.trim(),type:$('#v20RecurringType').value,amount:Number($('#v20RecurringAmount').value),category:$('#v20RecurringCategory').value,wallet_id:$('#v20RecurringWallet').value,frequency:$('#v20RecurringFrequency').value,next_run_on:$('#v20RecurringDate').value,anchor_day:Number($('#v20RecurringDate').value.slice(8,10)),is_active:true};if(!payload.title||payload.amount<=0)return toast('Lengkapi transaksi rutin dengan benar.','error');const {error}=await state.supabase.from('finance_recurring_rules').insert(payload);if(error)return toast(error.message,'error');clearModal();await loadFinanceData();state.financePage='recurring';renderFinance();await v20LogActivity('finance.recurring_create','finance',null,'Jadwal transaksi dibuat');return;}
+  if(form.id==='v20LiabilityPayForm'){event.preventDefault();event.stopImmediatePropagation();const id=$('#v20LiabilityPayId').value;const amount=Number($('#v20LiabilityPayAmount').value);const walletId=$('#v20LiabilityPayWallet').value;const date=new Date($('#v20LiabilityPayDate').value).toISOString();if(!Number.isFinite(amount)||amount<=0||!walletId)return toast('Lengkapi nominal dan dompet.','error');const {error}=await state.supabase.rpc('finance_pay_liability',{p_liability_id:id,p_wallet_id:walletId,p_amount:amount,p_transaction_at:date});if(error)return toast(error.message,'error');clearModal();await loadFinanceData();renderFinance();await v20LogActivity('finance.liability_payment','finance',id,'Pembayaran hutang/piutang dicatat',{amount});toast('Pembayaran dan saldo dompet berhasil diperbarui.');return;}
+  if(form.id==='v20LiabilityForm'){event.preventDefault();event.stopImmediatePropagation();const total=Number($('#v20LiabilityAmount').value),paid=Number($('#v20LiabilityPaid').value||0);if(total<=0||paid<0||paid>total)return toast('Nominal hutang/piutang tidak valid.','error');const {error}=await state.supabase.from('finance_liabilities').insert({owner_id:state.user.id,kind:$('#v20LiabilityKind').value,title:$('#v20LiabilityTitle').value.trim(),person:$('#v20LiabilityPerson').value.trim()||null,total_amount:total,paid_amount:paid,due_date:$('#v20LiabilityDue').value||null,note:$('#v20LiabilityNote').value.trim()||null,status:paid>=total?'paid':'open'});if(error)return toast(error.message,'error');clearModal();await loadFinanceData();state.financePage='liabilities';renderFinance();await v20LogActivity('finance.liability_create','finance',null,'Hutang/piutang dicatat');return;}
+},true);
+
+document.addEventListener('keydown',event=>{if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='k'){event.preventDefault();v20OpenGlobalSearch();}if(event.key==='Escape'&&$('#v20GlobalSearchInput'))clearModal();},true);
+
+async function v20OpenSyncConflicts(){const rows=await v20IdbGetAll('conflicts');state.v20SyncConflicts=rows;setModal(`<div class="modal-head"><div><span class="eyebrow">SYNC CONFLICTS</span><h2>Konflik sinkronisasi</h2><p>Pilih versi lokal atau versi cloud untuk setiap catatan.</p></div><button class="modal-close" data-action="close-modal">×</button></div><div class="modal-body">${rows.map(row=>`<article class="v20-conflict-row"><b>${escapeHTML(row.note.title||'Tanpa judul')}</b><small>Cloud diperbarui ${formatDate(row.remote.updated_at)} · Lokal ${formatDate(row.note.updated_at)}</small><div><button class="secondary-button liquid" data-action="v20-conflict-cloud" data-id="${escapeHTML(row.id)}">Pakai versi cloud</button><button class="primary-button liquid" data-action="v20-conflict-local" data-id="${escapeHTML(row.id)}">Pakai versi lokal</button></div></article>`).join('')||'<p class="muted">Tidak ada konflik.</p>'}</div>`, 'v20-conflict-modal');}
+async function v20ResolveConflict(id,choice){const rows=await v20IdbGetAll('conflicts');const row=rows.find(x=>x.id===id);if(!row)return;if(choice==='local'){const payload={...row.note};delete payload._offline_pending;const {error}=await state.supabase.from('notes').upsert(payload,{onConflict:'id'});if(error)return toast(error.message,'error');await v20IdbPut('notes',{...payload,_offline_pending:false});}else{await v20IdbPut('notes',row.remote);}await v20IdbDelete('conflicts',id);await v20IdbDelete('queue',id);state.v20SyncConflicts=await v20IdbGetAll('conflicts');await v20LoadNotesBase();await v20OpenSyncConflicts();}
+
+/* Patch the editor footer and settings actions after the legacy renderers run. */
+const v20BootReady = Promise.resolve();
+window.addEventListener('online',()=>{if(state.user)void v20SyncOfflineNotes();});
+
+
+Object.assign(CLOUDIN_ICONS, {
+  history:'<path d="M3 12a9 9 0 1 0 2.64-6.36L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>',
+  fileArchive:'<path d="M4 4h16v5H4zM5 9v11h14V9M10 13h4m-3-9v2m2-2v2m-2 1v2m2-2v2"/>',
+  shieldCheck:'<path d="M12 3 4.5 6v5.2c0 4.4 3 7.9 7.5 9.8 4.5-1.9 7.5-5.4 7.5-9.8V6Z"/><path d="m8.5 12 2.3 2.3 4.8-5"/>',
+  wifi:'<path d="M5 9a11 11 0 0 1 14 0M8 12a6.5 6.5 0 0 1 8 0m-5 3a2.4 2.4 0 0 1 2 0M12 19h.01"/>',
+  monitorSmartphone:'<rect x="2.5" y="4" width="13" height="10" rx="1.5"/><path d="M7 18h4M9 14v4"/><rect x="17.5" y="7" width="4" height="11" rx="1"/>',
+  handCoins:'<path d="M3 12h4l2 2h4.5a2 2 0 0 0 0-4H10"/><path d="m7 12 3-3h5l2 2h2a2 2 0 0 1 0 4h-5"/><path d="M3 12v6h13l5-4a2 2 0 0 0-2-3h-2"/>',
+  sliders:'<path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2" fill="currentColor"/><circle cx="15" cy="12" r="2" fill="currentColor"/><circle cx="7" cy="18" r="2" fill="currentColor"/>'
+});

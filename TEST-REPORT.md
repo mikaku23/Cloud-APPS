@@ -1,18 +1,16 @@
-# Cloud-in v1.11.0 — AI Robot Companion Test Report
+# Aura Cloud v2.0.0 — Test Report
 
-**Local smoke checks: 218/218 passed.**
+**Pemeriksaan sintaks dan regresi lokal: 249/249 lulus.**
 
-Validated:
-- JavaScript syntax for the browser app and Vercel API functions.
-- AI robot hero header remains mounted outside the scrollable message list.
-- Sixteen expression states and matching transparent WebP image assets.
-- Local mood transitions for prompt composition, thinking, success, clarification, finance warnings, and errors.
-- Compact robot avatar on assistant replies; user messages remain unchanged.
-- Indonesian/English robot captions.
-- Robot assets are included in the Service Worker shell for offline use.
-- Transform-only animation and `prefers-reduced-motion` support.
-- PWA cache/versioned asset references and package integrity.
+Pemeriksaan meliputi:
+- Sintaks JavaScript client/server, Service Worker, config, dan skrip smoke test.
+- Struktur HTML, aset ikon/robot/PWA, cache shell, dan berkas wajib.
+- Routing, dock, sidebar, gesture, topbar, dan tema.
+- OpenRouter server-only, autentikasi Supabase, pemadatan konteks AI JSON-valid, serta perlindungan rahasia.
+- Migrasi additive, RLS, note version trigger, backup & restore, paginasi termasuk `private_vault_settings.owner_id`, pemulihan same-account, dan file Storage yang hilang.
+- Global search, offline notes queue, deteksi konflik, dashboard widgets, serta security center.
+- Finance recurring exactly-once, anchor day bulanan/tahunan, hutang/piutang dengan RPC atomik, kalender, kategori, dan ekspor.
+- Duplicate hashing lokal dengan pengecualian Vault dan batas ukuran kandidat.
+- PWA manifest, Service Worker, versi aset, dan integritas ZIP.
 
-All sixteen robot WebP files are 160×160 RGBA assets, individually below 30 KB; their combined size is approximately 256 KB.
-
-This report covers source-level and local smoke tests. Live Supabase/OpenRouter requests and physical-device visual performance still require deployment verification.
+**Batas verifikasi:** pemeriksaan lokal tidak memvalidasi langsung project Supabase/Storage, API key OpenRouter aktif, Cron Vercel, atau perangkat fisik. Gunakan daftar tes pascadeploy di `docs/UPGRADE-v2.0.0.md`.

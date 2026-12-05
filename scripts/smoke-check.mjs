@@ -19,7 +19,7 @@ const requiredFiles = [
   'assets/robot/neutral.webp','assets/robot/joyful.webp','assets/robot/excited.webp','assets/robot/affectionate.webp','assets/robot/curious.webp','assets/robot/thinking.webp','assets/robot/friendly.webp','assets/robot/surprised.webp','assets/robot/wink.webp','assets/robot/confused.webp','assets/robot/angry.webp','assets/robot/sad.webp','assets/robot/sleepy.webp','assets/robot/calm.webp','assets/robot/love.webp','assets/robot/celebrating.webp',
   'assets/icons/cloudin-mark.svg','assets/icons/cloudin-192.png','assets/icons/cloudin-512.png','assets/icons/cloudin-maskable-192.png','assets/icons/cloudin-maskable-512.png','assets/icons/cloudin-symbol-192.png','assets/icons/cloudin-symbol-512.png',
   'api/config.js','api/purge-trash.js','api/assistant.js','supabase/schema.sql','supabase/migrations/20261204_cloudin_finance.sql','supabase/migrations/20261204_cloudin_finance_v2.sql','supabase/migrations/20261204_cloudin_v16_private_bulk.sql',
-  'docs/DEPLOYMENT.md','docs/SECURITY.md','docs/USER-GUIDE.md'
+  'supabase/migrations/20261205_cloudin_v20.sql','docs/DEPLOYMENT.md','docs/SECURITY.md','docs/USER-GUIDE.md','docs/CHANGELOG-v2.0.0.md'
 ];
 for (const file of requiredFiles) check(`required file: ${file}`, exists(file));
 
@@ -73,11 +73,11 @@ check('pointer long-press and native contextmenu use one idempotent opener', js.
 check('early contextmenu preserves drag navigation by promoting the active pointer to a hold', /press\.long = true;\s*state\.longPressFired = true;/.test(js));
 check('leaving Vault scrubs decrypted metadata and temporary object URLs', js.includes('function lockVaultAndScrubMemory()') && js.includes('URL.revokeObjectURL(url)') && js.includes('row.file_name = \"File pribadi\"'));
 check('leaving Vault reloads normal gallery day groups', js.includes('Public gallery refresh after Vault') && /if \(leavingPrivate\) void loadPhotoDays\(\)/.test(js));
-check('bulk actions fetch large Trash datasets in stable pages', js.includes('async function fetchAllCloudRows(queryFactory, pageSize = 500)') && js.includes('.range(offset, offset + pageSize - 1)'));
+check('bulk actions fetch large Trash datasets in stable pages', js.includes('async function fetchAllCloudRows(queryFactory, pageSize = 500, orderColumn = "id")') && js.includes('.range(offset, offset + pageSize - 1)'));
 check('mixed cards anchor selection markers to the card', css.includes('.mixed-card { position:relative; }'));
-check('PWA shell cache is bumped for v1.11.0', read('sw.js').includes('cloudin-shell-v24'));
-check('versioned app.js URL prevents stale browser cache', html.includes('/assets/js/app.js?v=1.11.0') && read('sw.js').includes('/assets/js/app.js?v=1.11.0'));
-check('versioned stylesheet URL prevents stale mobile layout cache', html.includes('/assets/css/app.css?v=1.11.0') && read('sw.js').includes('/assets/css/app.css?v=1.11.0'));
+check('PWA shell cache is bumped for v2.0.0', read('sw.js').includes('cloudin-shell-v26'));
+check('versioned app.js URL prevents stale browser cache', html.includes('/assets/js/app.js?v=2.0.0') && read('sw.js').includes('/assets/js/app.js?v=2.0.0'));
+check('versioned stylesheet URL prevents stale mobile layout cache', html.includes('/assets/css/app.css?v=2.0.0') && read('sw.js').includes('/assets/css/app.css?v=2.0.0'));
 check('final router explicitly shows exactly one Finance or Assistant panel', js.includes('Aura Cloud mobile navigation fix: one deterministic route owner') && js.includes('const isFinance = view === "finance"') && js.includes('const isAssistant = view === "assistant"') && js.includes('panel.id !== `${view}View`'));
 check('Finance view loads Supabase data and renders after navigation', js.includes('const task = load ? loadFinanceData() : Promise.resolve()') && js.includes('renderFinance();'));
 check('Assistant view is revealed and chat scrolls to latest message', js.includes('hydrateIcons($("#assistantView"))') && js.includes('messages.scrollTop = messages.scrollHeight'));
@@ -121,7 +121,7 @@ check('modern sb_secret key is sent through apikey without Bearer JWT header', /
 check('server secrets are not embedded in browser files', !/SUPABASE_SERVICE_ROLE_KEY|CRON_SECRET/.test(html + js + read('assets/js/config.js')));
 check('light/dark contrast rules exist', css.includes('html[data-theme="light"] .sidebar') && css.includes('html[data-theme="dark"] .sidebar'));
 check('font family is standardized', css.includes('--font: "DM Sans"') && css.includes('button, input, textarea, select { font-family: var(--font)'));
-check('package version is Cloud-in 1.11.0', JSON.parse(read('package.json')).version === '1.11.0');
+check('package version is Aura Cloud 2.0.0', JSON.parse(read('package.json')).version === '2.0.0');
 
 check('storage inventory reads every page of media and note attachments for complete analysis', /fetchAllCloudRows\(\(\) => state\.supabase\.from\("photos"\)/.test(js.slice(js.indexOf('async function refreshStorageStats'), js.indexOf('function renderStorage'))) && /fetchAllCloudRows\(\(\) => state\.supabase\.from\("note_attachments"\)/.test(js.slice(js.indexOf('async function refreshStorageStats'), js.indexOf('function renderStorage'))));
 
@@ -148,6 +148,7 @@ check('storage AI analysis presents user-selectable results and only moves selec
 check('assistant reset button is outside the scrollable chat and messages scroll within chat only', /assistant-page-intro[\s\S]*?data-action="assistant-reset"/.test(html) && html.indexOf('data-action="assistant-reset"') < html.indexOf('class="assistant-chat') && js.includes('root.scrollTo({top:root.scrollHeight,behavior:"smooth"})') && css.includes('grid-template-rows:auto minmax(0,1fr) auto'));
 check('pinned removes free-text search while preserving mixed content-type filters', css.includes('#notesView.is-pinned-view .notes-toolbar .search-shell{display:none}') && html.includes('data-pinned-filter="notes"') && html.includes('data-pinned-filter="media"'));
 check('AI API uses server-only OpenRouter key and instructs model not to invent application data', read('api/assistant.js').includes('process.env.OPENROUTER_API_KEY') && read('api/assistant.js').includes('Jangan menebak data yang tidak ada') && !/sk-or-v1-[a-zA-Z0-9]{20,}/.test(read('api/assistant.js')+js+html));
+check('AI context stays valid JSON under the server size limit and explicitly marks compacted context', read('api/assistant.js').includes('function compactContext(value, maxChars = 24000)') && read('api/assistant.js').includes('copy.contextLimited = true') && read('api/assistant.js').includes('compactContext(body.context, 24000)')) ;
 check('OpenRouter server function has a bounded Vercel execution duration', JSON.parse(read('vercel.json')).functions['api/assistant.js'].maxDuration === 60);
 
 check('PWA manifest uses Cloud-in as install name and keeps maskable icons', manifest.name === 'Cloud-in' && manifest.short_name === 'Cloud-in' && manifest.icons.some((icon) => icon.src.includes('cloudin-maskable-512') && icon.purpose.includes('maskable')));
@@ -212,7 +213,7 @@ for (const [file, expected] of [['assets/icons/cloudin-192.png',192],['assets/ic
 check('PWA launch orientation is portrait-primary to prevent landscape-to-portrait startup transition', manifest.orientation === 'portrait-primary');
 check('PWA manifest provides transparent any icons and separate maskable safe-area icons', manifest.icons.length === 4 && manifest.icons.filter(icon => icon.purpose === 'any').length === 2 && manifest.icons.filter(icon => icon.purpose === 'maskable').length === 2 && manifest.icons.some(icon => icon.src.includes('cloudin-symbol-512')));
 check('transparent and maskable icon variants are precached by the Service Worker', read('sw.js').includes('/assets/icons/cloudin-symbol-192.png') && read('sw.js').includes('/assets/icons/cloudin-symbol-512.png') && read('sw.js').includes('/assets/icons/cloudin-maskable-192.png') && read('sw.js').includes('/assets/icons/cloudin-maskable-512.png'));
-check('Apple touch icon uses transparent symbol artwork', html.includes('rel="apple-touch-icon" href="/assets/icons/cloudin-symbol-192.png?v=1.11.0"'));
+check('Apple touch icon uses transparent symbol artwork', html.includes('rel="apple-touch-icon" href="/assets/icons/cloudin-symbol-192.png?v=2.0.0"'));
 check('Android standalone web-app metadata is declared', html.includes('<meta name="mobile-web-app-capable" content="yes">'));
 for (const [file, expected] of [['assets/icons/cloudin-maskable-192.png',192],['assets/icons/cloudin-maskable-512.png',512],['assets/icons/cloudin-symbol-192.png',192],['assets/icons/cloudin-symbol-512.png',512]]) {
   const png = fs.readFileSync(path.join(root,file));
@@ -238,6 +239,38 @@ check('robot companion uses lightweight transform-based expressions', css.includ
 check('robot companion respects reduced-motion accessibility preferences', css.includes('@media(prefers-reduced-motion:reduce){.assistant-bot-image{animation:none!important;will-change:auto}}'));
 check('assistant robot captions support Indonesian and English settings', js.includes('captionId') && js.includes('captionEn') && js.includes('state.language === "en"'));
 check('robot expression assets are compact WebP images', fs.readdirSync(path.join(root,'assets/robot')).filter(name=>name.endsWith('.webp')).length === 16 && fs.readdirSync(path.join(root,'assets/robot')).filter(name=>name.endsWith('.webp')).every(name=>fs.statSync(path.join(root,'assets/robot',name)).size < 30000));
+
+
+check('v2.0 additive migration creates version snapshots, activity, devices, backups and finance extensions with RLS', read('supabase/migrations/20261205_cloudin_v20.sql').includes('note_versions') && read('supabase/migrations/20261205_cloudin_v20.sql').includes('enable row level security') && read('supabase/migrations/20261205_cloudin_v20.sql').includes('finance_recurring_rules') && !/^(?:\s*)(?:drop\s+table|truncate\s+)/im.test(read('supabase/migrations/20261205_cloudin_v20.sql')));
+check('backup catalog includes recurring runs, devices, activity and finance records', ['finance_recurring_runs','cloudin_activity_logs','cloudin_devices'].every(name=>js.includes(`'${name}'`)));
+check('backup pagination orders the Vault settings table by its actual owner_id primary key', js.includes("table==='private_vault_settings'?'owner_id':'id'") && js.includes('order(orderColumn'));
+check('backup restore is restricted to the originating account to prevent broken cross-owner foreign keys', js.includes('backup.ownerId!==state.user.id'));
+check('automatic cloud backup records its daily timestamp only after a successful upload', js.includes('const uploaded=await v20UploadCloudBackup();if(uploaded)localStorage.setItem'));
+check('restore skips metadata whose file object was missing from the archive and falls back for missing custom category icons', js.includes('const missingObjects=new Set') && js.includes('tables.photos=(tables.photos||[]).filter') && js.includes("row.icon='wallet'"));
+check('backup archives media, note attachments and custom finance category icons', js.includes("kind:'finance_category_icon'") && js.includes("bucket:'note-attachments'") && js.includes('objects-manifest.json'));
+check('backup restore remaps owner folder prefixes and handles unique conflict targets', js.includes('const oldPrefix=`${backup.ownerId}/`') && js.includes("if(table==='private_vault_settings')conflict='owner_id'") && js.includes("conflict='rule_id,occurrence_date'"));
+check('backup includes user display preferences and restores them locally', js.includes('preferences.json') && js.includes('cloudin-dashboard-widgets'));
+check('global search includes notes, media, albums and finance transactions', js.includes('v20RunGlobalSearch') && ['notes','photos','albums','finance_transactions'].every(table=>js.includes(`from('${table}')`)));
+check('global search album route opens album without undefined openAlbum dependency', js.includes("state.currentAlbum=album;state.privateGallery=false;state.galleryMode='albums'") && !/await openAlbum\(album\)/.test(js));
+check('offline note queue uses IndexedDB and exposes explicit conflict resolution', js.includes('cloudin-v20-offline') && js.includes('v20SyncOfflineNotes') && js.includes('v20ResolveConflict'));
+check('note version history is captured by database trigger and can be restored', js.includes('v20OpenNoteHistory') && read('supabase/migrations/20261205_cloudin_v20.sql').includes('cloudin_capture_note_version_v20'));
+check('security center supports MFA TOTP and global logout while documenting registered browser devices', js.includes('auth.mfa.enroll') && js.includes("signOut({scope:'global'})") && js.includes('Perangkat terdaftar'));
+check('finance recurring RPC uses an exactly-once occurrence constraint and stable month end', read('supabase/migrations/20261205_cloudin_v20.sql').includes('unique(rule_id,occurrence_date)') && read('supabase/migrations/20261205_cloudin_v20.sql').includes('least(v_rule.anchor_day'));
+check('recurring schedules preserve their original day-of-month across February and leap years', read('supabase/migrations/20261205_cloudin_v20.sql').includes('anchor_day') && read('supabase/migrations/20261205_cloudin_v20.sql').includes('make_date(') && js.includes("anchor_day:Number($('#v20RecurringDate').value.slice(8,10))"));
+check('backup restore reapplies the full UI language translation, not only the document lang attribute', js.includes('setCloudinLanguageV190(prefs.language)'));
+check('finance exposes recurring, liabilities, calendar and PDF/XLSX/CSV exports', ['recurring','liabilities','calendar'].every(page=>js.includes(`page==='${page}'`)) && ['csv','xlsx','pdf'].every(format=>js.includes(`v20FinanceExport('${format}')`)));
+check('finance exposes emergency fund goal type without replacing existing savings goals', js.includes('id="financeGoalType"') && js.includes("goal_type:$(\"#financeGoalType\")?.value||\"savings\"") && read('supabase/migrations/20261205_cloudin_v20.sql').includes("goal_type text not null default 'savings'"));
+check('finance report page has CSV, Excel and PDF actions', js.includes('class="v20-finance-export"') && js.includes('data-action="v20-finance-export-pdf"'));
+check('AI context includes recurring rules, liabilities, spending projection and exact duplicate results', js.includes('context.finance.recurring') && js.includes('context.finance.liabilities') && js.includes('spendingProjection') && js.includes('exactDuplicateGroups'));
+check('AI storage duplicate detection hashes file content locally and excludes encrypted Vault records', js.includes("crypto.subtle.digest('SHA-256',buffer)") && js.includes('!row.is_encrypted') && js.includes('v20AnalyzeExactDuplicates'));
+check('AI backup and restore remain explicit user actions and auto backup runs only while the app is open', js.includes('v20ExportBackup') && js.includes('v20RestoreBackupFile') && js.includes('bukan ketika browser sepenuhnya tertutup'));
+
+
+check('global search album/media navigation uses existing album loader and album-specific day filtering', js.includes('const v20LoadPhotoDaysBase=loadPhotoDays') && js.includes('state.v20AlbumPhotoDays') && js.includes('await loadPhotoDays();') && !js.includes('loadAlbumMedia(album.id)'));
+check('offline note saves queue on browser transport failure as well as navigator offline state', js.includes('failed to fetch|network|timeout|load failed') && js.includes('v20QueueNote(payload,base)'));
+check('debt/receivable payment is recorded atomically with wallet movement and transaction ledger', read('supabase/migrations/20261205_cloudin_v20.sql').includes('finance_pay_liability') && js.includes("rpc('finance_pay_liability'") && js.includes('Pembayaran dan saldo dompet berhasil diperbarui.'));
+check('backup stores the real device preference key and reapplies preferences after restore', js.includes("deviceMode:localStorage.getItem('cloudin-device')") && js.includes('applyDeviceMode(prefs.deviceMode)'));
+check('PDF export opens a printable document without forcing noopener to return a null window', js.includes("window.open('about:blank','_blank')"));
 
 console.log(`Cloud-in checks passed: ${checks.length}`);
 for (const item of checks) console.log(`  ✓ ${item}`);
