@@ -1,16 +1,18 @@
-# Cloud-in v2.2.2 — Test Report
+# Cloud-in v2.2.3 — Test Report
 
-**Local smoke checks: 287/287 passed.**
 
-This release restores the per-backup cloud `Pulihkan` action and enforces the requested action order: **Hapus (icon) → Unduh (icon) → Pulihkan**. Multi-select backup deletion remains available from the Backup Center `Pilih` control, with an in-panel count and a confirmed bulk-delete action.
+**Local smoke checks: 293/293 passed.**
 
 Validated locally:
 - JavaScript syntax for the client, configuration, and Vercel API entry points.
-- Cloud backup row action order and required action attributes.
-- Restore action routes to the existing owner-checked cloud restore flow.
-- Individual and multi-select deletion controls remain present.
-- Responsive action rail styles for desktop and mobile.
-- Package version, cache version `cloudin-shell-v30`, and versioned asset URLs.
+- Backup Center row action order and icon-only Pulihkan control, including accessible label and title.
+- Existing individual and multi-select backup deletion actions.
+- Restore route, owner guard, non-destructive merge, duplicate provenance, and old-manifest path fallback.
+- Consistent media bucket resolver for current and legacy photo object paths, including stale bucket-label correction.
+- Backup creation, restore, and gallery signed-URL code use the same bucket resolution logic.
+- Per-photo signed URL retry after an incomplete batch response.
+- Local and cloud-download ZIP filename convention.
+- Versioned app assets and Service Worker cache `cloudin-shell-v31`.
 - ZIP integrity and a second smoke-test run after extraction.
 
-Live restore against the owner's Supabase Storage/database and physical-device layout still require deployment validation.
+Live restore against the owner's Supabase Storage/database, Vercel deployment, and physical-device layout still require validation on the connected project.
