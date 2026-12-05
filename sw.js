@@ -1,14 +1,30 @@
-const CACHE_NAME = "cloudin-shell-v23";
+const CACHE_NAME = "cloudin-shell-v24";
 const APP_SHELL = [
   "/",
   "/manifest.webmanifest",
-  "/assets/css/app.css?v=1.10.0",
-  "/assets/js/config.js?v=1.10.0",
-  "/assets/js/app.js?v=1.10.0",
+  "/assets/css/app.css?v=1.11.0",
+  "/assets/js/config.js?v=1.11.0",
+  "/assets/js/app.js?v=1.11.0",
   "/assets/icons/cloudin-symbol-192.png",
   "/assets/icons/cloudin-symbol-512.png",
   "/assets/icons/cloudin-maskable-192.png",
-  "/assets/icons/cloudin-maskable-512.png"
+  "/assets/icons/cloudin-maskable-512.png",
+  "/assets/robot/affectionate.webp?v=1.11.0",
+  "/assets/robot/angry.webp?v=1.11.0",
+  "/assets/robot/calm.webp?v=1.11.0",
+  "/assets/robot/celebrating.webp?v=1.11.0",
+  "/assets/robot/confused.webp?v=1.11.0",
+  "/assets/robot/curious.webp?v=1.11.0",
+  "/assets/robot/excited.webp?v=1.11.0",
+  "/assets/robot/friendly.webp?v=1.11.0",
+  "/assets/robot/joyful.webp?v=1.11.0",
+  "/assets/robot/love.webp?v=1.11.0",
+  "/assets/robot/neutral.webp?v=1.11.0",
+  "/assets/robot/sad.webp?v=1.11.0",
+  "/assets/robot/sleepy.webp?v=1.11.0",
+  "/assets/robot/surprised.webp?v=1.11.0",
+  "/assets/robot/thinking.webp?v=1.11.0",
+  "/assets/robot/wink.webp?v=1.11.0"
 ];
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL)).then(() => self.skipWaiting()));

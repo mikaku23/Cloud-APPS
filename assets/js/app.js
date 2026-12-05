@@ -3632,6 +3632,12 @@ document.addEventListener("click",(event)=>{
  const categoryButton=event.target.closest("[data-finance-transaction-category]");
  if(categoryButton){const value=categoryButton.dataset.financeTransactionCategory;$("#financeCategory").value=value;$$('[data-finance-transaction-category]').forEach(x=>x.classList.toggle("is-active",x===categoryButton));}
 });
+document.addEventListener("input",event=>{
+  if(event.target?.id!=="assistantInput")return;
+  const value=event.target.value.trim();
+  if(value)setAssistantRobotMood(inferAssistantRobotUserMood(value));
+  else setAssistantRobotMood("friendly");
+},true);
 document.addEventListener("submit",async(event)=>{if(event.target.id==="financeTransactionForm"){await saveFinanceTransaction(event);}else if(event.target.id==="financeWalletForm"){await saveFinanceWallet(event);}else if(event.target.id==="financeBudgetForm"){await saveFinanceBudget(event);}else if(event.target.id==="financeTransferForm"){await saveFinanceTransfer(event);}else if(event.target.id==="financeAdjustForm"){await saveFinanceAdjustment(event);}else if(event.target.id==="assistantForm"){event.preventDefault();const input=$("#assistantInput");const prompt=input.value;input.value="";await askAssistant(prompt);}},true);
 
 
@@ -3957,6 +3963,82 @@ async function saveFinanceGoalV172(event) {
   const {error}=await state.supabase.from("finance_goals").insert({owner_id:state.user.id,name:$("#financeGoalName").value.trim(),target_amount:target,saved_amount:saved,target_date:$("#financeGoalDate").value||null});if(error)return toast(error.message,"error");clearModal();await loadFinanceData();renderFinance();toast("Target tabungan dibuat.");
 }
 
+/* Cloud-in AI companion: expressions are selected locally from interaction state and response cues. */
+const ASSISTANT_ROBOT_MOODS = Object.freeze({
+  neutral: { label: "Netral", captionId: "Siap menemani kamu.", captionEn: "I'm ready when you are." },
+  joyful: { label: "Bahagia", captionId: "Senang bisa membantu!", captionEn: "Happy to help!" },
+  excited: { label: "Antusias", captionId: "Wah, ini menarik!", captionEn: "Oh, this is exciting!" },
+  affectionate: { label: "Ramah", captionId: "Terima kasih, kamu baik!", captionEn: "That's kind of you!" },
+  curious: { label: "Penasaran", captionId: "Aku sedang memahami pertanyaanmu.", captionEn: "I'm exploring your question." },
+  thinking: { label: "Berpikir", captionId: "Sedang berpikir...", captionEn: "Thinking..." },
+  friendly: { label: "Bersahabat", captionId: "Ada yang bisa kubantu?", captionEn: "How can I help?" },
+  surprised: { label: "Terkejut", captionId: "Oh, menarik!", captionEn: "Oh, interesting!" },
+  wink: { label: "Bercanda", captionId: "Hehe, aku paham.", captionEn: "Hehe, got it." },
+  confused: { label: "Bingung", captionId: "Aku ingin memastikan maksudmu.", captionEn: "Let me make sure I understand." },
+  angry: { label: "Kesal", captionId: "Aku melihat ada hal yang membuatmu kesal.", captionEn: "I can tell something is frustrating." },
+  sad: { label: "Sedih", captionId: "Maaf, ada hal yang belum berjalan baik.", captionEn: "I'm sorry, something didn't go as planned." },
+  sleepy: { label: "Santai", captionId: "Kita pelan-pelan saja.", captionEn: "Let's take it one step at a time." },
+  calm: { label: "Tenang", captionId: "Baik, kita lanjut dengan tenang.", captionEn: "All right, let's continue calmly." },
+  love: { label: "Suka", captionId: "Senang bisa menemani hal pentingmu.", captionEn: "I'm glad to help with what matters." },
+  celebrating: { label: "Merayakan", captionId: "Berhasil! Kerja bagus!", captionEn: "Success! Nicely done!" }
+});
+let assistantRobotMood = "friendly";
+function assistantRobotAsset(mood = assistantRobotMood) {
+  const safeMood = Object.prototype.hasOwnProperty.call(ASSISTANT_ROBOT_MOODS, mood) ? mood : "friendly";
+  return `/assets/robot/${safeMood}.webp?v=1.11.0`;
+}
+function setAssistantRobotMood(mood, caption = "") {
+  assistantRobotMood = Object.prototype.hasOwnProperty.call(ASSISTANT_ROBOT_MOODS, mood) ? mood : "friendly";
+  const stage = $("#assistantRobotStage");
+  const image = $("#assistantRobot");
+  const captionNode = $("#assistantRobotCaption");
+  const config = ASSISTANT_ROBOT_MOODS[assistantRobotMood];
+  const language = state.language === "en" ? "en" : "id";
+  if (stage) stage.dataset.mood = assistantRobotMood;
+  if (image) {
+    image.src = assistantRobotAsset(assistantRobotMood);
+    image.alt = `Robot Asisten AI berekspresi ${config.label.toLocaleLowerCase("id-ID")}`;
+  }
+  if (captionNode) captionNode.textContent = caption || (language === "en" ? config.captionEn : config.captionId);
+}
+function inferAssistantRobotUserMood(text) {
+  const value = String(text || "").toLocaleLowerCase("id-ID");
+  if (/(terima kasih|makasih|thanks|thank you|bagus sekali|keren|mantap|love you)/i.test(value)) return /love you|sayang/i.test(value) ? "love" : "affectionate";
+  if (/(marah|kesal|jengkel|frustrasi)/i.test(value)) return "angry";
+  if (/(bingung|tidak paham|nggak paham|gak paham)/i.test(value)) return "confused";
+  if (/(sedih|kecewa|kehilangan)/i.test(value)) return "sad";
+  if (/(ngantuk|mengantuk|capek|lelah)/i.test(value)) return "sleepy";
+  if (/(tenang|santai|pelan-pelan)/i.test(value)) return "calm";
+  if (/(netral|biasa saja|tidak apa-apa)/i.test(value)) return "neutral";
+  if (/(wow|wah|serius\?|luar biasa|menakjubkan)/i.test(value)) return "surprised";
+  if (/(haha|wkwk|hehe|lucu|bercanda)/i.test(value)) return "wink";
+  if (/(semangat|ayo|gas|mantap banget|antusias)/i.test(value)) return "excited";
+  if (/[?？]/.test(value) || /^(apa|bagaimana|kenapa|mengapa|kapan|dimana|where|what|how|why)\b/i.test(value)) return "curious";
+  return "friendly";
+}
+function inferAssistantRobotReplyMood(text) {
+  const value = String(text || "").toLocaleLowerCase("id-ID");
+  if (/(gagal|terjadi kesalahan|tidak dapat dihubungi|tidak berhasil|maaf, ada kendala|error)/i.test(value)) return "sad";
+  if (/(perlu saya pastikan|bisa jelaskan|maksudmu|maksud anda|belum cukup informasi|perlu klarifikasi)/i.test(value)) return "confused";
+  if (/(overbudget|melewati anggaran|risiko|peringatan|mendekati batas)/i.test(value)) return "thinking";
+  if (/(tercapai|sukses besar|selamat atas|target tercapai|berhasil sempurna)/i.test(value)) return "celebrating";
+  if (/(berhasil|selesai|tersimpan|ditemukan \d+|saya membuka|sudah dibuka|sudah diperbarui)/i.test(value)) return "joyful";
+  if (/(menarik sekali|ide bagus|kabar baik|selamat)/i.test(value)) return "excited";
+  if (/[?？]/.test(value)) return "curious";
+  return "friendly";
+}
+function createAssistantRobotAvatar(mood = assistantRobotMood) {
+  const image = document.createElement("img");
+  image.className = "assistant-message-bot";
+  image.src = assistantRobotAsset(mood);
+  image.alt = `Robot AI ${ASSISTANT_ROBOT_MOODS[mood]?.label || "bersahabat"}`;
+  image.width = 34;
+  image.height = 34;
+  image.loading = "lazy";
+  image.decoding = "async";
+  return image;
+}
+
 /* AI: context is grounded in the user's own RLS-filtered local state. */
 function buildAssistantContext(prompt="") {
   const text=String(prompt).toLocaleLowerCase("id-ID");
@@ -3999,10 +4081,15 @@ async function requestCloudAssistantV172(prompt, context, history=[]) {
   const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result.error||"Asisten AI tidak dapat dihubungi.");return result.answer;
 }
 function appendAssistantMessage(role,text) {
-  const root=$("#assistantMessages");if(!root)return;
+  const root=$("#assistantMessages");if(!root)return null;
   root.querySelector(".assistant-welcome")?.remove();
-  const el=document.createElement("div");el.className=`assistant-message ${role}`;el.textContent=text;root.append(el);
+  const el=document.createElement("div");el.className=`assistant-message ${role}`;el.textContent=text;
+  if(role==="assistant") {
+    const row=document.createElement("div");row.className="assistant-message-row assistant";
+    row.append(createAssistantRobotAvatar(),el);root.append(row);
+  } else root.append(el);
   requestAnimationFrame(()=>{root.scrollTo({top:root.scrollHeight,behavior:"smooth"});});
+  return el;
 }
 async function routeAssistantIntentV172(prompt) {
   const text=prompt.toLocaleLowerCase("id-ID");
@@ -4035,22 +4122,31 @@ async function routeAssistantIntentV172(prompt) {
 }
 async function askAssistant(prompt) {
   const clean=String(prompt||"").trim();if(!clean)return;
+  setAssistantRobotMood(inferAssistantRobotUserMood(clean));
   appendAssistantMessage("user",clean);
   const routed=await routeAssistantIntentV172(clean);
-  if(routed){appendAssistantMessage("assistant",routed);return;}
-  const loading=appendAssistantMessage("assistant","Sedang membaca konteks Cloud-in...");
+  if(routed){setAssistantRobotMood(inferAssistantRobotReplyMood(routed));appendAssistantMessage("assistant",routed);return;}
+  setAssistantRobotMood("thinking");
+  appendAssistantMessage("assistant",state.language==="en"?"Reading your Cloud-in context...":"Sedang membaca konteks Cloud-in...");
   const context=buildAssistantContext(clean);
   try {
     const history=(state.assistantHistory||[]).slice(-8).map(m=>({role:m.role,content:String(m.content||"").slice(0,1200)}));
     const answer=await requestCloudAssistantV172(clean,context,history);
-    $("#assistantMessages")?.lastElementChild?.remove();appendAssistantMessage("assistant",answer);
+    $("#assistantMessages")?.lastElementChild?.remove();
+    setAssistantRobotMood(inferAssistantRobotReplyMood(answer));
+    appendAssistantMessage("assistant",answer);
     state.assistantHistory.push({role:"user",content:clean},{role:"assistant",content:answer});
     if(state.assistantHistory.length>20)state.assistantHistory=state.assistantHistory.slice(-20);
-  } catch(error) { $("#assistantMessages")?.lastElementChild?.remove();appendAssistantMessage("assistant",error.message||"Terjadi kesalahan saat menghubungi AI."); }
+  } catch(error) {
+    $("#assistantMessages")?.lastElementChild?.remove();
+    setAssistantRobotMood("sad");
+    appendAssistantMessage("assistant",error.message||"Terjadi kesalahan saat menghubungi AI.");
+  }
 }
 function resetAssistantChatV172() {
   state.assistantHistory=[];
-  const root=$("#assistantMessages");if(root)root.innerHTML=`<div class="assistant-welcome"><span class="assistant-orb">${iconMarkup("sparkles")}</span><h2>Ada yang bisa saya bantu?</h2><p>Asisten menggunakan data Cloud-in sesuai pertanyaan. Ruang Pribadi dan kredensial tidak pernah dikirim.</p></div>`;
+  setAssistantRobotMood("friendly");
+  const root=$("#assistantMessages");if(root)root.innerHTML=`<div class="assistant-welcome"><h2>${state.language==="en"?"How can I help you?":"Ada yang bisa saya bantu?"}</h2><p>${state.language==="en"?"The assistant uses only relevant Cloud-in context. Private Vault and credentials are never shared.":"Asisten menggunakan data Cloud-in sesuai pertanyaan. Ruang Pribadi dan kredensial tidak pernah dikirim."}</p></div>`;
   $("#assistantInput")?.focus();
 }
 
@@ -4619,6 +4715,7 @@ function setCloudinLanguageV190(language) {
   localStorage.setItem("cloudin-language",state.language);
   document.documentElement.lang = state.language;
   applyCloudinLanguageDomV190();
+  setAssistantRobotMood(assistantRobotMood);
   const select=$("#languageSelect");if(select)select.value=state.language;
   toast(state.language === "en" ? "Language changed to English." : "Bahasa diubah ke Indonesia.");
 }

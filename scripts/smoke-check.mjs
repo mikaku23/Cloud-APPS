@@ -16,6 +16,7 @@ function check(name, condition) {
 const requiredFiles = [
   'index.html','manifest.webmanifest','sw.js','vercel.json','.env.example','package.json',
   'assets/css/app.css','assets/js/app.js','assets/js/config.js',
+  'assets/robot/neutral.webp','assets/robot/joyful.webp','assets/robot/excited.webp','assets/robot/affectionate.webp','assets/robot/curious.webp','assets/robot/thinking.webp','assets/robot/friendly.webp','assets/robot/surprised.webp','assets/robot/wink.webp','assets/robot/confused.webp','assets/robot/angry.webp','assets/robot/sad.webp','assets/robot/sleepy.webp','assets/robot/calm.webp','assets/robot/love.webp','assets/robot/celebrating.webp',
   'assets/icons/cloudin-mark.svg','assets/icons/cloudin-192.png','assets/icons/cloudin-512.png','assets/icons/cloudin-maskable-192.png','assets/icons/cloudin-maskable-512.png','assets/icons/cloudin-symbol-192.png','assets/icons/cloudin-symbol-512.png',
   'api/config.js','api/purge-trash.js','api/assistant.js','supabase/schema.sql','supabase/migrations/20261204_cloudin_finance.sql','supabase/migrations/20261204_cloudin_finance_v2.sql','supabase/migrations/20261204_cloudin_v16_private_bulk.sql',
   'docs/DEPLOYMENT.md','docs/SECURITY.md','docs/USER-GUIDE.md'
@@ -74,9 +75,9 @@ check('leaving Vault scrubs decrypted metadata and temporary object URLs', js.in
 check('leaving Vault reloads normal gallery day groups', js.includes('Public gallery refresh after Vault') && /if \(leavingPrivate\) void loadPhotoDays\(\)/.test(js));
 check('bulk actions fetch large Trash datasets in stable pages', js.includes('async function fetchAllCloudRows(queryFactory, pageSize = 500)') && js.includes('.range(offset, offset + pageSize - 1)'));
 check('mixed cards anchor selection markers to the card', css.includes('.mixed-card { position:relative; }'));
-check('PWA shell cache is bumped for v1.10.0', read('sw.js').includes('cloudin-shell-v23'));
-check('versioned app.js URL prevents stale browser cache', html.includes('/assets/js/app.js?v=1.10.0') && read('sw.js').includes('/assets/js/app.js?v=1.10.0'));
-check('versioned stylesheet URL prevents stale mobile layout cache', html.includes('/assets/css/app.css?v=1.10.0') && read('sw.js').includes('/assets/css/app.css?v=1.10.0'));
+check('PWA shell cache is bumped for v1.11.0', read('sw.js').includes('cloudin-shell-v24'));
+check('versioned app.js URL prevents stale browser cache', html.includes('/assets/js/app.js?v=1.11.0') && read('sw.js').includes('/assets/js/app.js?v=1.11.0'));
+check('versioned stylesheet URL prevents stale mobile layout cache', html.includes('/assets/css/app.css?v=1.11.0') && read('sw.js').includes('/assets/css/app.css?v=1.11.0'));
 check('final router explicitly shows exactly one Finance or Assistant panel', js.includes('Aura Cloud mobile navigation fix: one deterministic route owner') && js.includes('const isFinance = view === "finance"') && js.includes('const isAssistant = view === "assistant"') && js.includes('panel.id !== `${view}View`'));
 check('Finance view loads Supabase data and renders after navigation', js.includes('const task = load ? loadFinanceData() : Promise.resolve()') && js.includes('renderFinance();'));
 check('Assistant view is revealed and chat scrolls to latest message', js.includes('hydrateIcons($("#assistantView"))') && js.includes('messages.scrollTop = messages.scrollHeight'));
@@ -120,7 +121,7 @@ check('modern sb_secret key is sent through apikey without Bearer JWT header', /
 check('server secrets are not embedded in browser files', !/SUPABASE_SERVICE_ROLE_KEY|CRON_SECRET/.test(html + js + read('assets/js/config.js')));
 check('light/dark contrast rules exist', css.includes('html[data-theme="light"] .sidebar') && css.includes('html[data-theme="dark"] .sidebar'));
 check('font family is standardized', css.includes('--font: "DM Sans"') && css.includes('button, input, textarea, select { font-family: var(--font)'));
-check('package version is Cloud-in 1.10.0', JSON.parse(read('package.json')).version === '1.10.0');
+check('package version is Cloud-in 1.11.0', JSON.parse(read('package.json')).version === '1.11.0');
 
 check('storage inventory reads every page of media and note attachments for complete analysis', /fetchAllCloudRows\(\(\) => state\.supabase\.from\("photos"\)/.test(js.slice(js.indexOf('async function refreshStorageStats'), js.indexOf('function renderStorage'))) && /fetchAllCloudRows\(\(\) => state\.supabase\.from\("note_attachments"\)/.test(js.slice(js.indexOf('async function refreshStorageStats'), js.indexOf('function renderStorage'))));
 
@@ -144,7 +145,7 @@ check('AI finance context contains twelve-month trends and budget status from lo
 check('AI storage cleanup includes note body plus attachment byte sizes', js.includes('const bodyBytes=new TextEncoder()') && js.includes('const attachmentBytes=attachmentByNote.get(note.id)||0'));
 check('AI storage cleanup reviews trash/archive totals and only selects active non-encrypted content', js.includes('totalTrashBytes') && js.includes('encryptedVaultExcluded:true') && /if\(item\.is_encrypted\|\|item\.deleted_at\|\|item\.is_archived\)continue/.test(js));
 check('storage AI analysis presents user-selectable results and only moves selected items to Trash', js.includes('data-storage-ai-item') && js.includes('moveStorageAISelectionToTrashV172') && js.includes('Pindahkan pilihan ke sampah'));
-check('assistant reset button is outside the scrollable chat and messages scroll within chat only', /assistant-page-intro[\s\S]*?data-action="assistant-reset"/.test(html) && html.indexOf('data-action="assistant-reset"') < html.indexOf('class="assistant-chat') && js.includes('root.scrollTo({top:root.scrollHeight,behavior:"smooth"})') && css.includes('grid-template-rows:minmax(0,1fr) auto'));
+check('assistant reset button is outside the scrollable chat and messages scroll within chat only', /assistant-page-intro[\s\S]*?data-action="assistant-reset"/.test(html) && html.indexOf('data-action="assistant-reset"') < html.indexOf('class="assistant-chat') && js.includes('root.scrollTo({top:root.scrollHeight,behavior:"smooth"})') && css.includes('grid-template-rows:auto minmax(0,1fr) auto'));
 check('pinned removes free-text search while preserving mixed content-type filters', css.includes('#notesView.is-pinned-view .notes-toolbar .search-shell{display:none}') && html.includes('data-pinned-filter="notes"') && html.includes('data-pinned-filter="media"'));
 check('AI API uses server-only OpenRouter key and instructs model not to invent application data', read('api/assistant.js').includes('process.env.OPENROUTER_API_KEY') && read('api/assistant.js').includes('Jangan menebak data yang tidak ada') && !/sk-or-v1-[a-zA-Z0-9]{20,}/.test(read('api/assistant.js')+js+html));
 check('OpenRouter server function has a bounded Vercel execution duration', JSON.parse(read('vercel.json')).functions['api/assistant.js'].maxDuration === 60);
@@ -211,7 +212,7 @@ for (const [file, expected] of [['assets/icons/cloudin-192.png',192],['assets/ic
 check('PWA launch orientation is portrait-primary to prevent landscape-to-portrait startup transition', manifest.orientation === 'portrait-primary');
 check('PWA manifest provides transparent any icons and separate maskable safe-area icons', manifest.icons.length === 4 && manifest.icons.filter(icon => icon.purpose === 'any').length === 2 && manifest.icons.filter(icon => icon.purpose === 'maskable').length === 2 && manifest.icons.some(icon => icon.src.includes('cloudin-symbol-512')));
 check('transparent and maskable icon variants are precached by the Service Worker', read('sw.js').includes('/assets/icons/cloudin-symbol-192.png') && read('sw.js').includes('/assets/icons/cloudin-symbol-512.png') && read('sw.js').includes('/assets/icons/cloudin-maskable-192.png') && read('sw.js').includes('/assets/icons/cloudin-maskable-512.png'));
-check('Apple touch icon uses transparent symbol artwork', html.includes('rel="apple-touch-icon" href="/assets/icons/cloudin-symbol-192.png?v=1.10.0"'));
+check('Apple touch icon uses transparent symbol artwork', html.includes('rel="apple-touch-icon" href="/assets/icons/cloudin-symbol-192.png?v=1.11.0"'));
 check('Android standalone web-app metadata is declared', html.includes('<meta name="mobile-web-app-capable" content="yes">'));
 for (const [file, expected] of [['assets/icons/cloudin-maskable-192.png',192],['assets/icons/cloudin-maskable-512.png',512],['assets/icons/cloudin-symbol-192.png',192],['assets/icons/cloudin-symbol-512.png',512]]) {
   const png = fs.readFileSync(path.join(root,file));
@@ -223,6 +224,20 @@ check('custom launch splash uses the transparent cloud-only icon', html.includes
 check('splash logo has no square tile, border or background', css.includes('.splash-mark { width:120px; height:120px;') && css.includes('border-radius:50%; background:transparent; box-shadow:none;') && css.includes('object-fit:contain'));
 check('manifest any icons point to transparent cloud symbol artwork', manifest.icons.filter(icon => icon.purpose === 'any').every(icon => icon.src.includes('cloudin-symbol-')));
 check('maskable icon artwork is centered with separate safe-area padding', manifest.icons.filter(icon => icon.purpose === 'maskable').every(icon => icon.src.includes('cloudin-maskable-')));
+
+
+check('assistant chat reserves independent grid rows for robot status, scrolling messages, and composer', css.includes('grid-template-rows:auto minmax(0,1fr) auto'));
+check('AI robot companion is mounted persistently above the message scroller and is not removed with the welcome panel', html.indexOf('id="assistantRobotStage"') < html.indexOf('id="assistantMessages"') && js.includes('function resetAssistantChatV172()') && !js.slice(js.indexOf('function resetAssistantChatV172()'),js.indexOf('/* AI-assisted Smart Cleanup')).includes('id=\"assistantRobotStage\"'));
+check('AI welcome view includes a dedicated floating robot companion instead of a generic sparkle orb', html.includes('id="assistantRobotStage"') && html.includes('id="assistantRobot"') && html.includes('assistant-bot-image'));
+check('assistant robot exposes all sixteen distinct expression states', js.includes('const ASSISTANT_ROBOT_MOODS = Object.freeze({') && ['neutral','joyful','excited','affectionate','curious','thinking','friendly','surprised','wink','confused','angry','sad','sleepy','calm','love','celebrating'].every(mood => js.includes(`${mood}: {`)));
+check('assistant robot image state changes locally according to interaction mood', js.includes('function setAssistantRobotMood(mood, caption = "")') && js.includes('assistantRobotAsset(assistantRobotMood)') && js.includes('inferAssistantRobotUserMood') && js.includes('inferAssistantRobotReplyMood'));
+check('assistant robot enters thinking expression before remote AI request and changes after reply/error', js.includes('setAssistantRobotMood("thinking")') && js.includes('setAssistantRobotMood(inferAssistantRobotReplyMood(answer))') && js.includes('setAssistantRobotMood("sad")'));
+check('assistant responses include a small matching robot avatar while user messages remain unchanged', js.includes('function createAssistantRobotAvatar(mood = assistantRobotMood)') && js.includes('row.append(createAssistantRobotAvatar(),el)'));
+check('robot expression files are precached for offline assistant view', read('sw.js').includes('/assets/robot/friendly.webp') && fs.readdirSync(path.join(root,'assets/robot')).filter(name=>name.endsWith('.webp')).length === 16);
+check('robot companion uses lightweight transform-based expressions', css.includes('@keyframes assistant-bot-float') && css.includes('@keyframes assistant-bot-think') && css.includes('@keyframes assistant-bot-happy') && css.includes('transform:translate3d(0,-5px,0)'));
+check('robot companion respects reduced-motion accessibility preferences', css.includes('@media(prefers-reduced-motion:reduce){.assistant-bot-image{animation:none!important;will-change:auto}}'));
+check('assistant robot captions support Indonesian and English settings', js.includes('captionId') && js.includes('captionEn') && js.includes('state.language === "en"'));
+check('robot expression assets are compact WebP images', fs.readdirSync(path.join(root,'assets/robot')).filter(name=>name.endsWith('.webp')).length === 16 && fs.readdirSync(path.join(root,'assets/robot')).filter(name=>name.endsWith('.webp')).every(name=>fs.statSync(path.join(root,'assets/robot',name)).size < 30000));
 
 console.log(`Cloud-in checks passed: ${checks.length}`);
 for (const item of checks) console.log(`  ✓ ${item}`);

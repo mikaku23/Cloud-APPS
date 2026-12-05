@@ -10,12 +10,12 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Cloud-in">
   <link rel="manifest" href="/manifest.webmanifest">
-  <link rel="icon" href="/assets/icons/cloudin-symbol-192.png?v=1.10.0" type="image/png" sizes="192x192">
-  <link rel="apple-touch-icon" href="/assets/icons/cloudin-symbol-192.png?v=1.10.0">
+  <link rel="icon" href="/assets/icons/cloudin-symbol-192.png?v=1.11.0" type="image/png" sizes="192x192">
+  <link rel="apple-touch-icon" href="/assets/icons/cloudin-symbol-192.png?v=1.11.0">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;650;700;750;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/assets/css/app.css?v=1.10.0">
+  <link rel="stylesheet" href="/assets/css/app.css?v=1.11.0">
   <title>Cloud-in — Your Personal Cloud</title>
 </head>
 <body>
@@ -163,7 +163,15 @@
         </section>
         <section id="assistantView" class="view-panel is-hidden">
           <div class="page-intro assistant-page-intro"><div><span class="eyebrow">CLOUD-IN INTELLIGENCE</span><h1>Asisten <em>AI.</em></h1><p>Tanyakan isi cloud, minta analisis penyimpanan, atau evaluasi kondisi keuangan.</p></div><button class="secondary-button liquid assistant-reset-button" type="button" data-action="assistant-reset"><span data-icon="reset"></span><span>Reset chat</span></button></div>
-          <div class="assistant-layout"><div id="assistantSuggestions" class="assistant-suggestions"><button class="glass-panel" data-ai-prompt="Analisis file terbesar dan sarankan file mana yang aman untuk ditinjau atau dihapus.">Analisis penyimpanan</button><button class="glass-panel" data-ai-prompt="Bantu analisis kondisi keuangan saya dan temukan potensi overbudget.">Analisis keuangan</button><button class="glass-panel" data-ai-prompt="Tampilkan catatan saya yang berkaitan dengan ide proyek.">Cari catatan</button></div><div class="assistant-chat glass-panel"><div id="assistantMessages" class="assistant-messages"><div class="assistant-welcome"><span class="assistant-orb" data-icon="sparkles"></span><h2>Ada yang bisa saya bantu?</h2><p>AI akan menggunakan konteks seperlunya. Catatan sensitif dan isi Private Vault tidak dikirim.</p></div></div><form id="assistantForm" class="assistant-form"><textarea id="assistantInput" rows="1" maxlength="4000" placeholder="Tanyakan sesuatu tentang Cloud-in..."></textarea><button class="primary-button liquid" type="submit" aria-label="Kirim pertanyaan"><span data-icon="arrowUp"></span></button></form></div></div>
+          <div class="assistant-layout"><div id="assistantSuggestions" class="assistant-suggestions"><button class="glass-panel" data-ai-prompt="Analisis file terbesar dan sarankan file mana yang aman untuk ditinjau atau dihapus.">Analisis penyimpanan</button><button class="glass-panel" data-ai-prompt="Bantu analisis kondisi keuangan saya dan temukan potensi overbudget.">Analisis keuangan</button><button class="glass-panel" data-ai-prompt="Tampilkan catatan saya yang berkaitan dengan ide proyek.">Cari catatan</button></div><div class="assistant-chat glass-panel">
+            <div class="assistant-bot-stage" id="assistantRobotStage" data-mood="friendly" aria-live="polite">
+              <span class="assistant-bot-halo" aria-hidden="true"></span>
+              <img id="assistantRobot" class="assistant-bot-image" src="/assets/robot/friendly.webp?v=1.11.0" alt="Robot Asisten AI berekspresi ramah" width="160" height="160" decoding="async" fetchpriority="high">
+              <div class="assistant-bot-copy"><b>Cloud-in AI</b><span class="assistant-bot-caption" id="assistantRobotCaption">Ada yang bisa kubantu?</span></div>
+              <span class="assistant-bot-live"><i></i> AI</span>
+            </div>
+            <div id="assistantMessages" class="assistant-messages"><div class="assistant-welcome"><h2>Ada yang bisa saya bantu?</h2><p>AI akan menggunakan konteks seperlunya. Catatan sensitif dan isi Private Vault tidak dikirim.</p></div></div>
+            <form id="assistantForm" class="assistant-form"><textarea id="assistantInput" rows="1" maxlength="4000" placeholder="Tanyakan sesuatu tentang Cloud-in..."></textarea><button class="primary-button liquid" type="submit" aria-label="Kirim pertanyaan"><span data-icon="arrowUp"></span></button></form></div></div>
         </section>
         <section id="settingsView" class="view-panel is-hidden">
           <div class="page-intro"><div><span class="eyebrow">PERSONAL PREFERENCES</span><h1>Pengaturan <em>Cloud-in.</em></h1><p>Atur tampilan, keamanan ruang pribadi, koneksi, dan akun.</p></div></div>
@@ -194,8 +202,8 @@
   <div id="appSplash" class="app-splash" aria-hidden="true"><div class="splash-mark"><img src="/assets/icons/cloudin-symbol-512.png" alt=""></div><span>Cloud-in</span><div class="splash-loader"><i></i></div></div>
   <div id="toastStack" class="toast-stack" aria-live="polite" aria-atomic="true"></div>
 
-  <script src="/assets/js/config.local.js?v=1.10.0" onerror="this.remove()"></script>
-  <script src="/assets/js/config.js?v=1.10.0"></script>
-  <script type="module" src="/assets/js/app.js?v=1.10.0"></script>
+  <script src="/assets/js/config.local.js?v=1.11.0" onerror="this.remove()"></script>
+  <script src="/assets/js/config.js?v=1.11.0"></script>
+  <script type="module" src="/assets/js/app.js?v=1.11.0"></script>
 </body>
 </html>

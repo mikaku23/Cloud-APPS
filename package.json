@@ -1,6 +1,6 @@
 {
   "name": "cloud-in-personal-cloud",
-  "version": "1.10.0",
+  "version": "1.11.0",
   "private": true,
   "type": "module",
   "description": "Cloud-in personal cloud with dashboard, notes, media, private vault, finance, and AI assistant.",
