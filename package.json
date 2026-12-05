@@ -1,9 +1,9 @@
 {
-  "name": "aura-cloud-personal-cloud",
-  "version": "1.9.7",
+  "name": "cloud-in-personal-cloud",
+  "version": "1.9.9",
   "private": true,
   "type": "module",
-  "description": "Personal cloud with dashboard, notes, media, private vault, finance, and AI assistant.",
+  "description": "Cloud-in personal cloud with dashboard, notes, media, private vault, finance, and AI assistant.",
   "scripts": {
     "check": "node scripts/smoke-check.mjs",
     "check:syntax": "node --check assets/js/app.js && node --check assets/js/config.js && node --check api/config.js && node --check api/purge-trash.js && node --check api/assistant.js"

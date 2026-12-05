@@ -1,4 +1,4 @@
-# Aura Cloud v1.9.7
+# Cloud-in v1.9.7
 
 ## Revisi v1.9.7
 - Konfirmasi pemindahan kandidat hasil AI ke Sampah tampil di bagian atas kartu analisis, tidak lagi di modal global di luar kartu.
@@ -19,7 +19,7 @@
 - Menu Pengaturan Keuangan ditambahkan ke Pengaturan Aplikasi.
 - Cache PWA dinaikkan ke `cloudin-shell-v17`.
 
-# Aura Cloud / Cloud-in — v1.9.1
+# Cloud-in / Cloud-in — v1.9.1
 
 Versi ini mempertahankan seluruh modul Cloud-in sebelumnya dan menyempurnakan dock, animasi liquid, chat AI mobile, serta notifikasi hasil Smart Cleanup.
 
@@ -33,9 +33,9 @@ Versi ini mempertahankan seluruh modul Cloud-in sebelumnya dan menyempurnakan do
 - Chat AI mobile memakai tinggi adaptif agar kolom pesan dan composer tetap terlihat di atas dock.
 - Context menu memperoleh animasi buka/tutup berbasis anchor, dengan dukungan prefers-reduced-motion.
 
-# Aura Cloud / Cloud-in 1.8.3 — Personal Cloud
+# Cloud-in / Cloud-in 1.8.3 — Personal Cloud
 
-Aura Cloud (nama aplikasi: **Cloud-in**) adalah personal cloud berbasis web yang dapat dipasang dari Chrome sebagai PWA. Aplikasi menggabungkan Catatan, Foto & Video, Private Vault, Penyimpanan, Keuangan, dan Asisten AI dalam satu aplikasi responsif.
+Cloud-in (nama aplikasi: **Cloud-in**) adalah personal cloud berbasis web yang dapat dipasang dari Chrome sebagai PWA. Aplikasi menggabungkan Catatan, Foto & Video, Private Vault, Penyimpanan, Keuangan, dan Asisten AI dalam satu aplikasi responsif.
 
 ## Fitur utama
 

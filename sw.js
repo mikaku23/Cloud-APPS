@@ -1,13 +1,15 @@
-const CACHE_NAME = "cloudin-shell-v20";
+const CACHE_NAME = "cloudin-shell-v22";
 const APP_SHELL = [
   "/",
   "/manifest.webmanifest",
-  "/assets/css/app.css?v=1.9.7",
-  "/assets/js/config.js?v=1.9.7",
-  "/assets/js/app.js?v=1.9.7",
+  "/assets/css/app.css?v=1.9.9",
+  "/assets/js/config.js?v=1.9.9",
+  "/assets/js/app.js?v=1.9.9",
   "/assets/icons/cloudin-favicon-192.png",
   "/assets/icons/cloudin-192.png",
-  "/assets/icons/cloudin-512.png"
+  "/assets/icons/cloudin-512.png",
+  "/assets/icons/cloudin-maskable-192.png",
+  "/assets/icons/cloudin-maskable-512.png"
 ];
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL)).then(() => self.skipWaiting()));

@@ -16,7 +16,7 @@ function check(name, condition) {
 const requiredFiles = [
   'index.html','manifest.webmanifest','sw.js','vercel.json','.env.example','package.json',
   'assets/css/app.css','assets/js/app.js','assets/js/config.js',
-  'assets/icons/cloudin-mark.svg','assets/icons/cloudin-192.png','assets/icons/cloudin-512.png',
+  'assets/icons/cloudin-mark.svg','assets/icons/cloudin-192.png','assets/icons/cloudin-512.png','assets/icons/cloudin-maskable-192.png','assets/icons/cloudin-maskable-512.png',
   'api/config.js','api/purge-trash.js','api/assistant.js','supabase/schema.sql','supabase/migrations/20261204_cloudin_finance.sql','supabase/migrations/20261204_cloudin_finance_v2.sql','supabase/migrations/20261204_cloudin_v16_private_bulk.sql',
   'docs/DEPLOYMENT.md','docs/SECURITY.md','docs/USER-GUIDE.md'
 ];
@@ -74,9 +74,9 @@ check('leaving Vault scrubs decrypted metadata and temporary object URLs', js.in
 check('leaving Vault reloads normal gallery day groups', js.includes('Public gallery refresh after Vault') && /if \(leavingPrivate\) void loadPhotoDays\(\)/.test(js));
 check('bulk actions fetch large Trash datasets in stable pages', js.includes('async function fetchAllCloudRows(queryFactory, pageSize = 500)') && js.includes('.range(offset, offset + pageSize - 1)'));
 check('mixed cards anchor selection markers to the card', css.includes('.mixed-card { position:relative; }'));
-check('PWA shell cache is bumped for v1.9.7', read('sw.js').includes('cloudin-shell-v20'));
-check('versioned app.js URL prevents stale browser cache', html.includes('/assets/js/app.js?v=1.9.7') && read('sw.js').includes('/assets/js/app.js?v=1.9.7'));
-check('versioned stylesheet URL prevents stale mobile layout cache', html.includes('/assets/css/app.css?v=1.9.7') && read('sw.js').includes('/assets/css/app.css?v=1.9.7'));
+check('PWA shell cache is bumped for v1.9.9', read('sw.js').includes('cloudin-shell-v22'));
+check('versioned app.js URL prevents stale browser cache', html.includes('/assets/js/app.js?v=1.9.9') && read('sw.js').includes('/assets/js/app.js?v=1.9.9'));
+check('versioned stylesheet URL prevents stale mobile layout cache', html.includes('/assets/css/app.css?v=1.9.9') && read('sw.js').includes('/assets/css/app.css?v=1.9.9'));
 check('final router explicitly shows exactly one Finance or Assistant panel', js.includes('Aura Cloud mobile navigation fix: one deterministic route owner') && js.includes('const isFinance = view === "finance"') && js.includes('const isAssistant = view === "assistant"') && js.includes('panel.id !== `${view}View`'));
 check('Finance view loads Supabase data and renders after navigation', js.includes('const task = load ? loadFinanceData() : Promise.resolve()') && js.includes('renderFinance();'));
 check('Assistant view is revealed and chat scrolls to latest message', js.includes('hydrateIcons($("#assistantView"))') && js.includes('messages.scrollTop = messages.scrollHeight'));
@@ -120,7 +120,7 @@ check('modern sb_secret key is sent through apikey without Bearer JWT header', /
 check('server secrets are not embedded in browser files', !/SUPABASE_SERVICE_ROLE_KEY|CRON_SECRET/.test(html + js + read('assets/js/config.js')));
 check('light/dark contrast rules exist', css.includes('html[data-theme="light"] .sidebar') && css.includes('html[data-theme="dark"] .sidebar'));
 check('font family is standardized', css.includes('--font: "DM Sans"') && css.includes('button, input, textarea, select { font-family: var(--font)'));
-check('package version is Aura Cloud 1.9.7', JSON.parse(read('package.json')).version === '1.9.7');
+check('package version is Cloud-in 1.9.9', JSON.parse(read('package.json')).version === '1.9.9');
 
 check('storage inventory reads every page of media and note attachments for complete analysis', /fetchAllCloudRows\(\(\) => state\.supabase\.from\("photos"\)/.test(js.slice(js.indexOf('async function refreshStorageStats'), js.indexOf('function renderStorage'))) && /fetchAllCloudRows\(\(\) => state\.supabase\.from\("note_attachments"\)/.test(js.slice(js.indexOf('async function refreshStorageStats'), js.indexOf('function renderStorage'))));
 
@@ -149,7 +149,7 @@ check('pinned removes free-text search while preserving mixed content-type filte
 check('AI API uses server-only OpenRouter key and instructs model not to invent application data', read('api/assistant.js').includes('process.env.OPENROUTER_API_KEY') && read('api/assistant.js').includes('Jangan menebak data yang tidak ada') && !/sk-or-v1-[a-zA-Z0-9]{20,}/.test(read('api/assistant.js')+js+html));
 check('OpenRouter server function has a bounded Vercel execution duration', JSON.parse(read('vercel.json')).functions['api/assistant.js'].maxDuration === 60);
 
-check('PWA manifest declares Aura Cloud and maskable icons', manifest.name.includes('Aura Cloud') && manifest.icons.some((icon) => icon.src.includes('cloudin-512') && icon.purpose.includes('maskable')));
+check('PWA manifest uses Cloud-in as install name and keeps maskable icons', manifest.name === 'Cloud-in' && manifest.short_name === 'Cloud-in' && manifest.icons.some((icon) => icon.src.includes('cloudin-maskable-512') && icon.purpose.includes('maskable')));
 
 check('generic nav delegate stops duplicate click handlers after a route tap', /if \(navButton\) \{[\s\S]*?event\.stopImmediatePropagation\(\);[\s\S]*?switchView\(navButton\.dataset\.view\)/.test(js));
 check('finance and assistant routing hide every other view before showing target', /\$\$\("\.view-panel"\)\.forEach\(\(panel\) => \{[\s\S]*?panel\.id !== `\$\{view\}View`/.test(js));
@@ -205,6 +205,17 @@ check('tap highlight is transparent across all interactive element types', css.i
 for (const [file, expected] of [['assets/icons/cloudin-192.png',192],['assets/icons/cloudin-512.png',512]]) {
   const png = fs.readFileSync(path.join(root,file));
   check(`${file} is ${expected}x${expected} PNG`, png.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])) && png.readUInt32BE(16)===expected && png.readUInt32BE(20)===expected);
+}
+
+
+check('PWA launch orientation is portrait-primary to prevent landscape-to-portrait startup transition', manifest.orientation === 'portrait-primary');
+check('PWA manifest exposes separate 192px and 512px mask-safe icons', manifest.icons.length === 2 && manifest.icons.every(icon => icon.purpose === 'any maskable') && manifest.icons.some(icon => icon.sizes === '192x192') && manifest.icons.some(icon => icon.sizes === '512x512'));
+check('mask-safe icons are precached by the Service Worker', read('sw.js').includes('/assets/icons/cloudin-maskable-192.png') && read('sw.js').includes('/assets/icons/cloudin-maskable-512.png'));
+check('Apple touch icon uses the mask-safe icon', html.includes('rel="apple-touch-icon" href="/assets/icons/cloudin-maskable-192.png?v=1.9.9"'));
+check('Android standalone web-app metadata is declared', html.includes('<meta name="mobile-web-app-capable" content="yes">'));
+for (const [file, expected] of [['assets/icons/cloudin-maskable-192.png',192],['assets/icons/cloudin-maskable-512.png',512]]) {
+  const png = fs.readFileSync(path.join(root,file));
+  check(`${file} is a valid ${expected}x${expected} PNG`, png.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])) && png.readUInt32BE(16)===expected && png.readUInt32BE(20)===expected);
 }
 
 console.log(`Cloud-in checks passed: ${checks.length}`);
