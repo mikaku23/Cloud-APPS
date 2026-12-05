@@ -1,9 +1,16 @@
-# Cloud-in v2.2.1 — Test Report
+# Cloud-in v2.2.2 — Test Report
 
-**Local automated checks: 283/283 smoke checks passed.**
+**Local smoke checks: 287/287 passed.**
 
-- JavaScript syntax checks passed for the browser app, configuration, API endpoints and Service Worker.
-- Regression checks cover topbar order; bucket-aware gallery image/video previews; Delete All Data preserving the cloud backup catalog/bucket and authentication session while clearing app tables, offline IndexedDB and app preferences; `Backup` terminology; cloud backup per-item and bulk deletion; process dialog locks; album mapping during restore; and Android/browser Back history.
-- ZIP integrity is checked and smoke tests are re-run against the extracted ZIP contents.
+This release restores the per-backup cloud `Pulihkan` action and enforces the requested action order: **Hapus (icon) → Unduh (icon) → Pulihkan**. Multi-select backup deletion remains available from the Backup Center `Pilih` control, with an in-panel count and a confirmed bulk-delete action.
 
-These local tests do not replace live Supabase Auth/RLS/Storage, Vercel deployment, browser/PWA, or physical mobile tests. Use a disposable account and a verified cloud backup for destructive Delete All Data and restore tests.
+Validated locally:
+- JavaScript syntax for the client, configuration, and Vercel API entry points.
+- Cloud backup row action order and required action attributes.
+- Restore action routes to the existing owner-checked cloud restore flow.
+- Individual and multi-select deletion controls remain present.
+- Responsive action rail styles for desktop and mobile.
+- Package version, cache version `cloudin-shell-v30`, and versioned asset URLs.
+- ZIP integrity and a second smoke-test run after extraction.
+
+Live restore against the owner's Supabase Storage/database and physical-device layout still require deployment validation.
