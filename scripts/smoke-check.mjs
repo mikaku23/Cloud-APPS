@@ -16,7 +16,7 @@ function check(name, condition) {
 const requiredFiles = [
   'index.html','manifest.webmanifest','sw.js','vercel.json','.env.example','package.json',
   'assets/css/app.css','assets/js/app.js','assets/js/config.js',
-  'assets/icons/cloudin-mark.svg','assets/icons/cloudin-192.png','assets/icons/cloudin-512.png','assets/icons/cloudin-maskable-192.png','assets/icons/cloudin-maskable-512.png',
+  'assets/icons/cloudin-mark.svg','assets/icons/cloudin-192.png','assets/icons/cloudin-512.png','assets/icons/cloudin-maskable-192.png','assets/icons/cloudin-maskable-512.png','assets/icons/cloudin-symbol-192.png','assets/icons/cloudin-symbol-512.png',
   'api/config.js','api/purge-trash.js','api/assistant.js','supabase/schema.sql','supabase/migrations/20261204_cloudin_finance.sql','supabase/migrations/20261204_cloudin_finance_v2.sql','supabase/migrations/20261204_cloudin_v16_private_bulk.sql',
   'docs/DEPLOYMENT.md','docs/SECURITY.md','docs/USER-GUIDE.md'
 ];
@@ -74,9 +74,9 @@ check('leaving Vault scrubs decrypted metadata and temporary object URLs', js.in
 check('leaving Vault reloads normal gallery day groups', js.includes('Public gallery refresh after Vault') && /if \(leavingPrivate\) void loadPhotoDays\(\)/.test(js));
 check('bulk actions fetch large Trash datasets in stable pages', js.includes('async function fetchAllCloudRows(queryFactory, pageSize = 500)') && js.includes('.range(offset, offset + pageSize - 1)'));
 check('mixed cards anchor selection markers to the card', css.includes('.mixed-card { position:relative; }'));
-check('PWA shell cache is bumped for v1.9.9', read('sw.js').includes('cloudin-shell-v22'));
-check('versioned app.js URL prevents stale browser cache', html.includes('/assets/js/app.js?v=1.9.9') && read('sw.js').includes('/assets/js/app.js?v=1.9.9'));
-check('versioned stylesheet URL prevents stale mobile layout cache', html.includes('/assets/css/app.css?v=1.9.9') && read('sw.js').includes('/assets/css/app.css?v=1.9.9'));
+check('PWA shell cache is bumped for v1.10.0', read('sw.js').includes('cloudin-shell-v23'));
+check('versioned app.js URL prevents stale browser cache', html.includes('/assets/js/app.js?v=1.10.0') && read('sw.js').includes('/assets/js/app.js?v=1.10.0'));
+check('versioned stylesheet URL prevents stale mobile layout cache', html.includes('/assets/css/app.css?v=1.10.0') && read('sw.js').includes('/assets/css/app.css?v=1.10.0'));
 check('final router explicitly shows exactly one Finance or Assistant panel', js.includes('Aura Cloud mobile navigation fix: one deterministic route owner') && js.includes('const isFinance = view === "finance"') && js.includes('const isAssistant = view === "assistant"') && js.includes('panel.id !== `${view}View`'));
 check('Finance view loads Supabase data and renders after navigation', js.includes('const task = load ? loadFinanceData() : Promise.resolve()') && js.includes('renderFinance();'));
 check('Assistant view is revealed and chat scrolls to latest message', js.includes('hydrateIcons($("#assistantView"))') && js.includes('messages.scrollTop = messages.scrollHeight'));
@@ -120,7 +120,7 @@ check('modern sb_secret key is sent through apikey without Bearer JWT header', /
 check('server secrets are not embedded in browser files', !/SUPABASE_SERVICE_ROLE_KEY|CRON_SECRET/.test(html + js + read('assets/js/config.js')));
 check('light/dark contrast rules exist', css.includes('html[data-theme="light"] .sidebar') && css.includes('html[data-theme="dark"] .sidebar'));
 check('font family is standardized', css.includes('--font: "DM Sans"') && css.includes('button, input, textarea, select { font-family: var(--font)'));
-check('package version is Cloud-in 1.9.9', JSON.parse(read('package.json')).version === '1.9.9');
+check('package version is Cloud-in 1.10.0', JSON.parse(read('package.json')).version === '1.10.0');
 
 check('storage inventory reads every page of media and note attachments for complete analysis', /fetchAllCloudRows\(\(\) => state\.supabase\.from\("photos"\)/.test(js.slice(js.indexOf('async function refreshStorageStats'), js.indexOf('function renderStorage'))) && /fetchAllCloudRows\(\(\) => state\.supabase\.from\("note_attachments"\)/.test(js.slice(js.indexOf('async function refreshStorageStats'), js.indexOf('function renderStorage'))));
 
@@ -209,14 +209,20 @@ for (const [file, expected] of [['assets/icons/cloudin-192.png',192],['assets/ic
 
 
 check('PWA launch orientation is portrait-primary to prevent landscape-to-portrait startup transition', manifest.orientation === 'portrait-primary');
-check('PWA manifest exposes separate 192px and 512px mask-safe icons', manifest.icons.length === 2 && manifest.icons.every(icon => icon.purpose === 'any maskable') && manifest.icons.some(icon => icon.sizes === '192x192') && manifest.icons.some(icon => icon.sizes === '512x512'));
-check('mask-safe icons are precached by the Service Worker', read('sw.js').includes('/assets/icons/cloudin-maskable-192.png') && read('sw.js').includes('/assets/icons/cloudin-maskable-512.png'));
-check('Apple touch icon uses the mask-safe icon', html.includes('rel="apple-touch-icon" href="/assets/icons/cloudin-maskable-192.png?v=1.9.9"'));
+check('PWA manifest provides transparent any icons and separate maskable safe-area icons', manifest.icons.length === 4 && manifest.icons.filter(icon => icon.purpose === 'any').length === 2 && manifest.icons.filter(icon => icon.purpose === 'maskable').length === 2 && manifest.icons.some(icon => icon.src.includes('cloudin-symbol-512')));
+check('transparent and maskable icon variants are precached by the Service Worker', read('sw.js').includes('/assets/icons/cloudin-symbol-192.png') && read('sw.js').includes('/assets/icons/cloudin-symbol-512.png') && read('sw.js').includes('/assets/icons/cloudin-maskable-192.png') && read('sw.js').includes('/assets/icons/cloudin-maskable-512.png'));
+check('Apple touch icon uses transparent symbol artwork', html.includes('rel="apple-touch-icon" href="/assets/icons/cloudin-symbol-192.png?v=1.10.0"'));
 check('Android standalone web-app metadata is declared', html.includes('<meta name="mobile-web-app-capable" content="yes">'));
-for (const [file, expected] of [['assets/icons/cloudin-maskable-192.png',192],['assets/icons/cloudin-maskable-512.png',512]]) {
+for (const [file, expected] of [['assets/icons/cloudin-maskable-192.png',192],['assets/icons/cloudin-maskable-512.png',512],['assets/icons/cloudin-symbol-192.png',192],['assets/icons/cloudin-symbol-512.png',512]]) {
   const png = fs.readFileSync(path.join(root,file));
   check(`${file} is a valid ${expected}x${expected} PNG`, png.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])) && png.readUInt32BE(16)===expected && png.readUInt32BE(20)===expected);
 }
+
+
+check('custom launch splash uses the transparent cloud-only icon', html.includes('id="appSplash"') && html.includes('/assets/icons/cloudin-symbol-512.png') && !html.includes('id="appSplash" aria-hidden="true"><div class="splash-mark"><img src="/assets/icons/cloudin-512.png"'));
+check('splash logo has no square tile, border or background', css.includes('.splash-mark { width:120px; height:120px;') && css.includes('border-radius:50%; background:transparent; box-shadow:none;') && css.includes('object-fit:contain'));
+check('manifest any icons point to transparent cloud symbol artwork', manifest.icons.filter(icon => icon.purpose === 'any').every(icon => icon.src.includes('cloudin-symbol-')));
+check('maskable icon artwork is centered with separate safe-area padding', manifest.icons.filter(icon => icon.purpose === 'maskable').every(icon => icon.src.includes('cloudin-maskable-')));
 
 console.log(`Cloud-in checks passed: ${checks.length}`);
 for (const item of checks) console.log(`  ✓ ${item}`);
