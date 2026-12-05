@@ -152,13 +152,16 @@ function setTheme(theme) {
   $$(".theme-glyph").forEach((node) => { node.textContent = theme === "dark" ? "☾" : "☼"; });
 }
 function toggleTheme() { setTheme(state.localTheme === "dark" ? "light" : "dark"); }
+let cloudinProcessLocked = false;
 function setModal(html, className = "") {
   $("#modalRoot").innerHTML = `<div class="modal-backdrop" data-modal-backdrop><section class="modal-card ${className}" role="dialog" aria-modal="true">${html}</section></div>`;
   document.body.style.overflow = "hidden";
 }
-function clearModal() {
+function clearModal(force = false) {
+  if (cloudinProcessLocked && !force) return false;
   $("#modalRoot").innerHTML = "";
   document.body.style.overflow = "";
+  return true;
 }
 function emptyState(icon, title, description, action = "") {
   return `<div class="empty-state"><div class="empty-illustration">${icon}</div><h3>${escapeHTML(title)}</h3><p>${escapeHTML(description)}</p>${action}</div>`;
@@ -701,8 +704,14 @@ function renderDayDetail() {
 }
 function renderPhotoCard(photo) {
   const selected = state.selectedPhotos.has(photo.id);
-  return `<article class="photo-card liquid ${selected ? "is-selected" : ""}" data-action="open-photo" data-id="${escapeHTML(photo.id)}" tabindex="0" role="button" aria-label="Buka foto ${escapeHTML(photo.file_name)}">
-    <img src="${escapeHTML(photo.signedUrl || "")}" alt="${escapeHTML(photo.file_name)}" loading="lazy"><span class="photo-check" data-action="toggle-photo" data-id="${escapeHTML(photo.id)}">✓</span><span class="photo-time">${escapeHTML(formatTime(photo.taken_at))}</span>
+  const src = escapeHTML(photo.signedUrl || "");
+  const isVideo = String(photo.media_type || photo.mime_type || "").toLowerCase().includes("video");
+  const preview = src ? (isVideo
+    ? `<video src="${src}" muted playsinline preload="metadata" aria-label="Pratinjau video ${escapeHTML(photo.file_name)}"></video><span class="photo-video-badge">${iconMarkup("play")} Video</span>`
+    : `<img src="${src}" alt="${escapeHTML(photo.file_name)}" loading="lazy" decoding="async">`)
+    : `<div class="photo-preview-placeholder">${iconMarkup(isVideo ? "video" : "image")}<small>${escapeHTML(photo.file_name || "Media")}</small></div>`;
+  return `<article class="photo-card liquid ${selected ? "is-selected" : ""}" data-action="open-photo" data-id="${escapeHTML(photo.id)}" tabindex="0" role="button" aria-label="Buka ${isVideo ? "video" : "foto"} ${escapeHTML(photo.file_name)}">
+    ${preview}<span class="photo-check" data-action="toggle-photo" data-id="${escapeHTML(photo.id)}">✓</span><span class="photo-time">${escapeHTML(formatTime(photo.taken_at))}</span>
   </article>`;
 }
 function updateSelectionBar() {
@@ -850,6 +859,9 @@ async function downloadSelectedPhotos(selectedDays) {
   }
 }
 function setProgressDialog(title, subtitle, detail) {
+  cloudinProcessLocked = true;
+  // A transient history entry prevents Android/browser Back from leaving an active process.
+  try { history.pushState({ ...(history.state||{}), cloudinProcessGuard:true }, "", location.href); } catch {}
   setModal(`<div class="progress-dialog"><div class="progress-icon" id="progressIcon">${iconMarkup("download")}</div><h2 id="progressTitle">${escapeHTML(title)}</h2><p id="progressSubtitle">${escapeHTML(subtitle)}</p><div class="progress-track"><span id="progressBar" style="width:0%"></span></div><div class="progress-caption"><span id="progressDetail">${escapeHTML(detail)}</span><b id="progressPercent">0%</b></div><div id="progressClose" class="is-hidden" style="margin-top:17px"><button class="secondary-button liquid" data-action="close-modal">Tutup</button></div></div>`, "progress-dialog-shell");
 }
 function updateProgressDialog(percent, title, detail, success = false, failed = false) {
@@ -861,11 +873,21 @@ function updateProgressDialog(percent, title, detail, success = false, failed = 
   $("#progressPercent").textContent = `${Math.round(percent)}%`;
   $("#progressBar").style.width = `${Math.max(0, Math.min(100, percent))}%`;
   if (success || failed) {
+    cloudinProcessLocked = false;
     $("#progressIcon").textContent = success ? "✓" : "!";
     $(".progress-dialog").classList.toggle("progress-success", success);
     $("#progressClose").classList.remove("is-hidden");
   }
 }
+
+// Keep every progress surface modal until the operation reports success or failure.
+document.addEventListener("click", event => {
+  if (!cloudinProcessLocked) return;
+  if (event.target.closest("[data-action='close-modal'],[data-action='confirm-cancel'],.modal-close") || event.target.matches("[data-modal-backdrop]")) { event.preventDefault(); event.stopImmediatePropagation(); }
+}, true);
+document.addEventListener("keydown", event => { if (cloudinProcessLocked && (event.key === "Escape" || event.key === "Backspace")) { event.preventDefault(); event.stopImmediatePropagation(); } }, true);
+window.addEventListener("popstate", () => { if (cloudinProcessLocked) { try { history.pushState({ ...(history.state||{}), cloudinProcessGuard:true }, "", location.href); } catch {} } });
+
 function triggerDownload(blob, filename) {
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
@@ -2005,24 +2027,37 @@ async function testDatabaseConnection() {
   if(error)toast(`Tes database gagal: ${error.message}`,"error");else toast("Koneksi database berjalan normal.");
 }
 async function deleteAllCloudData() {
-  const first=await confirmDialog("Hapus seluruh data?","Semua catatan, foto, video, album, lampiran, arsip, dan sampah milik akun ini akan dihapus permanen. Tindakan ini tidak dapat dibatalkan.","Lanjutkan");
+  const first=await confirmDialog("Hapus seluruh data?","Semua catatan, media, album, Vault, data keuangan, riwayat, dan data aplikasi akan dihapus permanen. Backup cloud yang tersimpan di Pusat Backup tetap dipertahankan.","Lanjutkan");
   if(!first)return;
-  const second=await confirmDialog("Konfirmasi terakhir","Ketik persetujuan tidak tersedia pada dialog ini. Pastikan kamu benar-benar ingin menghapus seluruh data Cloud-in.","Ya, hapus semuanya");
+  const second=await confirmDialog("Konfirmasi terakhir","Penghapusan tidak dapat dibatalkan. Semua data aplikasi selain file dan riwayat Backup cloud akan dihapus.","Ya, hapus semuanya");
   if(!second)return;
-  setProgressDialog("Menghapus data Cloud-in","Mengumpulkan file...","Data sedang dihapus dari database dan storage.");
+  setProgressDialog("Menghapus data Cloud-in","Mengumpulkan file...","Backup yang tersimpan pada Pusat Backup tidak akan disentuh.");
   try{
-    const [media,attachments]=await Promise.all([
-      state.supabase.from("photos").select("object_path,bucket_id"),
-      state.supabase.from("note_attachments").select("object_path")
+    const uid=state.user.id;
+    const [media,attachments,categories]=await Promise.all([
+      state.supabase.from("photos").select("object_path,bucket_id").eq("owner_id",uid),
+      state.supabase.from("note_attachments").select("object_path").eq("owner_id",uid),
+      state.supabase.from("finance_categories").select("icon").eq("owner_id",uid)
     ]);
     if(media.error)throw media.error;if(attachments.error)throw attachments.error;
-    const buckets=new Map();for(const row of media.data||[]){const bucket=row.bucket_id||"cloud-photos";if(!buckets.has(bucket))buckets.set(bucket,[]);buckets.get(bucket).push(row.object_path);}
-    for(const [bucket,paths] of buckets){for(let i=0;i<paths.length;i+=100){const {error}=await state.supabase.storage.from(bucket).remove(paths.slice(i,i+100));if(error)throw error;}}
-    const paths=(attachments.data||[]).map((row)=>row.object_path);for(let i=0;i<paths.length;i+=100){const {error}=await state.supabase.storage.from("note-attachments").remove(paths.slice(i,i+100));if(error)throw error;}
-    for(const table of ["photos","note_attachments","notes","albums","private_vault_settings"]){const {error}=await state.supabase.from(table).delete().eq("owner_id",state.user.id);if(error)throw error;}
-    state.privateKey=null;state.privateUnlocked=false;state.vaultSettings=null;state.currentAlbum=null;state.privateGallery=false;
-    await ensureDefaultAlbums();await Promise.all([loadNotes(),loadAlbums(),loadAllMedia(),loadPhotoDays(),refreshStorageStats()]);
-    updateProgressDialog(100,"Data berhasil dihapus","Seluruh data cloud akun ini sudah dihapus.",true);toast("Seluruh data Cloud-in berhasil dihapus.");
+    if(categories.error&&!/does not exist|schema cache/i.test(categories.error.message))throw categories.error;
+    const buckets=new Map();
+    for(const row of media.data||[]){if(!row.object_path)continue;const bucket=row.bucket_id||"cloud-photos";if(!buckets.has(bucket))buckets.set(bucket,[]);buckets.get(bucket).push(row.object_path);}
+    for(const row of attachments.data||[]){if(row.object_path){if(!buckets.has("note-attachments"))buckets.set("note-attachments",[]);buckets.get("note-attachments").push(row.object_path);}}
+    for(const row of categories.data||[]){if(String(row.icon||"").startsWith("custom:")){const path=row.icon.slice(7);if(path){if(!buckets.has("finance-category-icons"))buckets.set("finance-category-icons",[]);buckets.get("finance-category-icons").push(path);}}}
+    let removedObjects=0;for(const [bucket,paths] of buckets){const unique=[...new Set(paths)];for(let i=0;i<unique.length;i+=100){const {error}=await state.supabase.storage.from(bucket).remove(unique.slice(i,i+100));if(error)throw new Error(`Gagal menghapus Storage ${bucket}: ${error.message}`);removedObjects+=unique.slice(i,i+100).length;}}
+    // Child tables first. cloudin_backups and the cloud-backups bucket are intentionally excluded.
+    const tables=["note_versions","note_attachments","finance_recurring_runs","finance_liabilities","finance_recurring_rules","finance_transactions","finance_budgets","finance_goals","finance_categories","finance_wallets","photos","albums","notes","private_vault_settings","cloudin_activity_logs","cloudin_devices"];
+    let removedTables=0;for(const table of tables){const {error}=await state.supabase.from(table).delete().eq("owner_id",uid);if(error&&!/does not exist|schema cache/i.test(error.message))throw new Error(`Gagal menghapus ${table}: ${error.message}`);removedTables++;}
+    // Local offline content is also application data; retain only the cloud backup bucket/records.
+    try{const db=await v22OpenOfflineDB();const stores=[...db.objectStoreNames];await new Promise((resolve,reject)=>{const tx=db.transaction(stores,"readwrite");stores.forEach(name=>tx.objectStore(name).clear());tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||new Error("Pembersihan data lokal dibatalkan."));});db.close();}catch(error){console.warn("Offline cache clear:",error);}
+    // Clear app-specific preferences/device identifiers but retain login session and backup provenance.
+    const keepLocal=new Set(['cloudin-last-backup-version','cloudin-last-restored-app-version','cloudin-last-restored-at']);
+    for(const key of Object.keys(localStorage)){if((key.startsWith('cloudin-')||key==='aura-theme')&&!keepLocal.has(key))localStorage.removeItem(key);}
+    state.notes=[];state.allMedia=[];state.albums=[];state.financeTransactions=[];state.financeWallets=[];state.financeCategoryRows=[];state.v20RecurringRules=[];state.v20Liabilities=[];
+    state.privateKey=null;state.privateUnlocked=false;state.vaultSettings=null;state.currentAlbum=null;state.privateGallery=false;state.galleryDay=null;state.dayPhotos=[];state.photoDays=[];
+    await ensureDefaultAlbums();await Promise.all([loadNotes(),loadAlbums(),loadAllMedia(),loadPhotoDays(),loadFinanceData(),refreshStorageStats()]);
+    updateProgressDialog(100,"Data berhasil dihapus","Data aplikasi telah dibersihkan. Backup cloud tetap tersimpan di Pusat Backup.",true);toast("Data aplikasi berhasil dihapus. Backup cloud tetap aman.");
   }catch(error){updateProgressDialog(100,"Penghapusan gagal",error.message||"Terjadi kesalahan.",false,true);}
 }
 async function purgeExpiredTrashClient() {
@@ -4700,9 +4735,11 @@ function translateCloudinStringV190(value, language) {
   let output = source;
   const entries = Object.entries(dictionary).sort((a,b)=>b[0].length-a[0].length);
   for (const [from,to] of entries) {
-    if (from.length < 3) continue;
+    if (from.length < 3 || /^backup$/i.test(from)) continue;
     output = output.replaceAll(from,to);
   }
+  // Backup is a product term and must never become the malformed "Kembaliup" in Indonesian.
+  output = output.replace(/kembaliup/gi, match => match[0] === "K" ? "Backup" : "backup");
   return output;
 }
 function isUserContentNodeV190(node) {
@@ -5159,7 +5196,7 @@ loadDayPhotos=async function(reset=false){
   if(reset){state.dayPhotos=[];state.dayPage=0;$('#galleryContainer').innerHTML='<div class="loading-state"><span class="loader"></span><p>Membuka album...</p></div>';}
   const from=state.dayPage*120;const {data,error}=await state.supabase.from('photos').select('*').eq('day_key',state.galleryDay).eq('album_id',state.currentAlbum.id).eq('is_encrypted',false).is('deleted_at',null).eq('is_archived',false).order('taken_at',{ascending:false}).range(from,from+119);
   if(error)return toast(`Album gagal dimuat: ${error.message}`,'error');const rows=data||[];
-  if(rows.length){const {data:signed,error:signedError}=await state.supabase.storage.from('cloud-photos').createSignedUrls(rows.map(row=>row.object_path),3600);if(signedError)console.warn(signedError.message);rows.forEach((row,index)=>row.signedUrl=signed?.[index]?.signedUrl||'');state.dayPhotos.push(...rows);}
+  if(rows.length){await attachSignedUrls(rows,false);state.dayPhotos.push(...rows);}
   state.dayHasMore=rows.length===120;renderDayDetail();
 };
 
@@ -5402,6 +5439,11 @@ document.addEventListener('click',async(event)=>{
   if(action==='v20-backup-export'){stop();clearModal();await v20ExportBackup();return;}
   if(action==='v20-backup-cloud'){stop();clearModal();await v20UploadCloudBackup();return;}
   if(action==='v20-backup-download'){stop();await v20DownloadCloudBackup(el.dataset.path);return;}
+  if(action==='v221-backup-toggle-select'){stop();state.v221BackupSelectMode=!state.v221BackupSelectMode;if(!state.v221BackupSelectMode)state.v221BackupSelected.clear();const button=el;button.innerHTML=`${iconMarkup('checkSquare')} ${state.v221BackupSelectMode?'Selesai':'Pilih'}`;v221BackupSelectionRefresh();return;}
+  if(action==='v221-backup-delete-one'){stop();await v221DeleteCloudBackup(el.dataset.path);return;}
+  if(action==='v221-backup-delete-selected'){stop();await v221DeleteSelectedCloudBackups();return;}
+  if(action==='v221-backup-cancel-select'){stop();state.v221BackupSelectMode=false;state.v221BackupSelected.clear();v221BackupSelectionRefresh();return;}
+  if(action==='cloudin-history-back'){stop();if(state.v221NavDepth>0)history.back();return;}
   if(action==='v20-note-history'){stop();await v20OpenNoteHistory(state.editor?.id);return;}
   if(action==='v20-restore-version'){stop();const {data,error}=await state.supabase.from('note_versions').select('*').eq('id',el.dataset.versionId).single();if(error)return toast(error.message,'error');const ok=await confirmDialog('Pulihkan versi catatan?',`Versi ${formatDate(data.created_at)} akan menggantikan isi catatan saat ini. Versi sekarang tetap tercatat sebagai snapshot baru.`,'Pulihkan versi');if(!ok)return;const {error:updateError}=await state.supabase.from('notes').update({title:data.title,body_html:data.body_html,is_draft:data.is_draft,tags:data.tags||[]}).eq('id',data.note_id);if(updateError)return toast(updateError.message,'error');clearModal();await loadNotes();const restored=state.notes.find(n=>n.id===data.note_id);if(restored)await openEditor(restored.id);await v20LogActivity('note.version_restore','note',data.note_id,'Versi catatan dipulihkan');return;}
   if(action==='v20-search-open'){stop();const kind=el.dataset.kind,id=el.dataset.id;clearModal();if(kind==='notes'){switchView('notes');await openEditor(id);}else if(kind==='finance'){const row=(state.financeTransactions||[]).find(item=>item.id===id);switchView('finance');openFinancePageV172('transactions');state.financeTxSearch=row?.title||'';renderFinance();}else if(kind==='albums'){switchView('gallery');await loadAlbums();const album=state.albums.find(a=>a.id===id);if(album){state.galleryRootMode='albums';state.currentAlbum=album;state.privateGallery=false;state.galleryMode='albums';state.galleryDay=null;state.galleryDateFilter='';await loadPhotoDays();}}else if(kind==='media'){const {data}=await state.supabase.from('photos').select('*').eq('id',id).eq('is_encrypted',false).single();if(data){switchView('gallery');state.currentAlbum=(state.albums||[]).find(a=>a.id===data.album_id&&!a.is_encrypted)||null;state.privateGallery=false;state.galleryMode='albums';state.galleryDay=null;await openGalleryDay(data.day_key);state.lightboxId=id;renderLightbox();}}return;}
@@ -5545,7 +5587,7 @@ async function v22CollectBackupData(){
     noteQueue:offlineNoteQueue.filter(x=>x.note?.owner_id===state.user.id),
     conflicts:offlineConflicts.filter(x=>x.note?.owner_id===state.user.id)
   };
-  return {format:'cloudin-backup',version:3,formatVersion:3,schemaVersion:22,backupId:crypto.randomUUID(),createdAt:v20NowIso(),ownerId:state.user.id,appVersion:'2.2.0',tables,localOffline};
+  return {format:'cloudin-backup',version:3,formatVersion:3,schemaVersion:22,backupId:crypto.randomUUID(),createdAt:v20NowIso(),ownerId:state.user.id,appVersion:'2.2.1',tables,localOffline};
 }
 async function v22BuildBackupZip(onProgress=()=>{}){
   if(!navigator.onLine)throw new Error('Backup lengkap memerlukan koneksi internet. Hubungkan perangkat terlebih dahulu.');
@@ -5570,7 +5612,7 @@ async function v22BuildBackupZip(onProgress=()=>{}){
     }catch(error){manifest.push({bucket:item.bucket,path:item.path,kind:item.kind,missing:true,error:String(error.message||error)});}
     done++;onProgress(items.length?done/items.length:1,done,items.length);
   }
-  const preferences={theme:localStorage.getItem('cloudin-theme'),language:localStorage.getItem('cloudin-language'),deviceMode:localStorage.getItem('cloudin-device'),dashboardWidgets:localStorage.getItem('cloudin-dashboard-widgets'),lastBackupVersion:'2.2.0'};
+  const preferences={theme:localStorage.getItem('cloudin-theme'),language:localStorage.getItem('cloudin-language'),deviceMode:localStorage.getItem('cloudin-device'),dashboardWidgets:localStorage.getItem('cloudin-dashboard-widgets'),lastBackupVersion:'2.2.1'};
   data.manifestVersion=1;data.objectManifestPath='objects-manifest.json';data.preferencesPath='preferences.json';
   zip.file('preferences.json',JSON.stringify(preferences,null,2));
   zip.file('objects-manifest.json',JSON.stringify(manifest,null,2));
@@ -5638,6 +5680,11 @@ async function v22RestoreBackupFile(file){
     if(backup.ownerId!==state.user.id)throw new Error('Backup hanya dapat dipulihkan oleh akun pemilik yang sama.');
     const restoreBackupId=backup.backupId||await v22StableUuid(`${backup.ownerId}|${backup.createdAt||''}|${backup.schemaVersion||backup.version}`);const tables=backup.tables;const manifest=zip.file('objects-manifest.json')?JSON.parse(await zip.file('objects-manifest.json').async('string')):[];
     const manifestMap=new Map(manifest.filter(x=>x.archivePath&&!x.missing).map(x=>[`${x.bucket}|${x.path}`,x]));const missing=manifest.filter(x=>x.missing).length;
+    // Album upserts must respect UNIQUE(owner_id,name,media_type), not only the primary key.
+    // This handles system Foto/Video albums recreated after a user performs Delete All Data.
+    const existingAlbums=await fetchAllCloudRows(()=>state.supabase.from('albums').select('id,name,media_type,is_encrypted,is_system').eq('owner_id',state.user.id),500).catch(()=>[]);
+    const albumIdMap=new Map();const albumUnique=new Map(existingAlbums.map(a=>[`${String(a.name||'').trim().toLocaleLowerCase('id-ID')}|${a.media_type||'image'}`,a]));
+    for(const sourceAlbum of tables.albums||[]){const byId=existingAlbums.find(a=>a.id===sourceAlbum.id);const byName=albumUnique.get(`${String(sourceAlbum.name||'').trim().toLocaleLowerCase('id-ID')}|${sourceAlbum.media_type||'image'}`);const match=byId||byName;if(match)albumIdMap.set(sourceAlbum.id,match.id);}
     const existingPhotos=await fetchAllCloudRows(()=>state.supabase.from('photos').select('id,duplicate_sha256,object_path,bucket_id,size_bytes,file_name,mime_type,is_encrypted,restore_backup_id,restore_source_id'),500);
     const existingAttachments=await fetchAllCloudRows(()=>state.supabase.from('note_attachments').select('id,restore_backup_id,restore_source_id'),500).catch(()=>[]);
     const restoredPhotoSources=new Set(existingPhotos.filter(x=>x.restore_backup_id===restoreBackupId&&x.restore_source_id).map(x=>x.restore_source_id));
@@ -5677,7 +5724,7 @@ async function v22RestoreBackupFile(file){
       else {const existingHash=await v22DigestBlob(probe.data);if(existingHash!==hash)throw new Error(`File tujuan restore berbeda dan tidak akan ditimpa: ${targetPath}`);}
       if(item.kind==='photo'){
         const restoredId=duplicateStatus==='restored_duplicate'?await v22StableUuid(`${restoreBackupId}:photo:${oldId}`):oldId;
-        const restored={...item.row,id:restoredId,owner_id:state.user.id,object_path:targetPath,bucket_id:item.bucket,duplicate_sha256:hash,duplicate_status:duplicateStatus,duplicate_of:duplicateOf?.id||null,restore_backup_id:restoreBackupId,restore_source_id:oldId};
+        const restored={...item.row,id:restoredId,owner_id:state.user.id,object_path:targetPath,bucket_id:item.bucket,album_id:item.row.album_id?(albumIdMap.get(item.row.album_id)||item.row.album_id):null,duplicate_sha256:hash,duplicate_status:duplicateStatus,duplicate_of:duplicateOf?.id||null,restore_backup_id:restoreBackupId,restore_source_id:oldId};
         mediaPrepared.push(restored);restoredPhotoSources.add(oldId);if(!hashMap.has(hash))hashMap.set(hash,{id:restored.id,duplicate_sha256:hash});
       }else if(item.kind==='attachment'){
         const originalExists=existingAttachments.some(x=>x.id===oldId);const restoredId=originalExists?await v22StableUuid(`${restoreBackupId}:attachment:${oldId}`):oldId;
@@ -5686,7 +5733,7 @@ async function v22RestoreBackupFile(file){
       objectDone++;updateProgressDialog(5+Math.round(objectDone/Math.max(1,objectRows.length)*35),'Memulihkan objek',`${objectDone}/${objectRows.length} · ${duplicates} duplikat terdeteksi.`,false);
     }
     const ordered=['albums','notes','private_vault_settings','finance_wallets','finance_categories','finance_budgets','finance_goals','finance_transactions','finance_recurring_rules','finance_liabilities','note_versions','finance_recurring_runs','cloudin_devices','cloudin_activity_logs'];
-    let done=0;for(const table of ordered){let rows=tables[table]||[];if(table==='finance_transactions'&&rows.length){const requestIds=rows.map(x=>x.client_request_id).filter(Boolean);if(requestIds.length){const existing=await fetchAllCloudRows(()=>state.supabase.from('finance_transactions').select('id,client_request_id').in('client_request_id',requestIds),500);const seen=new Set(existing.map(x=>x.client_request_id));rows=rows.filter(x=>!x.client_request_id||!seen.has(x.client_request_id));}}if(rows.length){const payload=rows.map(row=>({...row,owner_id:state.user.id}));let conflict='id';if(table==='private_vault_settings')conflict='owner_id';if(table==='cloudin_devices')conflict='owner_id,device_id';if(table==='finance_recurring_runs')conflict='rule_id,occurrence_date';const {error}=await state.supabase.from(table).upsert(payload,{onConflict:conflict,ignoreDuplicates:true});if(error&&!/does not exist|schema cache/i.test(error.message))throw new Error(`${table}: ${error.message}`);}done++;updateProgressDialog(40+Math.round(done/ordered.length*42),'Memulihkan metadata',`${table} selesai`,false);}
+    let done=0;for(const table of ordered){let rows=tables[table]||[];if(table==='albums'&&rows.length){rows=rows.filter(row=>!albumIdMap.has(row.id));for(const row of rows)albumIdMap.set(row.id,row.id);}if(table==='finance_transactions'&&rows.length){const requestIds=rows.map(x=>x.client_request_id).filter(Boolean);if(requestIds.length){const existing=await fetchAllCloudRows(()=>state.supabase.from('finance_transactions').select('id,client_request_id').in('client_request_id',requestIds),500);const seen=new Set(existing.map(x=>x.client_request_id));rows=rows.filter(x=>!x.client_request_id||!seen.has(x.client_request_id));}}if(rows.length){const payload=rows.map(row=>({...row,owner_id:state.user.id}));let conflict='id';if(table==='private_vault_settings')conflict='owner_id';if(table==='cloudin_devices')conflict='owner_id,device_id';if(table==='finance_recurring_runs')conflict='rule_id,occurrence_date';const {error}=await state.supabase.from(table).upsert(payload,{onConflict:conflict,ignoreDuplicates:true});if(error&&!/does not exist|schema cache/i.test(error.message))throw new Error(`${table}: ${error.message}`);}done++;updateProgressDialog(40+Math.round(done/ordered.length*42),'Memulihkan metadata',`${table} selesai`,false);}
     for(let i=0;i<mediaPrepared.length;i+=100){const {error}=await state.supabase.from('photos').upsert(mediaPrepared.slice(i,i+100),{onConflict:'id',ignoreDuplicates:true});if(error)throw new Error(`Metadata foto/video gagal: ${error.message}`);}
     for(let i=0;i<attachmentsPrepared.length;i+=100){const {error}=await state.supabase.from('note_attachments').upsert(attachmentsPrepared.slice(i,i+100),{onConflict:'id',ignoreDuplicates:true});if(error)throw new Error(`Metadata lampiran gagal: ${error.message}`);}
     const localOffline=backup.localOffline||{};
@@ -5706,11 +5753,28 @@ v20RestoreBackupFile=v22RestoreBackupFile;
 v20MaybeAutoBackup=async function(){return false;};
 
 /* Cloud backup records display source version and support restore as well as download. */
+Object.assign(state,{v221BackupSelectMode:false,v221BackupSelected:new Set(),v221CloudBackupRows:[]});
+function v221RenderCloudBackupRows(){
+  const rows=state.v221CloudBackupRows||[];
+  return rows.map(row=>`<div class="v20-backup-row v221-backup-row"><span>${iconMarkup('fileArchive')}</span>${state.v221BackupSelectMode?`<input type="checkbox" class="v221-backup-check" data-v221-backup-select="${escapeHTML(row.object_path)}" ${state.v221BackupSelected.has(row.object_path)?'checked':''} aria-label="Pilih backup">`:''}<div><b>${escapeHTML(formatDate(row.created_at,{hour:'2-digit',minute:'2-digit'}))}</b><small>Versi ${escapeHTML(row.app_version||'2.0.0')} · ${humanSize(row.size_bytes)} · ${Number(row.record_count||0)} record · ${Number(row.object_count||0)} objek</small></div><button class="icon-button liquid" data-action="v20-backup-download" data-path="${escapeHTML(row.object_path)}" aria-label="Unduh backup">${iconMarkup('download')}</button><button class="icon-button liquid danger-icon" data-action="v221-backup-delete-one" data-path="${escapeHTML(row.object_path)}" aria-label="Hapus backup">${iconMarkup('trash')}</button></div>`).join('')||'<p class="muted">Belum ada backup cloud.</p>';
+}
+function v221RenderBackupSelection(){const host=$('#v221BackupSelection');if(!host)return;const count=state.v221BackupSelected.size;host.classList.toggle('is-hidden',!state.v221BackupSelectMode);host.innerHTML=state.v221BackupSelectMode?`<span><b>${count} backup dipilih</b><small>Pilih backup cloud yang ingin dihapus.</small></span><button class="secondary-button liquid" data-action="v221-backup-cancel-select">Batal</button><button class="danger-button liquid" data-action="v221-backup-delete-selected" ${count?'':'disabled'}>${iconMarkup('trash')} Hapus pilihan</button>`:'';hydrateIcons(host);}
+async function v221ReloadBackupCenter(){let history=[];if(navigator.onLine){const {data,error}=await state.supabase.from('cloudin_backups').select('*').eq('owner_id',state.user.id).order('created_at',{ascending:false}).limit(100);if(error)throw error;history=data||[];}state.v221CloudBackupRows=history;state.v221BackupSelected=new Set([...state.v221BackupSelected].filter(path=>history.some(row=>row.object_path===path)));}
 v20OpenBackupCenter=async function(){
-  let history=[];if(navigator.onLine){const {data,error}=await state.supabase.from('cloudin_backups').select('*').order('created_at',{ascending:false}).limit(30);if(!error)history=data||[];else console.warn('Backup history:',error.message);}
-  setModal(`<div class="modal-head"><div><span class="eyebrow">BACKUP & RESTORE CENTER</span><h2>Pusat pencadangan</h2><p>Backup hanya berjalan saat kamu memulai tindakan dari menu ini.</p></div><button class="modal-close" data-action="close-modal">×</button></div><div class="modal-body v20-backup-center"><div class="v20-backup-info"><b>Backup lengkap · Cloud-in 2.2.0</b><p>Catatan, lampiran, album, foto/video, ciphertext Private Vault, pengaturan Vault terenkripsi, keuangan, aktivitas, dan preferensi.</p><small>Restore menggunakan merge non-destruktif. Duplikat media disalin sebagai entri terpisah dan ditandai agar dapat ditinjau.</small></div><button class="primary-button liquid" data-action="v20-backup-export">${iconMarkup('download')} Unduh backup ZIP</button><button class="secondary-button liquid" data-action="v20-backup-cloud">${iconMarkup('cloud')} Simpan backup ke cloud</button><label class="secondary-button liquid v20-file-label">${iconMarkup('upload')} Pulihkan dari ZIP<input id="v20RestoreInput" type="file" accept=".zip,application/zip" hidden></label><div class="v20-cloud-backups"><h3>Backup cloud terbaru</h3>${history.map(row=>`<div class="v20-backup-row"><span>${iconMarkup('fileArchive')}</span><div><b>${escapeHTML(formatDate(row.created_at,{hour:'2-digit',minute:'2-digit'}))}</b><small>Versi ${escapeHTML(row.app_version||'2.0.0')} · ${humanSize(row.size_bytes)} · ${Number(row.record_count||0)} record · ${Number(row.object_count||0)} objek</small></div><button class="icon-button liquid" data-action="v20-backup-download" data-path="${escapeHTML(row.object_path)}" aria-label="Unduh backup">${iconMarkup('download')}</button><button class="secondary-button liquid" data-action="v22-backup-restore-cloud" data-path="${escapeHTML(row.object_path)}">Pulihkan</button></div>`).join('')||'<p class="muted">Belum ada backup cloud.</p>'}</div><p class="settings-help">Backup tidak berjalan otomatis ketika aplikasi dibuka. Untuk mengurangi penggunaan bandwidth, media dikompresi ringan/diarsipkan tanpa mengubah isi file.</p></div>`,'v20-backup-modal');
+  state.v221BackupSelectMode=false;state.v221BackupSelected=new Set();
+  try{await v221ReloadBackupCenter();}catch(error){toast(`Riwayat Backup gagal dimuat: ${error.message}`,'error');state.v221CloudBackupRows=[];}
+  setModal(`<div class="modal-head"><div><span class="eyebrow">BACKUP & RESTORE CENTER</span><h2>Pusat Backup</h2><p>Backup hanya berjalan saat kamu memulai tindakan dari menu ini.</p></div><button class="modal-close" data-action="close-modal">×</button></div><div class="modal-body v20-backup-center"><div class="v20-backup-info"><b>Backup lengkap · Cloud-in 2.2.1</b><p>Catatan, lampiran, album, foto/video, ciphertext Private Vault, pengaturan Vault terenkripsi, keuangan, aktivitas, antrean offline, dan preferensi.</p><small>Restore menggunakan merge non-destruktif. Backup cloud tidak ikut terhapus saat Hapus Semua Data.</small></div><button class="primary-button liquid" data-action="v20-backup-export">${iconMarkup('download')} Unduh Backup ZIP</button><button class="secondary-button liquid" data-action="v20-backup-cloud">${iconMarkup('cloud')} Simpan Backup ke Cloud</button><label class="secondary-button liquid v20-file-label">${iconMarkup('upload')} Pulihkan dari ZIP<input id="v20RestoreInput" type="file" accept=".zip,application/zip" hidden></label><div class="v20-cloud-backups"><div class="v221-backup-head"><h3>Backup cloud terbaru</h3><button class="secondary-button liquid" data-action="v221-backup-toggle-select">${iconMarkup('checkSquare')} ${state.v221BackupSelectMode?'Selesai':'Pilih'}</button></div><div class="v221-backup-list">${v221RenderCloudBackupRows()}</div><div id="v221BackupSelection" class="v221-backup-selection ${state.v221BackupSelectMode?'':'is-hidden'}"></div></div><p class="settings-help">Backup cloud disimpan privat. Hapus backup hanya menghapus arsip yang dipilih, bukan data aplikasi aktif.</p></div>`,'v20-backup-modal');
   $('#v20RestoreInput')?.addEventListener('change',event=>{const file=event.target.files?.[0];if(file)void v22RestoreBackupFile(file);});
 };
+function v221BackupSelectionRefresh(){const list=$('.v221-backup-list');if(list)list.innerHTML=v221RenderCloudBackupRows();const host=$('#v221BackupSelection');if(host){const count=state.v221BackupSelected.size;host.classList.toggle('is-hidden',!state.v221BackupSelectMode);host.innerHTML=state.v221BackupSelectMode?`<span><b>${count} backup dipilih</b><small>Pilih arsip yang ingin dihapus.</small></span><button class="secondary-button liquid" data-action="v221-backup-cancel-select">Batal</button><button class="danger-button liquid" data-action="v221-backup-delete-selected" ${count?'':'disabled'}>${iconMarkup('trash')} Hapus pilihan</button>`:'';hydrateIcons(host);}}
+async function v221DeleteCloudBackup(path){
+  const row=(state.v221CloudBackupRows||[]).find(x=>x.object_path===path);if(!row)return toast('Backup tidak ditemukan pada daftar akun ini.','error');
+  const ok=await confirmDialog('Hapus backup cloud?','File backup ini dan catatan riwayatnya akan dihapus. Data aplikasi aktif tidak berubah.','Hapus backup');if(!ok)return;
+  setProgressDialog('Menghapus backup cloud','Memeriksa arsip...','Backup lain dan data aplikasi tetap aman.');
+  try{const {error:storageError}=await state.supabase.storage.from('cloud-backups').remove([path]);if(storageError)throw storageError;const {error:rowError}=await state.supabase.from('cloudin_backups').delete().eq('owner_id',state.user.id).eq('object_path',path);if(rowError)throw rowError;state.v221BackupSelected.delete(path);await v221ReloadBackupCenter();updateProgressDialog(100,'Backup berhasil dihapus','Arsip cloud terpilih telah dihapus.',true);await v20LogActivity('backup.delete','backup',path,'Backup cloud dihapus');v221BackupSelectionRefresh();}catch(error){updateProgressDialog(100,'Penghapusan backup gagal',error.message||'Tidak dapat menghapus backup.',false,true);}
+}
+async function v221DeleteSelectedCloudBackups(){const paths=[...state.v221BackupSelected];if(!paths.length)return;const ok=await confirmDialog('Hapus backup terpilih?',`${paths.length} arsip backup cloud akan dihapus permanen. Data aktif Cloud-in tidak terpengaruh.`,'Hapus backup');if(!ok)return;setProgressDialog('Menghapus backup terpilih','Memproses arsip cloud...','Penghapusan tidak dapat ditutup sampai selesai.');try{let done=0;for(const path of paths){const {error:storageError}=await state.supabase.storage.from('cloud-backups').remove([path]);if(storageError)throw storageError;const {error:rowError}=await state.supabase.from('cloudin_backups').delete().eq('owner_id',state.user.id).eq('object_path',path);if(rowError)throw rowError;done++;updateProgressDialog(done/paths.length*100,'Menghapus backup',`${done}/${paths.length} backup dihapus.`,false);}state.v221BackupSelected.clear();state.v221BackupSelectMode=false;await v221ReloadBackupCenter();updateProgressDialog(100,'Backup berhasil dihapus',`${done} arsip backup cloud dihapus. Data aplikasi aktif tetap aman.`,true);await v20LogActivity('backup.bulk_delete','backup',null,'Backup cloud massal dihapus',{count:done});v221BackupSelectionRefresh();}catch(error){updateProgressDialog(100,'Penghapusan backup gagal',error.message||'Sebagian backup mungkin sudah terhapus. Buka ulang daftar untuk memeriksa.',false,true);}}
+
 async function v22RestoreCloudBackup(path){if(!navigator.onLine)return toast('Pulihkan backup cloud memerlukan internet.','warning');setProgressDialog('Mengunduh backup cloud','Mengambil ZIP privat...','File tidak dibagikan secara publik.');const {data,error}=await state.supabase.storage.from('cloud-backups').download(path);if(error){updateProgressDialog(100,'Unduh backup gagal',error.message,false,true);return;}await v22RestoreBackupFile(new File([data],path.split('/').pop()||'cloud-in-backup.zip',{type:'application/zip'}));}
 
 /* IndexedDB v2: durable operation outbox for text notes, media, attachments and finance. */
@@ -5888,6 +5952,27 @@ updateTopbarControls=function(){v22UpdateTopbarBase();const search=$('.v20-searc
 const v22ToggleSelectionBase=toggleTopbarSelection;
 toggleTopbarSelection=function(){if(state.v22SearchOpen){state.v22SearchSelectMode=!state.v22SearchSelectMode;if(!state.v22SearchSelectMode)state.v22SearchSelected.clear();v22RenderSearchActions();return;}return v22ToggleSelectionBase();};
 
+
+/* v2.2.1: unified in-app navigation history; Android/browser Back restores nested Cloud-in views first. */
+function v221NavSnapshot(){return {view:state.activeView||'notes',financePage:state.financePage||'dashboard',financePageStack:[...(state.financePageStack||[])],currentAlbumId:state.currentAlbum?.id||null,galleryDay:state.galleryDay||null,privateGallery:Boolean(state.privateGallery),galleryMode:state.galleryMode||'albums',galleryRootMode:state.galleryRootMode||'albums',galleryDateFilter:state.galleryDateFilter||'',dayPinnedOnly:Boolean(state.dayPinnedOnly)};}
+function v221NavKey(s){return JSON.stringify(s);}
+function v221SetBackVisible(){const btn=$('#cloudinHistoryBack');if(btn)btn.classList.toggle('is-hidden',!(state.v221NavDepth>0));}
+function v221PushNavSnapshot(snapshot){if(!snapshot)return;try{history.pushState({cloudinRoute:true,cloudinSnapshot:snapshot},'',location.href);state.v221NavDepth=(state.v221NavDepth||0)+1;v221SetBackVisible();}catch(error){console.warn('App navigation history:',error);}}
+async function v221RestoreNavSnapshot(snapshot){if(!snapshot)return;state._v221RestoringNav=true;try{state.financePage=snapshot.financePage||'dashboard';state.financePageStack=[...(snapshot.financePageStack||[])];state.currentAlbum=(state.albums||[]).find(x=>x.id===snapshot.currentAlbumId)||null;state.privateGallery=Boolean(snapshot.privateGallery);state.galleryMode=snapshot.galleryMode||'albums';state.galleryRootMode=snapshot.galleryRootMode||'albums';state.galleryDateFilter=snapshot.galleryDateFilter||'';state.dayPinnedOnly=Boolean(snapshot.dayPinnedOnly);state.galleryDay=null;state.dayPhotos=[];const baseSwitch=window.__cloudinBaseSwitchView||switchView;baseSwitch(snapshot.view||'notes',false);if(snapshot.view==='gallery'){if(snapshot.galleryDay){state.galleryDay=snapshot.galleryDay;await loadDayPhotos(true);}else await loadPhotoDays();}else if(snapshot.view==='finance'){renderFinance();}else if(snapshot.view==='settings'){renderSettings();}v221SetBackVisible();}finally{state._v221RestoringNav=false;}}
+function v221NavigateSnapshot(before){if(state._v221RestoringNav)return;const after=v221NavSnapshot();if(v221NavKey(before)===v221NavKey(after))return;v221PushNavSnapshot(before);try{history.replaceState({cloudinRoute:true,cloudinSnapshot:after},'',location.href);}catch{}}
+window.__cloudinBaseSwitchView=window.__cloudinBaseSwitchView||switchView;
+const v221SwitchViewBase=switchView;
+switchView=function(view,load=true){const before=v221NavSnapshot();const result=v221SwitchViewBase(view,load);v221NavigateSnapshot(before);return result;};
+const v221OpenFinancePageBase=openFinancePageV172;
+openFinancePageV172=function(page){const before=v221NavSnapshot();const result=v221OpenFinancePageBase(page);v221NavigateSnapshot(before);return result;};
+const v221OpenGalleryDayBase=openGalleryDay;
+openGalleryDay=async function(dayKey){const before=v221NavSnapshot();const result=await v221OpenGalleryDayBase(dayKey);v221NavigateSnapshot(before);return result;};
+document.addEventListener('click',event=>{const target=event.target.closest('[data-action="open-album"]');if(!target||state._v221RestoringNav)return;const before=v221NavSnapshot();setTimeout(()=>{const after=v221NavSnapshot();if(v221NavKey(before)!==v221NavKey(after)){v221PushNavSnapshot(before);try{history.replaceState({cloudinRoute:true,cloudinSnapshot:after},'',location.href);}catch{}}},0);},true);
+window.addEventListener('popstate',event=>{if(cloudinProcessLocked){try{history.pushState({...(history.state||{}),cloudinProcessGuard:true},'',location.href);}catch{}return;}if(event.state?.cloudinRoute&&event.state.cloudinSnapshot){state.v221NavDepth=Math.max(0,(state.v221NavDepth||1)-1);void v221RestoreNavSnapshot(event.state.cloudinSnapshot);}else{state.v221NavDepth=0;v221SetBackVisible();}});
+if(!history.state?.cloudinRoute){try{history.replaceState({cloudinRoute:true,cloudinSnapshot:v221NavSnapshot()},'',location.href);}catch{}}
+
+document.addEventListener('change',event=>{const input=event.target;if(input.matches('[data-v221-backup-select]')){const path=input.dataset.v221BackupSelect;if(input.checked)state.v221BackupSelected.add(path);else state.v221BackupSelected.delete(path);v221BackupSelectionRefresh();}},true);
+
 /* Help center uses one searchable catalogue and can hand the exact query to the AI. */
 const V22_HELP=[
  ['Memulai','Login dan akun','Login menggunakan email dan password akun Supabase. Data cloud terikat pada user ID akun.','Bagaimana cara login dan mengamankan akun Cloud-in?'],
@@ -5931,7 +6016,7 @@ renderSettings=function(){
   const offline=document.createElement('section');offline.className='settings-card glass-panel';offline.id='v22OfflineCard';offline.innerHTML=`<div class="settings-card-title">${iconMarkup('wifi')}<div><strong>Mode Offline & Smart Sync</strong><small>Antrean lokal dan status sinkronisasi</small></div></div><div class="settings-row"><span>Koneksi</span><span class="connection-state ${navigator.onLine?'good':'warning'}">${navigator.onLine?'Online':'Offline'}</span></div><div class="settings-row"><span>Antrean tertunda</span><b id="v22OfflineQueueCount">Memeriksa...</b></div><p class="settings-help">Teks catatan, lampiran, upload foto/video baru, upload Private Vault yang dienkripsi sebelum disimpan lokal, dan transaksi umum dapat masuk antrean. Saat kembali online, antrean dikirim satu per satu. Pengeditan media cloud yang sudah ada, transaksi kompleks, dan operasi remote tetap memerlukan internet.</p><button class="secondary-button liquid" data-action="v20-sync-now" ${navigator.onLine?'':'disabled'}>Sinkronkan sekarang</button><button class="secondary-button liquid" data-action="v20-sync-conflicts">Tinjau konflik catatan</button>`;
   const devices=document.createElement('section');devices.className='settings-card glass-panel';devices.id='v22DevicesSettingsCard';devices.innerHTML=`<div class="settings-card-title">${iconMarkup('monitorSmartphone')}<div><strong>Perangkat & Aktivitas</strong><small>Riwayat browser, MFA, dan aktivitas akun</small></div></div><p class="settings-help">Daftar perangkat mencatat browser yang pernah login dan waktu terakhir terlihat; ini bukan daftar sesi aktif yang dapat dicabut satu per satu. MFA TOTP tersedia melalui Supabase Auth. Logout global dapat mengakhiri seluruh sesi. Passkey dan pencabutan sesi individual belum tersedia.</p><button class="secondary-button liquid" data-action="v20-security-open">Buka Security Center</button>`;
   const restored=localStorage.getItem('cloudin-last-restored-app-version')||'Belum ada';
-  const version=document.createElement('section');version.className='settings-card glass-panel';version.id='v22VersionCard';version.innerHTML=`<div class="settings-card-title">${iconMarkup('info')}<div><strong>Versi aplikasi</strong><small>Versi saat ini dan asal pemulihan terakhir</small></div></div><div class="settings-row"><span>Versi Cloud-in saat ini</span><b>2.2.0</b></div><div class="settings-row"><span>Versi backup terakhir dipulihkan</span><b>${escapeHTML(restored)}</b></div><div class="settings-row"><span>Backup terakhir dibuat</span><b>${escapeHTML(localStorage.getItem('cloudin-last-backup-version')||'Belum ada')}</b></div>`;
+  const version=document.createElement('section');version.className='settings-card glass-panel';version.id='v22VersionCard';version.innerHTML=`<div class="settings-card-title">${iconMarkup('info')}<div><strong>Versi aplikasi</strong><small>Versi saat ini dan asal pemulihan terakhir</small></div></div><div class="settings-row"><span>Versi Cloud-in saat ini</span><b>2.2.1</b></div><div class="settings-row"><span>Versi backup terakhir dipulihkan</span><b>${escapeHTML(restored)}</b></div><div class="settings-row"><span>Backup terakhir dibuat</span><b>${escapeHTML(localStorage.getItem('cloudin-last-backup-version')||'Belum ada')}</b></div>`;
   const help=document.createElement('section');help.className='settings-card glass-panel';help.id='v22HelpCard';help.innerHTML=`<div class="settings-card-title">${iconMarkup('bookOpen')}<div><strong>Petunjuk</strong><small>Pusat panduan seluruh fitur Cloud-in</small></div></div><p class="settings-help">Cari panduan berdasarkan menu dan fungsi. Pertanyaan bisa diteruskan ke Asisten AI dengan konteks aplikasi.</p><button class="secondary-button liquid" data-action="v22-help-open">Buka Petunjuk</button>`;
   grid.append(backup,history,offline,devices,version,help);
   if(account)grid.append(account);if(danger)grid.append(danger);

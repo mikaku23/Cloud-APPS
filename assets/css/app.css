@@ -1844,3 +1844,33 @@ html[data-theme="dark"] .assistant-bot-live{background:rgba(13,31,52,.72);border
 .v22-search-selection,.v22-search-confirm{display:none;align-items:center;gap:8px;padding:9px 11px;border:1px solid var(--edge);border-radius:17px;background:var(--glass-strong);box-shadow:var(--shadow);backdrop-filter:blur(22px);color:var(--ink)}.v22-search-selection.is-visible,.v22-search-confirm.is-visible{display:flex}.v22-search-selection>span,.v22-search-confirm>div{display:grid;gap:2px;flex:1;min-width:0}.v22-search-selection b,.v22-search-confirm b{font-size:10px}.v22-search-selection small,.v22-search-confirm small{font-size:8px;color:var(--muted)}.v22-search-selection button,.v22-search-confirm button{min-height:34px;padding:6px 9px;font-size:9px;white-space:nowrap}.v22-help-body{display:grid;gap:12px}.v22-help-search{display:flex;gap:8px;align-items:center;padding:9px 11px;border:1px solid var(--edge);border-radius:14px;background:var(--inset)}.v22-help-search input{flex:1;min-width:0;border:0;outline:0;background:transparent;color:var(--ink);font:inherit;font-size:11px}.v22-help-results{display:grid;gap:9px;max-height:62vh;overflow:auto}.v22-help-topic{display:grid;gap:5px;padding:11px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}.v22-help-topic>b{font-size:11px}.v22-help-topic p{margin:0;color:var(--muted);font-size:9px;line-height:1.5}.v22-help-topic button{justify-self:start;min-height:30px;padding:5px 9px;font-size:9px}
 @media(max-width:760px){.v22-dashboard-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.v22-dashboard-widget{padding:11px}.v22-search-shell{top:calc(env(safe-area-inset-top) + 65px);right:8px;width:calc(100vw - 16px);max-height:calc(100dvh - 90px)}.v22-search-card{max-height:calc(100dvh - 104px);padding:10px;border-radius:19px}.v22-search-filters{grid-template-columns:1fr 1fr}.v22-search-selection,.v22-search-confirm{flex-wrap:wrap}.v22-search-confirm>div,.v22-search-selection>span{flex-basis:100%}.v22-search-selection button,.v22-search-confirm button{flex:1}}
 @media(prefers-reduced-motion:reduce){.v22-search-shell{transition:none!important}.v22-search-shell.is-closing{transform:none;opacity:0}}
+
+
+/* v2.2.1: media previews respect the actual media type and bucket-resolved signed URL. */
+.photo-card>img,.photo-card>video{display:block;width:100%;height:100%;object-fit:cover;border-radius:inherit;background:rgba(90,120,150,.12)}
+.photo-video-badge{position:absolute;left:7px;bottom:7px;display:inline-flex;align-items:center;gap:4px;padding:4px 7px;border:1px solid rgba(255,255,255,.38);border-radius:999px;color:#fff;background:rgba(5,17,31,.62);font-size:9px;backdrop-filter:blur(8px)}
+.photo-video-badge .icon{width:11px;height:11px}
+.photo-preview-placeholder{display:grid;place-items:center;gap:6px;width:100%;height:100%;padding:10px;color:var(--muted);background:var(--glass)}
+.photo-preview-placeholder small{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:9px}
+
+
+/* Cloud-in v2.2.1 topbar order: Online → Search → Select → Add → Theme → Install. */
+.topbar-actions{display:flex;align-items:center;gap:clamp(5px,1vw,10px)}
+.topbar-actions>.cloud-status{order:1}
+.topbar-actions>.v20-search-button{order:2}
+.topbar-actions>#topbarSelectButton{order:3}
+.topbar-actions>#topbarAddButton{order:4}
+.topbar-actions>button[data-action="toggle-theme"]{order:5}
+.topbar-actions>.install-button{order:6}
+.topbar-actions>#topbarArchiveRestoreButton,.topbar-actions>#topbarTrashEmptyButton{order:3}
+.v221-backup-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+.v221-backup-head h3{margin:0}
+.v221-backup-row{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto auto;align-items:center;gap:8px}
+.v221-backup-row:not(:has(.v221-backup-check)){grid-template-columns:auto minmax(0,1fr) auto auto}
+.v221-backup-check{width:18px;height:18px;accent-color:var(--accent)}
+.v221-backup-selection{position:sticky;bottom:8px;z-index:4;display:flex;align-items:center;gap:8px;margin-top:10px;padding:10px;border:1px solid var(--line-strong);border-radius:18px;background:var(--glass-strong);backdrop-filter:blur(16px);box-shadow:0 12px 34px rgba(5,18,34,.18)}
+.v221-backup-selection.is-hidden{display:none}
+.v221-backup-selection>span{display:grid;gap:2px;flex:1;min-width:0}
+.v221-backup-selection small{font-size:9px;color:var(--muted)}
+.v221-backup-selection button{white-space:nowrap}
+@media(max-width:560px){.v221-backup-row{grid-template-columns:auto auto minmax(0,1fr) 34px 34px;gap:5px}.v221-backup-row:not(:has(.v221-backup-check)){grid-template-columns:auto minmax(0,1fr) 34px 34px}.v221-backup-row .icon-button{width:32px;height:32px}.v221-backup-selection{gap:5px;padding:8px}.v221-backup-selection button{font-size:9px;padding:7px 8px}}

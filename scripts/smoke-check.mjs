@@ -19,7 +19,7 @@ const requiredFiles = [
   'assets/robot/neutral.webp','assets/robot/joyful.webp','assets/robot/excited.webp','assets/robot/affectionate.webp','assets/robot/curious.webp','assets/robot/thinking.webp','assets/robot/friendly.webp','assets/robot/surprised.webp','assets/robot/wink.webp','assets/robot/confused.webp','assets/robot/angry.webp','assets/robot/sad.webp','assets/robot/sleepy.webp','assets/robot/calm.webp','assets/robot/love.webp','assets/robot/celebrating.webp',
   'assets/icons/cloudin-mark.svg','assets/icons/cloudin-192.png','assets/icons/cloudin-512.png','assets/icons/cloudin-maskable-192.png','assets/icons/cloudin-maskable-512.png','assets/icons/cloudin-symbol-192.png','assets/icons/cloudin-symbol-512.png',
   'api/config.js','api/purge-trash.js','api/assistant.js','supabase/schema.sql','supabase/migrations/20261204_cloudin_finance.sql','supabase/migrations/20261204_cloudin_finance_v2.sql','supabase/migrations/20261204_cloudin_v16_private_bulk.sql',
-  'supabase/migrations/20261205_cloudin_v20.sql','supabase/migrations/20261206_cloudin_v22.sql','docs/DEPLOYMENT.md','docs/SECURITY.md','docs/USER-GUIDE.md','docs/CHANGELOG-v2.0.0.md','docs/CHANGELOG-v2.2.0.md','docs/UPGRADE-v2.2.0.md'
+  'supabase/migrations/20261205_cloudin_v20.sql','supabase/migrations/20261206_cloudin_v22.sql','docs/DEPLOYMENT.md','docs/SECURITY.md','docs/USER-GUIDE.md','docs/CHANGELOG-v2.0.0.md','docs/CHANGELOG-v2.2.1.md','docs/UPGRADE-v2.2.1.md'
 ];
 for (const file of requiredFiles) check(`required file: ${file}`, exists(file));
 
@@ -75,9 +75,9 @@ check('leaving Vault scrubs decrypted metadata and temporary object URLs', js.in
 check('leaving Vault reloads normal gallery day groups', js.includes('Public gallery refresh after Vault') && /if \(leavingPrivate\) void loadPhotoDays\(\)/.test(js));
 check('bulk actions fetch large Trash datasets in stable pages', js.includes('async function fetchAllCloudRows(queryFactory, pageSize = 500, orderColumn = "id")') && js.includes('.range(offset, offset + pageSize - 1)'));
 check('mixed cards anchor selection markers to the card', css.includes('.mixed-card { position:relative; }'));
-check('PWA shell cache is bumped for v2.2.0', read('sw.js').includes('cloudin-shell-v29'));
-check('versioned app.js URL prevents stale browser cache', html.includes('/assets/js/app.js?v=2.2.0') && read('sw.js').includes('/assets/js/app.js?v=2.2.0'));
-check('versioned stylesheet URL prevents stale mobile layout cache', html.includes('/assets/css/app.css?v=2.2.0') && read('sw.js').includes('/assets/css/app.css?v=2.2.0'));
+check('PWA shell cache is bumped for v2.2.1', read('sw.js').includes('cloudin-shell-v29'));
+check('versioned app.js URL prevents stale browser cache', html.includes('/assets/js/app.js?v=2.2.1') && read('sw.js').includes('/assets/js/app.js?v=2.2.1'));
+check('versioned stylesheet URL prevents stale mobile layout cache', html.includes('/assets/css/app.css?v=2.2.1') && read('sw.js').includes('/assets/css/app.css?v=2.2.1'));
 check('final router explicitly shows exactly one Finance or Assistant panel', js.includes('Aura Cloud mobile navigation fix: one deterministic route owner') && js.includes('const isFinance = view === "finance"') && js.includes('const isAssistant = view === "assistant"') && js.includes('panel.id !== `${view}View`'));
 check('Finance view loads Supabase data and renders after navigation', js.includes('const task = load ? loadFinanceData() : Promise.resolve()') && js.includes('renderFinance();'));
 check('Assistant view is revealed and chat scrolls to latest message', js.includes('hydrateIcons($("#assistantView"))') && js.includes('messages.scrollTop = messages.scrollHeight'));
@@ -121,7 +121,7 @@ check('modern sb_secret key is sent through apikey without Bearer JWT header', /
 check('server secrets are not embedded in browser files', !/SUPABASE_SERVICE_ROLE_KEY|CRON_SECRET/.test(html + js + read('assets/js/config.js')));
 check('light/dark contrast rules exist', css.includes('html[data-theme="light"] .sidebar') && css.includes('html[data-theme="dark"] .sidebar'));
 check('font family is standardized', css.includes('--font: "DM Sans"') && css.includes('button, input, textarea, select { font-family: var(--font)'));
-check('package version is Cloud-in 2.2.0', JSON.parse(read('package.json')).version === '2.2.0');
+check('package version is Cloud-in 2.2.1', JSON.parse(read('package.json')).version === '2.2.1');
 
 check('storage inventory reads every page of media and note attachments for complete analysis', /fetchAllCloudRows\(\(\) => state\.supabase\.from\("photos"\)/.test(js.slice(js.indexOf('async function refreshStorageStats'), js.indexOf('function renderStorage'))) && /fetchAllCloudRows\(\(\) => state\.supabase\.from\("note_attachments"\)/.test(js.slice(js.indexOf('async function refreshStorageStats'), js.indexOf('function renderStorage'))));
 
@@ -213,7 +213,7 @@ for (const [file, expected] of [['assets/icons/cloudin-192.png',192],['assets/ic
 check('PWA launch orientation is portrait-primary to prevent landscape-to-portrait startup transition', manifest.orientation === 'portrait-primary');
 check('PWA manifest provides transparent any icons and separate maskable safe-area icons', manifest.icons.length === 4 && manifest.icons.filter(icon => icon.purpose === 'any').length === 2 && manifest.icons.filter(icon => icon.purpose === 'maskable').length === 2 && manifest.icons.some(icon => icon.src.includes('cloudin-symbol-512')));
 check('transparent and maskable icon variants are precached by the Service Worker', read('sw.js').includes('/assets/icons/cloudin-symbol-192.png') && read('sw.js').includes('/assets/icons/cloudin-symbol-512.png') && read('sw.js').includes('/assets/icons/cloudin-maskable-192.png') && read('sw.js').includes('/assets/icons/cloudin-maskable-512.png'));
-check('Apple touch icon uses transparent symbol artwork', html.includes('rel="apple-touch-icon" href="/assets/icons/cloudin-symbol-192.png?v=2.2.0"'));
+check('Apple touch icon uses transparent symbol artwork', html.includes('rel="apple-touch-icon" href="/assets/icons/cloudin-symbol-192.png?v=2.2.1"'));
 check('Android standalone web-app metadata is declared', html.includes('<meta name="mobile-web-app-capable" content="yes">'));
 for (const [file, expected] of [['assets/icons/cloudin-maskable-192.png',192],['assets/icons/cloudin-maskable-512.png',512],['assets/icons/cloudin-symbol-192.png',192],['assets/icons/cloudin-symbol-512.png',512]]) {
   const png = fs.readFileSync(path.join(root,file));
@@ -274,7 +274,7 @@ check('PDF export opens a printable document without forcing noopener to return 
 
 check('v2.2 backup ZIP includes root backup.json after manifest and local object paths are finalized', (()=>{const a=js.indexOf('async function v22BuildBackupZip');const b=js.indexOf('async function v22ExportBackup',a);const block=js.slice(a,b);return block.includes("zip.file('backup.json',JSON.stringify(data));") && block.indexOf("zip.file('backup.json',JSON.stringify(data));") > block.indexOf("zip.file('objects-manifest.json',JSON.stringify(manifest,null,2));");})());
 check('cloud backup catalogue writes the actual primary key id, not nonexistent backup_id', /const metadata=\{id:result\.data\.backupId,owner_id:state\.user\.id/.test(js) && !/const metadata=\{backup_id:/.test(js));
-check('backup data records app version, schema version, owner and object SHA-256 manifest', js.includes("appVersion:'2.2.0'") && js.includes('schemaVersion:22') && js.includes('ownerId:state.user.id') && js.includes('v22DigestBlob'));
+check('backup data records app version, schema version, owner and object SHA-256 manifest', js.includes("appVersion:'2.2.1'") && js.includes('schemaVersion:22') && js.includes('ownerId:state.user.id') && js.includes('v22DigestBlob'));
 check('backup includes Vault settings, notes, albums, media, attachments, finance and referenced Storage objects', ['private_vault_settings','note_attachments','photos','finance_transactions','finance_categories'].every(name=>js.includes(`'${name}'`)) && js.includes('private_vault_ciphertext'));
 check('restore requires matching account, performs merge and marks duplicate media with provenance', js.includes('backup.ownerId!==state.user.id') && js.includes('ignoreDuplicates:true') && js.includes("duplicate_status:duplicateStatus") && js.includes('restore_backup_id:restoreBackupId') && js.includes('duplicate_sha256:hash'));
 check('cloud backup metadata schema is provided by additive migration v2.2', read('supabase/migrations/20261206_cloudin_v22.sql').includes('add column if not exists app_version') && read('supabase/migrations/20261206_cloudin_v22.sql').includes('add column if not exists object_count'));
@@ -288,10 +288,25 @@ check('dashboard v2 replaces one content root instead of prepending a second das
 check('Help Center is categorized/searchable and passes the query into the AI assistant', js.includes('const V22_HELP=') && js.includes('v22-help-ask-ai') && js.includes('v22AskAiFromHelp'));
 check('Help appears before Account and Danger Zone in application settings', js.includes('grid.append(backup,history,offline,devices,version,help)') && js.includes('if(account)grid.append(account);if(danger)grid.append(danger)'));
 check('startup disables automatic backup and backup runs only from Backup Center', js.includes('v20MaybeAutoBackup=async function(){return false;}') && js.includes('Deliberately no v20MaybeAutoBackup()'));
-check('topbar Global Search is permanent after Select and before Add', html.indexOf('id="topbarSelectButton"') < html.indexOf('class="icon-button liquid v20-search-button"') && html.indexOf('class="icon-button liquid v20-search-button"') < html.indexOf('id="topbarAddButton"'));
+check('topbar Global Search is permanent after Online and before Select', html.indexOf('id="connectionLabel"') < html.indexOf('class="icon-button liquid v20-search-button"') && html.indexOf('class="icon-button liquid v20-search-button"') < html.indexOf('id="topbarSelectButton"'));
 check('Backup & Restore exists in More dock menu and sidebar entry configuration', js.includes("{label:'Backup & Restore',action:'v20-backup-open'") && html.includes('data-action="v20-backup-open"'));
-check('package and PWA cache identify release 2.2.0', JSON.parse(read('package.json')).version==='2.2.0' && read('sw.js').includes('cloudin-shell-v29') && manifest.name==='Cloud-in');
+check('package and PWA cache identify release 2.2.1', JSON.parse(read('package.json')).version==='2.2.1' && read('sw.js').includes('cloudin-shell-v29') && manifest.name==='Cloud-in');
 
+
+check('topbar runtime order is Online, Search, Select, Add, Theme, Install', (()=>{const top=html.slice(html.indexOf('<header class="topbar'),html.indexOf('</header>',html.indexOf('<header class="topbar')));return top.indexOf('id="connectionLabel"') < top.indexOf('v20-search-button') && top.indexOf('v20-search-button') < top.indexOf('id="topbarSelectButton"') && top.indexOf('id="topbarSelectButton"') < top.indexOf('id="topbarAddButton"') && top.indexOf('id="topbarAddButton"') < top.indexOf('data-action="toggle-theme"') && top.indexOf('data-action="toggle-theme"') < top.indexOf('class="icon-button install-button');})());
+check('album media details use bucket-aware attachSignedUrls instead of hardcoded cloud-photos', /loadDayPhotos=async function\(reset=false\)[\s\S]*?await attachSignedUrls\(rows,false\)/.test(js) && !/loadDayPhotos=async function\(reset=false\)[\s\S]*?from\('cloud-photos'\)\.createSignedUrls/.test(js));
+check('gallery media card renders video elements for video rows', js.includes('const isVideo = String(photo.media_type') && js.includes('<video src="${src}" muted playsinline preload="metadata"'));
+check('Delete All Data preserves backup table and cloud-backups bucket while clearing offline stores and app preferences', /async function deleteAllCloudData\(\)[\s\S]*?note_versions[\s\S]*?private_vault_settings[\s\S]*?cloudin_devices/.test(js) && !/const tables=\[[^]]*cloudin_backups/.test(js.slice(js.indexOf('async function deleteAllCloudData()'),js.indexOf('async function purgeExpiredTrashClient()'))) && js.includes('objectStore(name).clear()') && js.includes('keepLocal=new Set') && js.includes("key.startsWith('cloudin-')"));
+check('Backup translation is protected from substring translation into Kembaliup', js.includes('replace(/kembaliup/gi') && js.includes('const source = String(value || "")'));
+check('Backup Center exposes single-item and multi-select cloud backup deletion', js.includes('v221-backup-delete-one') && js.includes('v221-backup-delete-selected') && js.includes('v221-backup-toggle-select') && js.includes("storage.from('cloud-backups').remove([path])"));
+check('Backup cloud delete is scoped to current owner and exact object path', js.includes(".delete().eq('owner_id',state.user.id).eq('object_path',path)"));
+check('Progress dialogs cannot close during processing and unlock only on completion/failure', js.includes('if (cloudinProcessLocked && !force) return false') && js.includes('cloudinProcessLocked = true;') && js.includes('cloudinProcessLocked = false;') && js.includes('Keep every progress surface modal'));
+check('Restore maps albums by current ID or owner/name/media type before upsert', js.includes('const albumIdMap=new Map()') && js.includes('albumUnique.get(') && js.includes("table==='albums'&&rows.length") && js.includes('album_id:item.row.album_id?(albumIdMap.get(item.row.album_id)||item.row.album_id):null'));
+check('Browser Back navigation stores SPA snapshots and restores nested state', js.includes('v221NavSnapshot()') && js.includes('v221RestoreNavSnapshot(snapshot)') && js.includes("window.addEventListener('popstate'") && html.includes('id="cloudinHistoryBack"'));
+check('topbar Back button is routed through browser history', js.includes("action==='cloudin-history-back'") && js.includes('history.back()'));
+
+check('Backup UI and archive metadata identify the current 2.2.1 app version', js.includes("appVersion:'2.2.1'") && js.includes('Backup lengkap · Cloud-in 2.2.1') && js.includes('<b>2.2.1</b>'));
+check('Delete All Data retains Supabase login session and backup provenance while clearing application preferences', js.includes('cloudin-last-backup-version') && js.includes('cloudin-last-restored-app-version') && js.includes("key==='aura-theme'") && js.includes('localStorage.removeItem(key)'));
 console.log(`Cloud-in checks passed: ${checks.length}`);
 for (const item of checks) console.log(`  ✓ ${item}`);
 
