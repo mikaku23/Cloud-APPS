@@ -5222,6 +5222,8 @@ async function v20BuildBackupZip(onProgress=()=>{}){
   const preferences={theme:localStorage.getItem('cloudin-theme'),language:localStorage.getItem('cloudin-language'),deviceMode:localStorage.getItem('cloudin-device'),dashboardWidgets:localStorage.getItem('cloudin-dashboard-widgets')};
   zip.file('preferences.json',JSON.stringify(preferences,null,2));
   zip.file('objects-manifest.json',JSON.stringify(manifest,null,2));
+  data.manifestVersion=1;data.objectManifestPath='objects-manifest.json';
+  zip.file('backup.json',JSON.stringify(data));
   zip.file('README.txt',`Cloud-in Backup v2\nDibuat: ${data.createdAt}\nPemilik: ${data.ownerId}\nBackup mencakup metadata dan objek Storage yang berhasil diunduh. Objek Private Vault tetap disalin sebagai ciphertext; file tidak didekripsi. Pemulihan menggunakan mode merge dan tidak menghapus data yang lebih baru. Objek yang gagal diunduh ditandai pada objects-manifest.json.`);
   const blob=await zip.generateAsync({type:'blob',compression:'DEFLATE',compressionOptions:{level:5}},meta=>onProgress(meta.percent/100,completed,objects.length));
   return {blob,data,manifest};
@@ -5438,7 +5440,6 @@ async function v20ResolveConflict(id,choice){const rows=await v20IdbGetAll('conf
 
 /* Patch the editor footer and settings actions after the legacy renderers run. */
 const v20BootReady = Promise.resolve();
-window.addEventListener('online',()=>{if(state.user)void v20SyncOfflineNotes();});
 
 
 Object.assign(CLOUDIN_ICONS, {
@@ -5450,3 +5451,528 @@ Object.assign(CLOUDIN_ICONS, {
   handCoins:'<path d="M3 12h4l2 2h4.5a2 2 0 0 0 0-4H10"/><path d="m7 12 3-3h5l2 2h2a2 2 0 0 1 0 4h-5"/><path d="M3 12v6h13l5-4a2 2 0 0 0-2-3h-2"/>',
   sliders:'<path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2" fill="currentColor"/><circle cx="15" cy="12" r="2" fill="currentColor"/><circle cx="7" cy="18" r="2" fill="currentColor"/>'
 });
+
+
+/* ============================== CLOUD-IN v2.2.0 ==============================
+   Consistent dashboard, explicit backup/restore, merge+duplicate semantics,
+   cross-module offline outbox, floating global search, help center and AI guide.
+============================================================================= */
+Object.assign(state, {
+  v22SearchOpen:false, v22SearchSelectMode:false, v22SearchConfirm:null,
+  v22SearchItems:[], v22SearchSelected:new Set(), v22SearchSeq:0,
+  v22OfflineSyncBusy:false, v22OfflineDiagnostics:null
+});
+
+/* The Backup Center is explicit. A login/startup never launches backup work. */
+const v22EnterWorkspaceBase = v20EnterWorkspaceBase;
+enterWorkspace = async function(user){
+  await v22EnterWorkspaceBase(user);
+  await v20CacheNotes(state.notes||[]);
+  await v20RegisterDevice();
+  if(navigator.onLine) await v20SyncOfflineNotes();
+  // Deliberately no v20MaybeAutoBackup(): backup is only started by the Backup Center.
+};
+
+/* Dashboard: render one source of truth. Do not prepend v2 widgets to the legacy dashboard. */
+renderDashboardV190 = function(){
+  const root=$('#dashboardContent'); if(!root)return;
+  const prefs=state.v20DashboardPrefs||{finance:true,storage:true,recent:true,ai:true};
+  const totals=financeTotals();
+  const notes=(state.notes||[]).filter(n=>!n.deleted_at&&!n.is_archived);
+  const media=(state.allMedia||[]).filter(m=>!m.deleted_at&&!m.is_archived&&!m.is_encrypted);
+  const recent=notes.slice(0,4);
+  const widgets=`<div class="v22-dashboard-grid">
+    ${prefs.finance?`<button class="v22-dashboard-widget glass-panel" data-view="finance"><span>${iconMarkup('wallet')}</span><b>Keuangan</b><strong>${rupiah(totals.balance)}</strong><small>Saldo seluruh dompet</small></button>`:''}
+    ${prefs.storage?`<button class="v22-dashboard-widget glass-panel" data-view="storage"><span>${iconMarkup('cloud')}</span><b>Penyimpanan</b><strong>${humanSize(state.storageStats?.used||0)}</strong><small>Ruang terpakai</small></button>`:''}
+    ${prefs.recent?`<button class="v22-dashboard-widget glass-panel" data-view="notes"><span>${iconMarkup('note')}</span><b>Catatan aktif</b><strong>${notes.length}</strong><small>${media.length} media aktif</small></button>`:''}
+    ${prefs.ai?`<button class="v22-dashboard-widget glass-panel" data-view="assistant"><span>${iconMarkup('sparkles')}</span><b>Cloud-in AI</b><strong>Asisten pribadi</strong><small>Analisis dan bantuan lintas modul</small></button>`:''}
+  </div>
+  <div class="v22-dashboard-section"><div><span class="eyebrow">QUICK ACCESS</span><h2>Ruang kerja</h2></div><div class="v22-dashboard-shortcuts">
+    <button class="secondary-button liquid" data-view="notes">${iconMarkup('note')} Catatan</button><button class="secondary-button liquid" data-view="gallery">${iconMarkup('gallery')} Foto & video</button><button class="secondary-button liquid" data-action="v22-help-open">${iconMarkup('bookOpen')} Petunjuk</button><button class="secondary-button liquid" data-action="v20-backup-open">${iconMarkup('shieldCheck')} Backup</button>
+  </div></div>
+  <div class="v22-dashboard-section"><div><span class="eyebrow">RECENT NOTES</span><h2>Catatan terbaru</h2></div>
+    ${recent.length?`<div class="v22-recent-list">${recent.map(note=>`<button class="v22-recent-note glass-panel" data-action="v22-open-note" data-id="${escapeHTML(note.id)}"><span>${iconMarkup('note')}</span><b>${escapeHTML(note.title||'Tanpa judul')}</b><small>${escapeHTML(dateShort(note.updated_at||note.created_at))}</small></button>`).join('')}</div>`:'<p class="muted">Belum ada catatan. Buat catatan pertamamu untuk mulai.</p>'}
+  </div>
+  <div class="v22-dashboard-tools"><button class="secondary-button liquid" data-action="v20-global-search">${iconMarkup('search')} Pencarian global</button><button class="secondary-button liquid" data-action="v22-dashboard-widgets">${iconMarkup('sliders')} Atur widget</button><span class="v22-sync-indicator ${navigator.onLine?'is-online':'is-offline'}"><i></i>${navigator.onLine?'Online':'Offline · antrean lokal'}</span></div>`;
+  root.innerHTML=widgets; hydrateIcons(root);
+};
+
+const v22BootHydrateMediaBase=enterWorkspace;
+enterWorkspace=async function(user){await v22BootHydrateMediaBase(user);await v22HydratePendingMedia();};
+
+/* More menu and the sidebar both expose Backup & Restore. */
+const v22MenuEntriesBase=menuEntriesFor;
+menuEntriesFor=function(key,target){
+  if(key==='more')return [
+    {label:'Backup & Restore',action:'v20-backup-open',icon:'shieldCheck'},
+    {label:'Petunjuk Cloud-in',action:'v22-help-open',icon:'bookOpen'},
+    {label:'Arsip',view:'archive',icon:'archive'},{label:'Sampah',view:'trash',icon:'trash'},
+    {label:'Penyimpanan',view:'storage',icon:'cloud'},
+    {label:'Enkripsi / Ruang pribadi',action:'private-vault',icon:'lock'},
+    {label:'Pengaturan keuangan',action:'finance-open-settings',icon:'settings'},
+    {label:'Bahasa / Language',action:'open-language-settings',icon:'globe'},
+    {label:'Pengaturan aplikasi',view:'settings',icon:'settings'},
+    {label:'Logout',action:'settings-logout',icon:'logout',danger:true}
+  ];
+  return v22MenuEntriesBase(key,target);
+};
+
+/* Backup v3: all RLS-owned records + every referenced Storage object + source app/schema version. */
+async function v22DigestBlob(blob){
+  const buffer=await blob.arrayBuffer();
+  const digest=await crypto.subtle.digest('SHA-256',buffer);
+  return [...new Uint8Array(digest)].map(x=>x.toString(16).padStart(2,'0')).join('');
+}
+async function v22StableUuid(value){
+  const bytes=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(String(value)))).slice(0,16);
+  bytes[6]=(bytes[6]&0x0f)|0x50;bytes[8]=(bytes[8]&0x3f)|0x80;
+  const hex=[...bytes].map(x=>x.toString(16).padStart(2,'0')).join('');
+  return `${hex.slice(0,8)}-${hex.slice(8,12)}-${hex.slice(12,16)}-${hex.slice(16,20)}-${hex.slice(20)}`;
+}
+async function v22CollectBackupData(){
+  const tables={};
+  const tableNames=[...new Set([...V20_TABLES,'cloudin_activity_logs'])];
+  for(const table of tableNames){
+    try{tables[table]=await fetchAllCloudRows(()=>state.supabase.from(table).select('*'),500,table==='private_vault_settings'?'owner_id':'id');}
+    catch(error){if(/does not exist|schema cache/i.test(error.message)){tables[table]=[];continue;}throw new Error(`Tidak dapat membaca ${table}: ${error.message}`);}
+  }
+  const [offlineOps,offlineNotes,offlineNoteQueue,offlineConflicts]=await Promise.all([
+    v20IdbGetAll('ops').catch(()=>[]),v20IdbGetAll('notes').catch(()=>[]),v20IdbGetAll('queue').catch(()=>[]),v20IdbGetAll('conflicts').catch(()=>[])
+  ]);
+  const localOffline={
+    ops:offlineOps.filter(x=>x.owner_id===state.user.id).map(({blob,...meta})=>({...meta,blobPresent:!!blob,blobSize:Number(blob?.size||0),blobType:blob?.type||'application/octet-stream'})),
+    notes:offlineNotes.filter(x=>x.owner_id===state.user.id),
+    noteQueue:offlineNoteQueue.filter(x=>x.note?.owner_id===state.user.id),
+    conflicts:offlineConflicts.filter(x=>x.note?.owner_id===state.user.id)
+  };
+  return {format:'cloudin-backup',version:3,formatVersion:3,schemaVersion:22,backupId:crypto.randomUUID(),createdAt:v20NowIso(),ownerId:state.user.id,appVersion:'2.2.0',tables,localOffline};
+}
+async function v22BuildBackupZip(onProgress=()=>{}){
+  if(!navigator.onLine)throw new Error('Backup lengkap memerlukan koneksi internet. Hubungkan perangkat terlebih dahulu.');
+  const JSZip=await v20ZipLibrary();const zip=new JSZip();
+  const data=await v22CollectBackupData();
+  const objects=new Map();
+  for(const row of data.tables.photos||[])if(row.object_path)objects.set(`${row.bucket_id||'cloud-photos'}|${row.object_path}`,{bucket:row.bucket_id||'cloud-photos',path:row.object_path,kind:row.is_encrypted?'private_vault_ciphertext':'media',row});
+  for(const row of data.tables.note_attachments||[])if(row.object_path)objects.set(`note-attachments|${row.object_path}`,{bucket:'note-attachments',path:row.object_path,kind:'note_attachment',row});
+  for(const row of data.tables.finance_categories||[])if(String(row.icon||'').startsWith('custom:')){const path=row.icon.slice(7);objects.set(`finance-category-icons|${path}`,{bucket:'finance-category-icons',path,kind:'finance_category_icon',row});}
+  const manifest=[];let done=0;const items=[...objects.values()];
+  for(const op of data.localOffline?.ops||[]){
+    const full=(await v20IdbGetAll('ops').catch(()=>[])).find(x=>x.id===op.id&&x.owner_id===state.user.id);
+    if(full?.blob instanceof Blob){op.archivePath=`offline/outbox/${safeFileName(op.id)}.blob`;zip.file(op.archivePath,full.blob,{compression:'STORE'});manifest.push({bucket:'local-offline',path:op.id,archivePath:op.archivePath,kind:'offline_outbox',size:full.blob.size,mimeType:full.blob.type||op.blobType,sha256:await v22DigestBlob(full.blob),missing:false});}
+  }
+  for(const item of items){
+    try{
+      const {data:blob,error}=await state.supabase.storage.from(item.bucket).download(item.path);if(error)throw error;
+      const hash=await v22DigestBlob(blob);const archivePath=`objects/${item.bucket}/${item.path}`;
+      zip.file(archivePath,blob,{compression:'STORE'});
+      manifest.push({bucket:item.bucket,path:item.path,archivePath,kind:item.kind,size:blob.size,mimeType:blob.type||item.row.mime_type||'application/octet-stream',sha256:hash,missing:false});
+      if(item.kind==='media'||item.kind==='private_vault_ciphertext')item.row.duplicate_sha256=hash;
+    }catch(error){manifest.push({bucket:item.bucket,path:item.path,kind:item.kind,missing:true,error:String(error.message||error)});}
+    done++;onProgress(items.length?done/items.length:1,done,items.length);
+  }
+  const preferences={theme:localStorage.getItem('cloudin-theme'),language:localStorage.getItem('cloudin-language'),deviceMode:localStorage.getItem('cloudin-device'),dashboardWidgets:localStorage.getItem('cloudin-dashboard-widgets'),lastBackupVersion:'2.2.0'};
+  data.manifestVersion=1;data.objectManifestPath='objects-manifest.json';data.preferencesPath='preferences.json';
+  zip.file('preferences.json',JSON.stringify(preferences,null,2));
+  zip.file('objects-manifest.json',JSON.stringify(manifest,null,2));
+  zip.file('README.txt',`CLOUD-IN BACKUP\nApp version: ${data.appVersion}\nSchema version: ${data.schemaVersion}\nCreated: ${data.createdAt}\nOwner: ${data.ownerId}\nRestore: non-destructive merge. Private Vault data remains AES-GCM ciphertext; PIN/password is not exported in plaintext. Object hashes are included for duplicate detection. Missing Storage objects are explicitly listed in objects-manifest.json.`);
+  // Root manifest is mandatory for the restore flow and is written after all hashes and blob paths are final.
+  zip.file('backup.json',JSON.stringify(data));
+  const blob=await zip.generateAsync({type:'blob',compression:'DEFLATE',compressionOptions:{level:4}},meta=>onProgress(meta.percent/100,done,items.length));
+  if(blob.size>1024*1024*1024)throw new Error('Backup ZIP melebihi batas 1 GB. Kurangi jumlah file atau buat backup terpisah.');
+  return {blob,data,manifest};
+}
+async function v22ExportBackup(){
+  if(state.v20BackupBusy)return;state.v20BackupBusy=true;
+  try{setProgressDialog('Menyiapkan backup v2.2','Mengumpulkan data dan file cloud...','Media dan Private Vault disalin apa adanya; isi Vault tidak didekripsi.');const result=await v22BuildBackupZip((p,d,t)=>updateProgressDialog(Math.round(p*100),'Membuat backup lengkap',`${d}/${t} objek diproses.`,false));triggerDownload(result.blob,`cloud-in-v${result.data.appVersion}-backup-${new Date().toISOString().replace(/[:.]/g,'-')}.zip`);localStorage.setItem('cloudin-last-backup-version',result.data.appVersion);updateProgressDialog(100,'Backup berhasil dibuat',`${Object.values(result.data.tables).reduce((n,a)=>n+(a?.length||0),0)} record · ${result.manifest.filter(x=>!x.missing).length} objek tersalin · ${result.manifest.filter(x=>x.missing).length} objek tidak tersedia.`,true);await v20LogActivity('backup.export','backup',result.data.backupId,'Backup ZIP v2.2 diekspor',{bytes:result.blob.size,appVersion:result.data.appVersion});}
+  catch(error){updateProgressDialog(100,'Backup gagal',error.message||'Terjadi kesalahan.',false,true);}
+  finally{state.v20BackupBusy=false;}
+}
+function v22Base64(value){return btoa(unescape(encodeURIComponent(String(value))));}
+async function v22TusUpload(bucket,path,blob,onProgress=()=>{}){
+  const {data:{session},error:sessionError}=await state.supabase.auth.getSession();if(sessionError||!session?.access_token)throw new Error('Sesi login tidak tersedia untuk unggah resumable.');
+  const base=String(state.supabase.supabaseUrl||'').replace(/\/$/,'');if(!base)throw new Error('URL Supabase tidak ditemukan.');
+  const endpoint=`${base}/storage/v1/upload/resumable`;
+  const headers={Authorization:`Bearer ${session.access_token}`,apikey:state.supabase.supabaseKey,'Tus-Resumable':'1.0.0','Upload-Length':String(blob.size),'Upload-Metadata':`bucketName ${v22Base64(bucket)},objectName ${v22Base64(path)},contentType ${v22Base64(blob.type||'application/zip')},cacheControl ${v22Base64('3600')}`,'x-upsert':'false'};
+  const create=await fetch(endpoint,{method:'POST',headers});if(!create.ok)throw new Error(`Memulai unggah resumable gagal (${create.status}): ${(await create.text()).slice(0,250)}`);
+  const location=create.headers.get('Location');if(!location)throw new Error('Server Storage tidak mengembalikan lokasi unggah resumable.');
+  const uploadUrl=new URL(location,base).toString();const chunkSize=6*1024*1024;let offset=0;
+  while(offset<blob.size){
+    let completedChunk=false,lastError=null;
+    for(let attempt=0;attempt<4&&!completedChunk;attempt++){
+      try{
+        const head=await fetch(uploadUrl,{method:'HEAD',headers:{Authorization:`Bearer ${session.access_token}`,apikey:state.supabase.supabaseKey,'Tus-Resumable':'1.0.0'}});
+        if(head.ok){const serverOffset=Number(head.headers.get('Upload-Offset'));if(Number.isFinite(serverOffset)&&serverOffset>=offset&&serverOffset<=blob.size)offset=serverOffset;}
+        const chunk=blob.slice(offset,Math.min(offset+chunkSize,blob.size));
+        if(!chunk.size){completedChunk=true;break;}
+        const response=await fetch(uploadUrl,{method:'PATCH',headers:{Authorization:`Bearer ${session.access_token}`,apikey:state.supabase.supabaseKey,'Tus-Resumable':'1.0.0','Upload-Offset':String(offset),'Content-Type':'application/offset+octet-stream'},body:chunk});
+        if(!response.ok)throw new Error(`Potongan unggah gagal (${response.status}): ${(await response.text()).slice(0,250)}`);
+        const next=Number(response.headers.get('Upload-Offset'));offset=Number.isFinite(next)&&next>offset?next:offset+chunk.size;onProgress(offset/blob.size);completedChunk=true;
+      }catch(error){lastError=error;if(attempt<3)await new Promise(resolve=>setTimeout(resolve,500*(attempt+1)));}
+    }
+    if(!completedChunk)throw new Error(`Unggah resumable terhenti pada ${Math.round(offset/blob.size*100)}%: ${lastError?.message||'koneksi terputus'}`);
+  }
+  return true;
+}
+async function v22UploadCloudBackup(){
+  if(state.v20BackupBusy)return false;if(!navigator.onLine)return toast('Backup cloud memerlukan koneksi internet.','warning'),false;
+  state.v20BackupBusy=true;let uploadedPath=null;
+  try{
+    setProgressDialog('Menyimpan backup cloud','Mengumpulkan seluruh data...','Unggah memakai potongan resumable agar ZIP besar lebih andal.');
+    const result=await v22BuildBackupZip((p,d,t)=>updateProgressDialog(Math.round(p*55),'Membuat backup',`${d}/${t} objek Storage diproses.`,false));
+    const path=`${state.user.id}/backups/${Date.now()}_${result.data.backupId}_cloud-in-v${result.data.appVersion}.zip`;
+    await v22TusUpload('cloud-backups',path,result.blob,p=>updateProgressDialog(55+Math.round(p*38),'Mengunggah backup cloud',`${Math.round(p*100)}% · ${humanSize(result.blob.size)}`,false));uploadedPath=path;
+    const metadata={id:result.data.backupId,owner_id:state.user.id,object_path:path,size_bytes:result.blob.size,record_count:Object.values(result.data.tables).reduce((n,a)=>n+(a?.length||0),0),created_at:v20NowIso(),app_version:result.data.appVersion,format_version:3,schema_version:22,object_count:result.manifest.filter(x=>!x.missing).length,missing_object_count:result.manifest.filter(x=>x.missing).length,status:result.manifest.some(x=>x.missing)?'partial':'ready',metadata:{createdAt:result.data.createdAt,format:'cloudin-backup'}};
+    const {error:logError}=await state.supabase.from('cloudin_backups').insert(metadata);if(logError)throw new Error(`File sudah terunggah tetapi catatan backup gagal disimpan: ${logError.message}`);
+    localStorage.setItem('cloudin-last-backup-version',result.data.appVersion);updateProgressDialog(100,'Backup cloud berhasil',`${result.data.appVersion} · ${humanSize(result.blob.size)} · ${metadata.object_count} objek.`,true);await v20LogActivity('backup.cloud','backup',path,'Backup cloud v2.2 dibuat',{bytes:result.blob.size,appVersion:result.data.appVersion});return true;
+  }catch(error){if(uploadedPath){try{await state.supabase.storage.from('cloud-backups').remove([uploadedPath]);}catch{}}updateProgressDialog(100,'Backup cloud gagal',error.message||'Periksa koneksi dan migrasi v2.2.',false,true);return false;}
+  finally{state.v20BackupBusy=false;}
+}
+async function v22RestoreBackupFile(file){
+  if(!file||file.size>1024*1024*1024)return toast('Pilih ZIP valid dengan ukuran maksimal 1 GB.','error');
+  if(!navigator.onLine)return toast('Pemulihan backup memerlukan koneksi internet.','warning');
+  const ok=await confirmDialog('Pulihkan backup Cloud-in?','Data akan digabung secara aman. Data aktif tidak dihapus. File yang sama akan tetap dipulihkan sebagai entri duplikat agar dapat ditinjau di Penyimpanan.', 'Pulihkan backup');if(!ok)return;
+  setProgressDialog('Memeriksa backup','Membaca manifest dan versi...','Belum ada data cloud yang diubah.');
+  try{
+    const JSZip=await v20ZipLibrary();const zip=await JSZip.loadAsync(file);const entry=zip.file('backup.json');if(!entry)throw new Error('backup.json tidak ditemukan.');const backup=JSON.parse(await entry.async('string'));
+    if(backup.format!=='cloudin-backup'||!backup.tables||![2,3].includes(Number(backup.version)))throw new Error('Format backup tidak didukung.');
+    if(backup.ownerId!==state.user.id)throw new Error('Backup hanya dapat dipulihkan oleh akun pemilik yang sama.');
+    const restoreBackupId=backup.backupId||await v22StableUuid(`${backup.ownerId}|${backup.createdAt||''}|${backup.schemaVersion||backup.version}`);const tables=backup.tables;const manifest=zip.file('objects-manifest.json')?JSON.parse(await zip.file('objects-manifest.json').async('string')):[];
+    const manifestMap=new Map(manifest.filter(x=>x.archivePath&&!x.missing).map(x=>[`${x.bucket}|${x.path}`,x]));const missing=manifest.filter(x=>x.missing).length;
+    const existingPhotos=await fetchAllCloudRows(()=>state.supabase.from('photos').select('id,duplicate_sha256,object_path,bucket_id,size_bytes,file_name,mime_type,is_encrypted,restore_backup_id,restore_source_id'),500);
+    const existingAttachments=await fetchAllCloudRows(()=>state.supabase.from('note_attachments').select('id,restore_backup_id,restore_source_id'),500).catch(()=>[]);
+    const restoredPhotoSources=new Set(existingPhotos.filter(x=>x.restore_backup_id===restoreBackupId&&x.restore_source_id).map(x=>x.restore_source_id));
+    const restoredAttachmentSources=new Set(existingAttachments.filter(x=>x.restore_backup_id===restoreBackupId&&x.restore_source_id).map(x=>x.restore_source_id));
+    const photoById=new Map(existingPhotos.map(x=>[x.id,x]));const hashMap=new Map();const candidateHashCache=new Map();for(const row of existingPhotos)if(row.duplicate_sha256){if(!hashMap.has(row.duplicate_sha256))hashMap.set(row.duplicate_sha256,row);}
+    let objectsRestored=0,duplicates=0,skipped=0,objectDone=0;const mediaPrepared=[];const attachmentsPrepared=[];
+    const objectRows=[];
+    for(const row of tables.photos||[])if(row.object_path)objectRows.push({bucket:row.bucket_id||'cloud-photos',path:row.object_path,row,kind:'photo'});
+    for(const row of tables.note_attachments||[])if(row.object_path)objectRows.push({bucket:'note-attachments',path:row.object_path,row,kind:'attachment'});
+    for(const row of tables.finance_categories||[])if(String(row.icon||'').startsWith('custom:'))objectRows.push({bucket:'finance-category-icons',path:row.icon.slice(7),row,kind:'icon'});
+    for(const item of objectRows){
+      const found=manifestMap.get(`${item.bucket}|${item.path}`);if(!found){skipped++;continue;}
+      const archived=zip.file(found.archivePath);if(!archived){skipped++;continue;}
+      const blob=await archived.async('blob');const hash=found.sha256||await v22DigestBlob(blob);const oldId=item.row.id;
+      if(item.kind==='photo'&&restoredPhotoSources.has(oldId)){skipped++;objectDone++;continue;}
+      if(item.kind==='attachment'&&restoredAttachmentSources.has(oldId)){skipped++;objectDone++;continue;}
+      const sourcePath=item.path;const ownerPrefix=`${backup.ownerId}/`;let targetPath=sourcePath.startsWith(ownerPrefix)?`${state.user.id}/${sourcePath.slice(ownerPrefix.length)}`:sourcePath;
+      const byId=item.kind==='photo'?photoById.get(oldId):null;
+      let duplicateOf=item.kind==='photo'?(hashMap.get(hash)||byId||null):null;
+      if(item.kind==='photo'&&!duplicateOf){
+        const candidates=existingPhotos.filter(row=>Number(row.size_bytes)===Number(blob.size)&&(!row.mime_type||!found.mimeType||row.mime_type===found.mimeType)&&(!row.bucket_id||row.bucket_id===item.bucket)).slice(0,20);
+        for(const candidate of candidates){
+          let existingHash=candidate.duplicate_sha256||candidateHashCache.get(candidate.id);
+          if(!existingHash){const candidateBucket=candidate.bucket_id||'cloud-photos';const candidateObject=await state.supabase.storage.from(candidateBucket).download(candidate.object_path);if(candidateObject.error)continue;existingHash=await v22DigestBlob(candidateObject.data);candidateHashCache.set(candidate.id,existingHash);}
+          if(existingHash===hash){duplicateOf=candidate;hashMap.set(hash,candidate);break;}
+        }
+      }
+      let duplicateStatus='normal';
+      if(item.kind==='photo'&&duplicateOf){duplicateStatus='restored_duplicate';targetPath=`${state.user.id}/restored-duplicates/${restoreBackupId}/${safeFileName(oldId)}_${safeFileName(item.row.file_name||'media')}`;duplicates++;}
+      if(item.kind==='attachment'){
+        const existingAttachment=existingAttachments.find(x=>x.id===oldId);
+        if(existingAttachment){targetPath=`${state.user.id}/restored-attachments/${restoreBackupId}/${safeFileName(oldId)}_${safeFileName(item.row.file_name||'attachment')}`;}
+      }
+      // A deterministic path makes a retry safe after an interrupted upload/metadata insert.
+      const probe=await state.supabase.storage.from(item.bucket).download(targetPath);
+      if(probe.error){const {error:uploadError}=await state.supabase.storage.from(item.bucket).upload(targetPath,blob,{upsert:false,contentType:found.mimeType||blob.type||item.row.mime_type||'application/octet-stream'});if(uploadError){if(uploadError.statusCode==='409'||/already exists|duplicate/i.test(uploadError.message||'')){const retry=await state.supabase.storage.from(item.bucket).download(targetPath);if(retry.error||await v22DigestBlob(retry.data)!==hash)throw new Error(`Path restore sudah dipakai file lain: ${targetPath}`);}else throw new Error(`Unggah objek ${item.bucket} gagal: ${uploadError.message}`);}else objectsRestored++;}
+      else {const existingHash=await v22DigestBlob(probe.data);if(existingHash!==hash)throw new Error(`File tujuan restore berbeda dan tidak akan ditimpa: ${targetPath}`);}
+      if(item.kind==='photo'){
+        const restoredId=duplicateStatus==='restored_duplicate'?await v22StableUuid(`${restoreBackupId}:photo:${oldId}`):oldId;
+        const restored={...item.row,id:restoredId,owner_id:state.user.id,object_path:targetPath,bucket_id:item.bucket,duplicate_sha256:hash,duplicate_status:duplicateStatus,duplicate_of:duplicateOf?.id||null,restore_backup_id:restoreBackupId,restore_source_id:oldId};
+        mediaPrepared.push(restored);restoredPhotoSources.add(oldId);if(!hashMap.has(hash))hashMap.set(hash,{id:restored.id,duplicate_sha256:hash});
+      }else if(item.kind==='attachment'){
+        const originalExists=existingAttachments.some(x=>x.id===oldId);const restoredId=originalExists?await v22StableUuid(`${restoreBackupId}:attachment:${oldId}`):oldId;
+        attachmentsPrepared.push({...item.row,id:restoredId,owner_id:state.user.id,object_path:targetPath,restore_backup_id:restoreBackupId,restore_source_id:oldId});restoredAttachmentSources.add(oldId);
+      }else item.row.icon=`custom:${targetPath}`;
+      objectDone++;updateProgressDialog(5+Math.round(objectDone/Math.max(1,objectRows.length)*35),'Memulihkan objek',`${objectDone}/${objectRows.length} · ${duplicates} duplikat terdeteksi.`,false);
+    }
+    const ordered=['albums','notes','private_vault_settings','finance_wallets','finance_categories','finance_budgets','finance_goals','finance_transactions','finance_recurring_rules','finance_liabilities','note_versions','finance_recurring_runs','cloudin_devices','cloudin_activity_logs'];
+    let done=0;for(const table of ordered){let rows=tables[table]||[];if(table==='finance_transactions'&&rows.length){const requestIds=rows.map(x=>x.client_request_id).filter(Boolean);if(requestIds.length){const existing=await fetchAllCloudRows(()=>state.supabase.from('finance_transactions').select('id,client_request_id').in('client_request_id',requestIds),500);const seen=new Set(existing.map(x=>x.client_request_id));rows=rows.filter(x=>!x.client_request_id||!seen.has(x.client_request_id));}}if(rows.length){const payload=rows.map(row=>({...row,owner_id:state.user.id}));let conflict='id';if(table==='private_vault_settings')conflict='owner_id';if(table==='cloudin_devices')conflict='owner_id,device_id';if(table==='finance_recurring_runs')conflict='rule_id,occurrence_date';const {error}=await state.supabase.from(table).upsert(payload,{onConflict:conflict,ignoreDuplicates:true});if(error&&!/does not exist|schema cache/i.test(error.message))throw new Error(`${table}: ${error.message}`);}done++;updateProgressDialog(40+Math.round(done/ordered.length*42),'Memulihkan metadata',`${table} selesai`,false);}
+    for(let i=0;i<mediaPrepared.length;i+=100){const {error}=await state.supabase.from('photos').upsert(mediaPrepared.slice(i,i+100),{onConflict:'id',ignoreDuplicates:true});if(error)throw new Error(`Metadata foto/video gagal: ${error.message}`);}
+    for(let i=0;i<attachmentsPrepared.length;i+=100){const {error}=await state.supabase.from('note_attachments').upsert(attachmentsPrepared.slice(i,i+100),{onConflict:'id',ignoreDuplicates:true});if(error)throw new Error(`Metadata lampiran gagal: ${error.message}`);}
+    const localOffline=backup.localOffline||{};
+    if(localOffline.notes?.length){const current=await v20IdbGetAll('notes');const byNote=new Map(current.filter(x=>x.owner_id===state.user.id).map(x=>[x.id,x]));for(const note of localOffline.notes){const existing=byNote.get(note.id);if(!existing||new Date(note.updated_at||0)>new Date(existing.updated_at||0))await v20IdbPut('notes',{...note,owner_id:state.user.id});}}
+    if(localOffline.noteQueue?.length){const currentQueue=await v20IdbGetAll('queue');const ids=new Set(currentQueue.map(x=>x.id));for(const entry of localOffline.noteQueue)if(!ids.has(entry.id))await v20IdbPut('queue',entry);}
+    if(localOffline.conflicts?.length){const currentConflicts=await v20IdbGetAll('conflicts');const ids=new Set(currentConflicts.map(x=>x.id));for(const entry of localOffline.conflicts)if(!ids.has(entry.id))await v20IdbPut('conflicts',entry);}
+    if(localOffline.ops?.length){const currentOps=await v20IdbGetAll('ops');const ids=new Set(currentOps.map(x=>x.id));for(const meta of localOffline.ops){if(ids.has(meta.id)||!meta.archivePath)continue;const entry=zip.file(meta.archivePath);if(!entry)continue;const blob=await entry.async('blob');const {archivePath,blobPresent,blobSize,blobType,...op}=meta;await v20IdbPut('ops',{...op,owner_id:state.user.id,blob,status:'pending',restoredFromBackupId:restoreBackupId,attempts:0});ids.add(meta.id);}}
+    const prefsFile=zip.file('preferences.json');if(prefsFile){const prefs=JSON.parse(await prefsFile.async('string'));if(prefs.theme){localStorage.setItem('cloudin-theme',prefs.theme);setTheme(prefs.theme);}if(prefs.language){setCloudinLanguageV190(prefs.language);renderSettings();}if(prefs.deviceMode){localStorage.setItem('cloudin-device',prefs.deviceMode);state.deviceMode=prefs.deviceMode;applyDeviceMode(prefs.deviceMode);}if(prefs.dashboardWidgets)localStorage.setItem('cloudin-dashboard-widgets',prefs.dashboardWidgets);}
+    localStorage.setItem('cloudin-last-restored-app-version',String(backup.appVersion||'2.0.0'));localStorage.setItem('cloudin-last-restored-at',v20NowIso());
+    await Promise.all([loadNotes(),loadAlbums(),loadAllMedia(),loadFinanceData()]);await refreshStorageStats();updateProgressDialog(100,'Pemulihan selesai',`${objectsRestored} objek disalin · ${duplicates} duplikat ditandai · ${missing} objek tidak tersedia · ${skipped} item sudah ada/dilewati. Sumber backup ${backup.appVersion||'2.0.0'}.`,true);await v20LogActivity('backup.restore','backup',restoreBackupId,'Backup dipulihkan dengan merge',{sourceAppVersion:backup.appVersion||'2.0.0',objectsRestored,duplicates,missing});
+  }catch(error){updateProgressDialog(100,'Pemulihan gagal',error.message||'Backup tidak dapat dipulihkan.',false,true);}
+}
+v20BuildBackupZip=v22BuildBackupZip;
+v20ExportBackup=v22ExportBackup;
+v20UploadCloudBackup=v22UploadCloudBackup;
+v20RestoreBackupFile=v22RestoreBackupFile;
+v20MaybeAutoBackup=async function(){return false;};
+
+/* Cloud backup records display source version and support restore as well as download. */
+v20OpenBackupCenter=async function(){
+  let history=[];if(navigator.onLine){const {data,error}=await state.supabase.from('cloudin_backups').select('*').order('created_at',{ascending:false}).limit(30);if(!error)history=data||[];else console.warn('Backup history:',error.message);}
+  setModal(`<div class="modal-head"><div><span class="eyebrow">BACKUP & RESTORE CENTER</span><h2>Pusat pencadangan</h2><p>Backup hanya berjalan saat kamu memulai tindakan dari menu ini.</p></div><button class="modal-close" data-action="close-modal">×</button></div><div class="modal-body v20-backup-center"><div class="v20-backup-info"><b>Backup lengkap · Cloud-in 2.2.0</b><p>Catatan, lampiran, album, foto/video, ciphertext Private Vault, pengaturan Vault terenkripsi, keuangan, aktivitas, dan preferensi.</p><small>Restore menggunakan merge non-destruktif. Duplikat media disalin sebagai entri terpisah dan ditandai agar dapat ditinjau.</small></div><button class="primary-button liquid" data-action="v20-backup-export">${iconMarkup('download')} Unduh backup ZIP</button><button class="secondary-button liquid" data-action="v20-backup-cloud">${iconMarkup('cloud')} Simpan backup ke cloud</button><label class="secondary-button liquid v20-file-label">${iconMarkup('upload')} Pulihkan dari ZIP<input id="v20RestoreInput" type="file" accept=".zip,application/zip" hidden></label><div class="v20-cloud-backups"><h3>Backup cloud terbaru</h3>${history.map(row=>`<div class="v20-backup-row"><span>${iconMarkup('fileArchive')}</span><div><b>${escapeHTML(formatDate(row.created_at,{hour:'2-digit',minute:'2-digit'}))}</b><small>Versi ${escapeHTML(row.app_version||'2.0.0')} · ${humanSize(row.size_bytes)} · ${Number(row.record_count||0)} record · ${Number(row.object_count||0)} objek</small></div><button class="icon-button liquid" data-action="v20-backup-download" data-path="${escapeHTML(row.object_path)}" aria-label="Unduh backup">${iconMarkup('download')}</button><button class="secondary-button liquid" data-action="v22-backup-restore-cloud" data-path="${escapeHTML(row.object_path)}">Pulihkan</button></div>`).join('')||'<p class="muted">Belum ada backup cloud.</p>'}</div><p class="settings-help">Backup tidak berjalan otomatis ketika aplikasi dibuka. Untuk mengurangi penggunaan bandwidth, media dikompresi ringan/diarsipkan tanpa mengubah isi file.</p></div>`,'v20-backup-modal');
+  $('#v20RestoreInput')?.addEventListener('change',event=>{const file=event.target.files?.[0];if(file)void v22RestoreBackupFile(file);});
+};
+async function v22RestoreCloudBackup(path){if(!navigator.onLine)return toast('Pulihkan backup cloud memerlukan internet.','warning');setProgressDialog('Mengunduh backup cloud','Mengambil ZIP privat...','File tidak dibagikan secara publik.');const {data,error}=await state.supabase.storage.from('cloud-backups').download(path);if(error){updateProgressDialog(100,'Unduh backup gagal',error.message,false,true);return;}await v22RestoreBackupFile(new File([data],path.split('/').pop()||'cloud-in-backup.zip',{type:'application/zip'}));}
+
+/* IndexedDB v2: durable operation outbox for text notes, media, attachments and finance. */
+function v22OpenOfflineDB(){return new Promise((resolve,reject)=>{const req=indexedDB.open('cloudin-v20-offline',2);req.onupgradeneeded=()=>{const db=req.result;if(!db.objectStoreNames.contains('notes'))db.createObjectStore('notes',{keyPath:'id'});if(!db.objectStoreNames.contains('queue'))db.createObjectStore('queue',{keyPath:'id'});if(!db.objectStoreNames.contains('conflicts'))db.createObjectStore('conflicts',{keyPath:'id'});if(!db.objectStoreNames.contains('ops'))db.createObjectStore('ops',{keyPath:'id'});if(!db.objectStoreNames.contains('finance_cache'))db.createObjectStore('finance_cache',{keyPath:'id'});if(!db.objectStoreNames.contains('media_cache'))db.createObjectStore('media_cache',{keyPath:'id'});};req.onblocked=()=>toast('Tutup tab Cloud-in lain agar database lokal dapat diperbarui.','warning',5000);req.onsuccess=()=>{const db=req.result;db.onversionchange=()=>db.close();resolve(db);};req.onerror=()=>reject(req.error);});}
+v20Idb=v22OpenOfflineDB;
+async function v22IdbAction(store,mode,action){const db=await v22OpenOfflineDB();return new Promise((resolve,reject)=>{let tx;try{tx=db.transaction(store,mode);const os=tx.objectStore(store);const req=action(os);if(req){req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);}else{tx.oncomplete=()=>resolve(true);}}catch(error){db.close();reject(error);return;}tx.oncomplete=()=>{db.close();};tx.onerror=()=>{const error=tx.error||new Error('IndexedDB transaction failed');db.close();reject(error);};tx.onabort=()=>{const error=tx.error||new Error('IndexedDB transaction aborted');db.close();reject(error);};});}
+v20IdbAction=v22IdbAction;
+async function v22OutboxPut(op){op.id=op.id||crypto.randomUUID();op.owner_id=state.user.id;op.createdAt=op.createdAt||v20NowIso();op.status='pending';await v20IdbPut('ops',op);return op;}
+async function v22OutboxSummary(){const rows=await v20IdbGetAll('ops');const mine=rows.filter(x=>x.owner_id===state.user?.id);return {count:mine.length,bytes:mine.reduce((n,x)=>n+Number(x.blob?.size||0),0),types:mine.reduce((a,x)=>(a[x.type]=(a[x.type]||0)+1,a),{})};}
+async function v22CacheFinance(){try{await v20IdbPut('finance_cache',{id:state.user.id,owner_id:state.user.id,wallets:state.financeWallets||[],transactions:state.financeTransactions||[],budgets:state.financeBudgets||[],goals:state.financeGoals||[],categories:state.financeCategories||[],savedAt:v20NowIso()});}catch(e){console.warn('Finance cache:',e);}}
+const v22LoadFinanceBase=loadFinanceData;
+loadFinanceData=async function(){if(!navigator.onLine){const cached=(await v20IdbGetAll('finance_cache')).find(x=>x.owner_id===state.user?.id);if(cached){state.financeWallets=cached.wallets;state.financeTransactions=cached.transactions;state.financeBudgets=cached.budgets;state.financeGoals=cached.goals;state.financeCategories=cached.categories;renderFinance();}else toast('Data keuangan belum tersedia offline. Buka menu Keuangan saat online untuk menyimpan cache.','warning');return;}await v22LoadFinanceBase();await v22CacheFinance();};
+const v22UploadPhotosBase=uploadPhotos;
+uploadPhotos=async function(files){
+  if(navigator.onLine)return v22UploadPhotosBase(files);
+  const selected=[...(files||[])].filter(f=>f.type.startsWith('image/')||f.type.startsWith('video/'));if(!selected.length)return toast('Pilih foto atau video yang didukung.','error');
+  const privateMode=Boolean(state.privateGallery||state.currentAlbum?.is_encrypted);if(privateMode&&!vaultIsOpen())return requireVault();
+  if(selected.some(f=>f.size>100*1024*1024))return toast('Ukuran maksimum media offline adalah 100 MB per file.','error');
+  for(const file of selected){const mediaType=file.type.startsWith('video/')?'video':'image';const taken=new Date(file.lastModified||Date.now());const takenAt=Number.isNaN(taken.getTime())?new Date():taken;const storedAt=privateMode?new Date():takenAt;const id=crypto.randomUUID();const blob=privateMode?await encryptBlob(file):file;const privateMetadata=privateMode?await encryptPrivateMetadata({file_name:file.name,mime_type:file.type,taken_at:takenAt.toISOString()}):null;const objectUrl=URL.createObjectURL(file);v22LocalObjectUrls.set(id,objectUrl);
+    await v22OutboxPut({type:'media.upload',id,blob,private:privateMode,metadata:{file_name:privateMode?'File pribadi':file.name,mime_type:privateMode?'application/octet-stream':file.type,original_mime_type:file.type,size_bytes:file.size,media_type:mediaType,taken_at:storedAt.toISOString(),day_key:dateKeyFromDate(storedAt),private_metadata:privateMetadata,album_id:state.currentAlbum?.id||null}});
+    state.allMedia.unshift({id,file_name:privateMode?'File pribadi':file.name,mime_type:privateMode?'application/octet-stream':file.type,size_bytes:file.size,media_type:mediaType,taken_at:storedAt.toISOString(),day_key:dateKeyFromDate(storedAt),is_encrypted:privateMode,_offline_pending:true,localUrl:objectUrl});
+  }
+  renderGallery();toast(`${selected.length} media disimpan di antrean perangkat. Akan diunggah setelah online.`,'warning',6000);return true;
+};
+const v22UploadNoteFilesBase=uploadNoteFiles;
+uploadNoteFiles=async function(files){if(navigator.onLine)return v22UploadNoteFilesBase(files);if(!state.editor)return;for(const file of files||[]){if(file.size>25*1024*1024){toast(`${file.name} melebihi batas 25 MB.`,'error');continue;}const localId=crypto.randomUUID();const url=URL.createObjectURL(file);await v22OutboxPut({type:'note.attachment',id:localId,note_id:state.editor.id,blob:file,metadata:{file_name:file.name,mime_type:file.type||'application/octet-stream',size_bytes:file.size}});state.editorAttachments.push({id:localId,note_id:state.editor.id,file_name:file.name,mime_type:file.type||'application/octet-stream',size_bytes:file.size,_offline_pending:true,signedUrl:file.type.startsWith('image/')?url:null});}const wrap=$('#editorAttachments');if(wrap)wrap.innerHTML=renderEditorAttachments();toast('Lampiran disimpan lokal dan menunggu koneksi.','warning');};
+/* Offline gallery metadata operations are queued before media uploads, preserving creation order. */
+const v22SaveAlbumBase=saveAlbum;
+saveAlbum=async function(){
+  if(navigator.onLine)return v22SaveAlbumBase();
+  const name=$('#albumName')?.value.trim();const mediaType=$('#albumType')?.value||'image';const isPrivate=Boolean($('#albumPrivate')?.checked);
+  if(!name){const node=$('#albumMessage');if(node)node.textContent='Nama album wajib diisi.';return;}
+  if(isPrivate&&!vaultIsOpen()){clearModal();await requireVault();return toast('Buka kunci Ruang Pribadi sebelum membuat album terenkripsi.','warning');}
+  const row={id:crypto.randomUUID(),owner_id:state.user.id,name,media_type:mediaType,is_pinned:false,is_archived:false,deleted_at:null,is_encrypted:isPrivate,created_at:v20NowIso(),updated_at:v20NowIso(),_offline_pending:true};
+  const { _offline_pending, ...cloudAlbum }=row;await v22OutboxPut({type:'album.create',id:crypto.randomUUID(),payload:cloudAlbum});
+  state.albums.push(row);clearModal();state.currentAlbum=row;state.galleryMode='albums';state.privateGallery=isPrivate;renderGallery();toast('Album dibuat di perangkat. Akan disinkronkan ketika online.','warning',6000);
+};
+const v22RenameAlbumBase=renameAlbum;
+renameAlbum=async function(id){if(navigator.onLine)return v22RenameAlbumBase(id);const album=state.albums.find(x=>x.id===id);if(!album)return;const name=prompt('Nama album baru:',album.name);if(name===null||!name.trim())return;const changes={name:name.trim(),updated_at:v20NowIso()};Object.assign(album,changes);album._offline_pending=true;await v22OutboxPut({type:'album.update',payload:{id,changes}});renderGallery();toast('Nama album disimpan lokal dan menunggu sinkronisasi.','warning');};
+const v22UpdateAlbumStateBase=updateAlbumState;
+updateAlbumState=async function(id,changes,message){if(navigator.onLine)return v22UpdateAlbumStateBase(id,changes,message);const album=state.albums.find(x=>x.id===id);if(!album)return toast('Album tidak ditemukan di cache lokal.','error');Object.assign(album,changes,{_offline_pending:true});await v22OutboxPut({type:'album.state',payload:{id,changes}});for(const item of state.allMedia||[])if(item.album_id===id)Object.assign(item,changes);renderGallery();toast(`${message} Akan disinkronkan ketika online.`,'warning',6000);};
+const v22ArchiveMediaBase=archiveMedia;archiveMedia=async function(id){if(navigator.onLine)return v22ArchiveMediaBase(id);const row=state.allMedia.find(x=>x.id===id);if(!row)return;const changes={is_archived:true};Object.assign(row,changes,{_offline_pending:true});await v22OutboxPut({type:'media.update',payload:{id,changes}});renderGallery();toast('Media diarsipkan lokal dan menunggu sinkronisasi.','warning');};
+const v22TrashMediaBase=trashMedia;trashMedia=async function(id){if(navigator.onLine)return v22TrashMediaBase(id);const row=state.allMedia.find(x=>x.id===id);if(!row)return;const changes={deleted_at:v20NowIso(),is_archived:false};Object.assign(row,changes,{_offline_pending:true});await v22OutboxPut({type:'media.update',payload:{id,changes}});renderGallery();toast('Media dipindahkan ke antrean Sampah.','warning');};
+const v22RestoreMediaBase=restoreMedia;restoreMedia=async function(id){if(navigator.onLine)return v22RestoreMediaBase(id);const row=state.allMedia.find(x=>x.id===id);if(!row)return;const changes={deleted_at:null,is_archived:false};Object.assign(row,changes,{_offline_pending:true});await v22OutboxPut({type:'media.update',payload:{id,changes}});renderGallery();toast('Media dipulihkan secara lokal dan menunggu sinkronisasi.','warning');};
+const v22SetNoteByIdBase=setNoteById;setNoteById=async function(id,changes,message){if(navigator.onLine)return v22SetNoteByIdBase(id,changes,message);const note=state.notes.find(x=>x.id===id);if(!note)return toast('Catatan tidak tersedia di cache lokal.','error');const updated=await v20QueueNote({...note,...changes},note.updated_at||note.created_at);renderNotes();if(state.editor?.id===id){state.editor=updated;renderEditor();}toast(`${message} Perubahan menunggu sinkronisasi.`,'warning');};
+const v22UpdateNoteFlagBase=updateNoteFlag;updateNoteFlag=async function(field,value){if(navigator.onLine)return v22UpdateNoteFlagBase(field,value);if(!state.editor)return;const saved=await saveEditorContent(false,true);if(saved===false)return;state.editor=await v20QueueNote({...state.editor,[field]:value},state.editor.updated_at||state.editor.created_at);const idx=state.notes.findIndex(x=>x.id===state.editor.id);if(idx>=0)state.notes[idx]=state.editor;renderEditor();toast('Perubahan catatan disimpan lokal.','warning');};
+const v22ArchiveNoteBase=archiveCurrentNote;archiveCurrentNote=async function(){if(navigator.onLine)return v22ArchiveNoteBase();if(!state.editor)return;const saved=await saveEditorContent(false,true);if(saved===false)return;const updated=await v20QueueNote({...state.editor,is_archived:true},state.editor.updated_at||state.editor.created_at);state.editor=updated;clearModal();state.editor=null;renderNotes();toast('Catatan diarsipkan lokal dan menunggu sinkronisasi.','warning');};
+const v22UnarchiveNoteBase=unarchiveCurrentNote;unarchiveCurrentNote=async function(){if(navigator.onLine)return v22UnarchiveNoteBase();if(!state.editor)return;const saved=await saveEditorContent(false,true);if(saved===false)return;await v20QueueNote({...state.editor,is_archived:false},state.editor.updated_at||state.editor.created_at);clearModal();state.editor=null;renderNotes();toast('Catatan dikembalikan lokal dan menunggu sinkronisasi.','warning');};
+const v22TrashNoteBase=trashCurrentNote;trashCurrentNote=async function(){if(navigator.onLine)return v22TrashNoteBase();if(!state.editor)return;if(state.editor.deleted_at)return toast('Penghapusan permanen memerlukan koneksi.','warning');const saved=await saveEditorContent(false,true);if(saved===false)return;await v20QueueNote({...state.editor,deleted_at:v20NowIso(),is_archived:false},state.editor.updated_at||state.editor.created_at);clearModal();state.editor=null;renderNotes();toast('Catatan dipindahkan ke antrean Sampah.','warning');};
+const v22RestoreNoteBase=restoreCurrentNote;restoreCurrentNote=async function(){if(navigator.onLine)return v22RestoreNoteBase();if(!state.editor)return;const saved=await saveEditorContent(false,true);if(saved===false)return;await v20QueueNote({...state.editor,deleted_at:null,is_archived:false},state.editor.updated_at||state.editor.created_at);clearModal();state.editor=null;renderNotes();toast('Catatan dipulihkan lokal dan menunggu sinkronisasi.','warning');};
+const v22OpenEditorBase=openEditor;
+openEditor=async function(id){
+  if(navigator.onLine)return v22OpenEditorBase(id);
+  const note=state.notes.find(x=>x.id===id);if(!note)return toast('Catatan belum tersedia di cache perangkat.','warning');
+  state.editor={...note};
+  const queued=(await v20IdbGetAll('ops')).filter(x=>x.owner_id===state.user.id&&x.type==='note.attachment'&&x.note_id===id);
+  state.editorAttachments=queued.map(op=>{if(!v22LocalObjectUrls.has(op.id))v22LocalObjectUrls.set(op.id,URL.createObjectURL(op.blob));return {id:op.id,note_id:id,file_name:op.metadata.file_name,mime_type:op.metadata.mime_type,size_bytes:op.metadata.size_bytes,_offline_pending:true,signedUrl:v22LocalObjectUrls.get(op.id),object_path:null};});
+  renderEditor();
+};
+/* Cache media/albums per account so the gallery can still show locally queued uploads after a reload. */
+const v22LocalObjectUrls=new Map();
+async function v22HydratePendingMedia(){
+  if(!state.user)return;
+  const ops=(await v20IdbGetAll('ops').catch(()=>[])).filter(x=>x.owner_id===state.user.id&&x.type==='media.upload'&&x.blob instanceof Blob);
+  const pendingIds=new Set(ops.map(x=>x.id));
+  for(const [id,url] of v22LocalObjectUrls){if(!pendingIds.has(id)){URL.revokeObjectURL(url);v22LocalObjectUrls.delete(id);}}
+  state.allMedia=(state.allMedia||[]).filter(x=>!x._offline_pending||pendingIds.has(x.id));
+  for(const op of ops){
+    if(state.allMedia.some(x=>x.id===op.id))continue;
+    let previewBlob=op.blob;
+    if(op.private){if(!state.privateGallery||!vaultIsOpen())continue;try{previewBlob=await decryptBlob(op.blob,op.metadata.original_mime_type);}catch{continue;}}
+    let url=v22LocalObjectUrls.get(op.id);if(!url){url=URL.createObjectURL(previewBlob);v22LocalObjectUrls.set(op.id,url);}
+    state.allMedia.unshift({id:op.id,owner_id:state.user.id,album_id:op.metadata.album_id,file_name:op.metadata.file_name,mime_type:op.private?'application/octet-stream':op.metadata.mime_type,size_bytes:op.metadata.size_bytes,media_type:op.metadata.media_type,taken_at:op.metadata.taken_at,day_key:op.metadata.day_key,is_encrypted:!!op.private,is_archived:false,deleted_at:null,_offline_pending:true,localUrl:url});
+  }
+}
+const v22LoadAllMediaBase=loadAllMedia;
+loadAllMedia=async function(){
+  if(navigator.onLine){await v22LoadAllMediaBase();try{await v20IdbPut('media_cache',{id:state.user.id,owner_id:state.user.id,items:state.allMedia||[],albums:state.albums||[],savedAt:v20NowIso()});}catch{}}
+  else {const cached=(await v20IdbGetAll('media_cache').catch(()=>[])).find(x=>x.owner_id===state.user.id);if(cached){state.allMedia=cached.items||[];if(cached.albums)state.albums=cached.albums;}else state.allMedia=[];}
+  await v22HydratePendingMedia();
+  if(state.activeView==='gallery')renderGallery();
+};
+const v22LoadAlbumsBase=loadAlbums;
+loadAlbums=async function(){if(navigator.onLine){await v22LoadAlbumsBase();try{const cached=(await v20IdbGetAll('media_cache').catch(()=>[])).find(x=>x.owner_id===state.user.id)||{id:state.user.id,owner_id:state.user.id};cached.albums=state.albums||[];cached.items=state.allMedia||[];cached.savedAt=v20NowIso();await v20IdbPut('media_cache',cached);}catch{}}else{const cached=(await v20IdbGetAll('media_cache').catch(()=>[])).find(x=>x.owner_id===state.user.id);state.albums=(cached?.albums||[]).slice();const pending=(await v20IdbGetAll('ops').catch(()=>[])).filter(x=>x.owner_id===state.user.id&&x.type==='album.create').map(x=>({...x.payload,_offline_pending:true}));const ids=new Set(state.albums.map(x=>x.id));for(const row of pending)if(!ids.has(row.id)){state.albums.push(row);ids.add(row.id);}}};
+const v22UnlockVaultBase=unlockVault;
+unlockVault=async function(...args){const result=await v22UnlockVaultBase(...args);if(result!==false)await v22HydratePendingMedia();return result;};
+
+/* Offline day-level actions queue a finite set of media IDs, avoiding broad server mutations on reconnect. */
+const v22ArchiveDayBase=archiveDay;archiveDay=async function(dayKey){if(navigator.onLine)return v22ArchiveDayBase(dayKey);let rows=(state.allMedia||[]).filter(x=>x.day_key===dayKey&&!x.deleted_at&&(!state.currentAlbum?.id||x.album_id===state.currentAlbum.id)&&(!state.dayPinnedOnly||x.is_pinned));if(!rows.length)return toast('Tidak ada media tersimpan di cache untuk tanggal ini.','warning');const ids=rows.map(x=>x.id),changes={is_archived:true};await v22OutboxPut({type:'media.bulk-state',payload:{ids,changes}});rows.forEach(x=>Object.assign(x,changes,{_offline_pending:true}));state.galleryDay=null;renderGallery();toast(`${rows.length} media diarsipkan lokal dan menunggu sinkronisasi.`,'warning');};
+const v22TrashDayBase=trashDay;trashDay=async function(dayKey){if(navigator.onLine)return v22TrashDayBase(dayKey);const ok=await confirmDialog('Pindahkan tumpukan ke Sampah?',`Media tanggal ${dateShort(dayKey)} akan dipindahkan ke Sampah setelah sinkronisasi.`,'Pindahkan');if(!ok)return;let rows=(state.allMedia||[]).filter(x=>x.day_key===dayKey&&!x.deleted_at&&(!state.currentAlbum?.id||x.album_id===state.currentAlbum.id)&&(!state.dayPinnedOnly||x.is_pinned));if(!rows.length)return toast('Tidak ada media tersimpan di cache untuk tanggal ini.','warning');const ids=rows.map(x=>x.id),changes={deleted_at:v20NowIso(),is_archived:false};await v22OutboxPut({type:'media.bulk-state',payload:{ids,changes}});rows.forEach(x=>Object.assign(x,changes,{_offline_pending:true}));state.galleryDay=null;renderGallery();toast(`${rows.length} media masuk antrean Sampah.`,'warning');};
+const v22SaveFinanceTransactionBase=saveFinanceTransaction;
+saveFinanceTransaction=async function(event){if(navigator.onLine)return v22SaveFinanceTransactionBase(event);event.preventDefault();const amount=Number($('#financeAmount')?.value),walletId=$('#financeWallet')?.value;if(!Number.isFinite(amount)||amount<=0||!walletId)return toast('Periksa nominal dan dompet transaksi.','error');const payload={request_id:crypto.randomUUID(),wallet_id:walletId,type:$('#financeType').value,amount,category:$('#financeCategory').value,title:$('#financeTitle').value.trim(),note:$('#financeNote').value.trim(),transaction_at:new Date($('#financeDate').value||Date.now()).toISOString()};await v22OutboxPut({type:'finance.transaction',payload});clearModal();toast('Transaksi disimpan di antrean lokal. Saldo belum berubah sampai sinkronisasi berhasil.','warning',6500);};
+async function v22SyncOutbox(){if(!state.user||!state.supabase||!navigator.onLine||state.v22OfflineSyncBusy)return;state.v22OfflineSyncBusy=true;let completed=0;try{const queue=(await v20IdbGetAll('ops')).filter(x=>x.owner_id===state.user.id).sort((a,b)=>a.createdAt.localeCompare(b.createdAt));for(const op of queue){if(op.status==='processing'&&Date.now()-new Date(op.processingAt||0).getTime()<5*60*1000)continue;await v20IdbPut('ops',{...op,status:'processing',processingAt:v20NowIso()});try{
+      if(op.type==='media.upload'){
+        if(!op.private){await ensureDefaultAlbums();}
+        await loadAlbums();
+        if(op.metadata.album_id&&!((state.albums||[]).some(a=>a.id===op.metadata.album_id)))op.metadata.album_id=null;
+        const type=op.metadata.media_type;let album=op.private?(state.albums||[]).find(a=>a.id===op.metadata.album_id&&a.is_encrypted):((state.albums||[]).find(a=>a.id===op.metadata.album_id&&!a.is_encrypted)||state.albums.find(a=>a.media_type===type&&!a.is_encrypted&&!a.is_archived&&!a.deleted_at));
+        if(op.private&&!album)throw new Error('Album pribadi asal tidak tersedia. Buka Vault dan buat album tujuan lalu coba sinkronkan kembali.');
+        const path=op.private?`${state.user.id}/private/${album.id}/${op.id}.enc`:`${state.user.id}/media/${album?.id||'unassigned'}/${op.metadata.day_key.slice(0,7)}/${op.id}_${safeFileName(op.metadata.file_name)}`;
+        const bucket='cloud-media';
+        const existingRow=await state.supabase.from('photos').select('id,object_path,bucket_id').eq('id',op.id).maybeSingle();if(existingRow.error)throw existingRow.error;
+        if(existingRow.data){await v20IdbDelete('ops',op.id);completed++;continue;}
+        const existingObject=await state.supabase.storage.from(bucket).download(path);
+        if(!existingObject.error){if(await v22DigestBlob(existingObject.data)!==await v22DigestBlob(op.blob))throw new Error('Objek media dengan jalur sinkronisasi yang sama memiliki isi berbeda. Antrean dipertahankan.');}
+        else {const {error:upError}=await state.supabase.storage.from(bucket).upload(path,op.blob,{upsert:false,contentType:op.private?'application/octet-stream':op.metadata.mime_type});if(upError)throw upError;}
+        const row={id:op.id,owner_id:state.user.id,album_id:album?.id||null,object_path:path,bucket_id:bucket,file_name:op.metadata.file_name,mime_type:op.metadata.mime_type,size_bytes:op.metadata.size_bytes,media_type:type,taken_at:op.metadata.taken_at,day_key:op.metadata.day_key,is_encrypted:op.private,private_metadata:op.metadata.private_metadata};const {error:rowError}=await state.supabase.from('photos').upsert(row,{onConflict:'id',ignoreDuplicates:true});if(rowError)throw rowError;
+      }else if(op.type==='note.attachment'){
+        const existingAttachment=await state.supabase.from('note_attachments').select('id,object_path').eq('id',op.id).maybeSingle();if(existingAttachment.error)throw existingAttachment.error;if(existingAttachment.data){await v20IdbDelete('ops',op.id);completed++;continue;}
+        const path=`${state.user.id}/notes/${op.note_id}/${op.id}_${safeFileName(op.metadata.file_name)}`;
+        const existingObject=await state.supabase.storage.from('note-attachments').download(path);
+        if(!existingObject.error){if(await v22DigestBlob(existingObject.data)!==await v22DigestBlob(op.blob))throw new Error('Lampiran dengan jalur sinkronisasi yang sama memiliki isi berbeda. Antrean dipertahankan.');}
+        else {const {error:uploadError}=await state.supabase.storage.from('note-attachments').upload(path,op.blob,{upsert:false,contentType:op.metadata.mime_type});if(uploadError)throw uploadError;}
+        const {error}=await state.supabase.from('note_attachments').upsert({id:op.id,owner_id:state.user.id,note_id:op.note_id,object_path:path,file_name:op.metadata.file_name,mime_type:op.metadata.mime_type,size_bytes:op.metadata.size_bytes},{onConflict:'id',ignoreDuplicates:true});if(error)throw error;
+      }else if(op.type==='album.create'){
+        const {error}=await state.supabase.from('albums').upsert({...op.payload,owner_id:state.user.id},{onConflict:'id',ignoreDuplicates:true});if(error)throw error;
+      }else if(op.type==='album.update'){
+        const {error}=await state.supabase.from('albums').update(op.payload.changes).eq('id',op.payload.id).eq('owner_id',state.user.id);if(error)throw error;
+      }else if(op.type==='album.state'){
+        const {id,changes}=op.payload;const {error}=await state.supabase.from('albums').update(changes).eq('id',id).eq('owner_id',state.user.id);if(error)throw error;
+        if(changes.deleted_at){const result=await state.supabase.from('photos').update({deleted_at:changes.deleted_at,is_archived:false}).eq('album_id',id).eq('owner_id',state.user.id).is('deleted_at',null);if(result.error)throw result.error;}
+        if(changes.deleted_at===null){const result=await state.supabase.from('photos').update({deleted_at:null}).eq('album_id',id).eq('owner_id',state.user.id);if(result.error)throw result.error;}
+        if(typeof changes.is_archived==='boolean'){const result=await state.supabase.from('photos').update({is_archived:changes.is_archived}).eq('album_id',id).eq('owner_id',state.user.id).is('deleted_at',null);if(result.error)throw result.error;}
+      }else if(op.type==='media.update'){
+        const {error}=await state.supabase.from('photos').update(op.payload.changes).eq('id',op.payload.id).eq('owner_id',state.user.id);if(error)throw error;
+      }else if(op.type==='media.bulk-state'){
+        const ids=(op.payload.ids||[]).filter(Boolean);if(ids.length){const {error}=await state.supabase.from('photos').update(op.payload.changes).in('id',ids).eq('owner_id',state.user.id);if(error)throw error;}
+      }else if(op.type==='finance.transaction'){
+        const p=op.payload;const {error}=await state.supabase.rpc('finance_apply_transaction_idempotent',{p_client_request_id:p.request_id,p_wallet_id:p.wallet_id,p_type:p.type,p_amount:p.amount,p_category:p.category,p_title:p.title,p_note:p.note,p_transaction_at:p.transaction_at,p_transfer_wallet_id:null,p_adjusted_balance:null});if(error)throw new Error(`Transaksi menunggu migrasi v2.2 atau gagal: ${error.message}`);
+      }
+      await v20IdbDelete('ops',op.id);completed++;
+    }catch(error){await v20IdbPut('ops',{...op,status:'pending',lastError:error.message||String(error),attempts:(op.attempts||0)+1});console.warn('Outbox item retained:',op.type,error);}}
+    const summary=await v22OutboxSummary();state.v22OfflineDiagnostics=summary;if(completed)toast(`${completed} perubahan berhasil disinkronkan${summary.count?`; ${summary.count} masih menunggu`:''}.`);await Promise.all([loadNotes(),loadAlbums(),loadAllMedia(),loadFinanceData(),refreshStorageStats()]);
+  }catch(error){console.warn('Offline outbox sync:',error);toast('Sinkronisasi belum selesai. Data lokal tetap berada di antrean.','warning');}finally{state.v22OfflineSyncBusy=false;}}
+const v22SyncNotesBase=v20SyncOfflineNotes;
+v20SyncOfflineNotes=async function(){await v22SyncNotesBase();await v22SyncOutbox();};
+window.addEventListener('online',()=>{if(state.user)void v20SyncOfflineNotes();});
+
+/* Global search: debounced, filtered, fixed overlay, stable selection and suction close. */
+function v22SearchHtml(){return `<div class="v22-search-shell" id="v22SearchShell"><section class="v22-search-confirm glass-panel ${state.v22SearchConfirm?'is-visible':''}" id="v22SearchConfirm"></section><div class="v22-search-selection glass-panel ${state.v22SearchSelectMode?'is-visible':''}" id="v22SearchSelection"></div><section class="v22-search-card glass-panel" id="v22SearchCard"><header class="v22-search-head"><div><span class="eyebrow">CLOUD-IN GLOBAL SEARCH</span><b>Cari seluruh ruang</b><small>Catatan, media, album, dan transaksi</small></div><button class="icon-button liquid" data-action="v22-search-close" aria-label="Tutup pencarian">${iconMarkup('close')}</button></header><div class="v22-search-input-row"><span>${iconMarkup('search')}</span><input id="v22SearchInput" type="search" placeholder="Ketik untuk mencari..." autocomplete="off"><kbd>⌘ K</kbd></div><div class="v22-search-filters"><select id="v22SearchType"><option value="all">Semua jenis</option><option value="notes">Catatan</option><option value="media">Foto & video</option><option value="albums">Album</option><option value="finance">Transaksi</option></select><select id="v22SearchStatus"><option value="active">Aktif</option><option value="pinned">Pinned</option><option value="archive">Arsip</option><option value="trash">Sampah</option><option value="all">Semua status</option></select><input id="v22SearchFrom" type="date" aria-label="Dari tanggal"><input id="v22SearchTo" type="date" aria-label="Sampai tanggal"></div><div class="v22-search-meta" id="v22SearchMeta">Masukkan minimal dua karakter. Pencarian berjalan setelah kamu berhenti mengetik.</div><div class="v22-search-results" id="v22SearchResults"><div class="empty-state"><h3>Seluruh Cloud-in dalam satu pencarian</h3><p>Hasil akan dikelompokkan berdasarkan modul.</p></div></div></section></div>`;}
+function v22OpenGlobalSearch(){if(state.v22SearchOpen)return;state.v22SearchOpen=true;state.v22SearchSelectMode=false;state.v22SearchConfirm=null;state.v22SearchSelected=new Set();if(state.storageAiResults)dismissStorageAiNotificationV194();const root=$('#floatingResultRoot');root.innerHTML=v22SearchHtml();hydrateIcons(root);updateTopbarControls();const input=$('#v22SearchInput');input?.focus();let timer=null;const run=()=>{state.v22SearchSeq++;clearTimeout(timer);timer=setTimeout(()=>v22RunGlobalSearch(input?.value||''),320);};input?.addEventListener('input',run);['v22SearchType','v22SearchStatus','v22SearchFrom','v22SearchTo'].forEach(id=>$(`#${id}`)?.addEventListener('change',run));requestAnimationFrame(()=>$('#v22SearchShell')?.classList.add('is-visible'));}
+v20OpenGlobalSearch=v22OpenGlobalSearch;
+async function v22RunGlobalSearch(query){
+  const root=$('#v22SearchResults');if(!root||!state.user||!navigator.onLine){if(root)root.innerHTML='<p class="muted">Pencarian menyeluruh memerlukan koneksi cloud. Data lokal masih bisa dicari pada menu Catatan.</p>';return;}
+  const q=String(query||'').trim();const seq=++state.v22SearchSeq;if(q.length<2){root.innerHTML='<p class="muted">Masukkan minimal dua karakter.</p>';return;}
+  const type=$('#v22SearchType')?.value||'all',status=$('#v22SearchStatus')?.value||'active',from=$('#v22SearchFrom')?.value||'',to=$('#v22SearchTo')?.value||'';const pattern=q.replace(/[%,()\\]/g,' ').replace(/[\r\n]/g,' ').slice(0,80).trim();const esc=escapeHTML(q);
+  root.innerHTML='<div class="loading-state"><span class="loader"></span><p>Mencari setelah jeda ketikan...</p></div>';$('#v22SearchMeta').textContent='Mencari di data milik akun ini...';
+  try{
+    const make=async(kind)=>{let queryBuilder;
+      if(kind==='notes'){queryBuilder=state.supabase.from('notes').select('id,title,body_html,updated_at,created_at,is_archived,deleted_at,is_pinned,is_draft').or(`title.ilike.%${pattern}%,body_html.ilike.%${pattern}%`).limit(35);if(status==='trash')queryBuilder=queryBuilder.not('deleted_at','is',null);else if(status==='archive')queryBuilder=queryBuilder.eq('is_archived',true).is('deleted_at',null);else if(status==='pinned')queryBuilder=queryBuilder.eq('is_pinned',true).is('deleted_at',null);else if(status==='active')queryBuilder=queryBuilder.eq('is_archived',false).is('deleted_at',null);if(from)queryBuilder=queryBuilder.gte('updated_at',`${from}T00:00:00`);if(to)queryBuilder=queryBuilder.lte('updated_at',`${to}T23:59:59`);}
+      if(kind==='media'){queryBuilder=state.supabase.from('photos').select('id,file_name,media_type,day_key,taken_at,size_bytes,is_archived,deleted_at,is_pinned,is_encrypted,duplicate_status').ilike('file_name',`%${pattern}%`).eq('is_encrypted',false).limit(35);if(status==='trash')queryBuilder=queryBuilder.not('deleted_at','is',null);else if(status==='archive')queryBuilder=queryBuilder.eq('is_archived',true).is('deleted_at',null);else if(status==='pinned')queryBuilder=queryBuilder.eq('is_pinned',true).is('deleted_at',null);else if(status==='active')queryBuilder=queryBuilder.eq('is_archived',false).is('deleted_at',null);if(from)queryBuilder=queryBuilder.gte('taken_at',`${from}T00:00:00`);if(to)queryBuilder=queryBuilder.lte('taken_at',`${to}T23:59:59`);}
+      if(kind==='albums'){queryBuilder=state.supabase.from('albums').select('id,name,media_type,is_archived,deleted_at,is_pinned,is_encrypted,created_at').ilike('name',`%${pattern}%`).eq('is_encrypted',false).limit(25);if(status==='trash')queryBuilder=queryBuilder.not('deleted_at','is',null);else if(status==='archive')queryBuilder=queryBuilder.eq('is_archived',true).is('deleted_at',null);else if(status==='pinned')queryBuilder=queryBuilder.eq('is_pinned',true).is('deleted_at',null);else if(status==='active')queryBuilder=queryBuilder.eq('is_archived',false).is('deleted_at',null);if(from)queryBuilder=queryBuilder.gte('created_at',`${from}T00:00:00`);if(to)queryBuilder=queryBuilder.lte('created_at',`${to}T23:59:59`);}
+      if(kind==='finance'){queryBuilder=state.supabase.from('finance_transactions').select('id,title,category,amount,type,transaction_at,note').or(`title.ilike.%${pattern}%,category.ilike.%${pattern}%,note.ilike.%${pattern}%`).limit(35);if(status==='archive'||status==='trash'||status==='pinned')return [];if(from)queryBuilder=queryBuilder.gte('transaction_at',`${from}T00:00:00`);if(to)queryBuilder=queryBuilder.lte('transaction_at',`${to}T23:59:59`);}
+      if(!queryBuilder)return [];const {data,error}=await queryBuilder;if(error)throw error;return data||[];};
+    const kinds=type==='all'?['notes','media','albums','finance']:[type];const pairs=await Promise.all(kinds.map(async k=>[k,await make(k)]));if(seq!==state.v22SearchSeq||!$('#v22SearchResults'))return;
+    const groups=pairs.filter(([,rows])=>rows.length);state.v22SearchItems=groups.flatMap(([kind,rows])=>rows.map(row=>({...row,kind})));const total=state.v22SearchItems.length;$('#v22SearchMeta').textContent=`${total} hasil · Filter ${type==='all'?'semua modul':type} · Status ${status}`;
+    root.innerHTML=total?groups.map(([kind,rows])=>`<section class="v22-search-group"><h3>${({notes:'Catatan',media:'Foto & video',albums:'Album',finance:'Transaksi'})[kind]} <small>${rows.length}</small></h3>${rows.map(row=>{const title=kind==='notes'?row.title||'Tanpa judul':kind==='media'?row.file_name:kind==='albums'?row.name:row.title;const sub=kind==='notes'?`${row.is_draft?'Draf · ':''}${stripHTML(row.body_html||'').slice(0,75)}`:kind==='media'?`${row.media_type==='video'?'Video':'Foto'} · ${humanSize(row.size_bytes)} · ${row.duplicate_status==='restored_duplicate'?'Duplikat restore · ':''}${dateShort(row.day_key)}`:kind==='albums'?row.media_type:'Transaksi · '+rupiah(row.amount);const selectable=kind!=='finance';return `<article class="v22-search-item"><button class="v22-search-open" data-action="v22-search-open" data-kind="${kind}" data-id="${escapeHTML(row.id)}"><span>${iconMarkup(kind==='notes'?'note':kind==='media'?(row.media_type==='video'?'video':'image'):kind==='albums'?'folder':'wallet')}</span><span><b>${escapeHTML(title)}</b><small>${escapeHTML(sub||'')}</small></span></button>${state.v22SearchSelectMode&&selectable?`<input type="checkbox" data-v22-search-select="${escapeHTML(kind+':'+row.id)}" ${state.v22SearchSelected.has(kind+':'+row.id)?'checked':''} aria-label="Pilih hasil ${escapeHTML(title)}">`:''}</article>`;}).join('')}</section>`).join(''):`<div class="empty-state"><h3>Tidak ditemukan</h3><p>Tidak ada hasil untuk “${esc}”.</p></div>`;
+    v22RenderSearchActions();
+  }catch(error){if(seq===state.v22SearchSeq)root.innerHTML=`<p class="muted">Pencarian gagal: ${escapeHTML(error.message||'Kesalahan tidak diketahui')}</p>`;}
+}
+function v22RenderSearchActions(){
+  const select=$('#v22SearchSelection');if(!select)return;const count=state.v22SearchSelected.size;
+  select.classList.toggle('is-visible',state.v22SearchSelectMode);
+  select.innerHTML=state.v22SearchSelectMode?`<span><b>${count} dipilih</b><small>Catatan, media, dan album</small></span><button class="secondary-button liquid" data-action="v22-search-archive">Arsip</button><button class="danger-button liquid" data-action="v22-search-trash">Sampah</button><button class="icon-button liquid" data-action="v22-search-select-done" aria-label="Selesai memilih">${iconMarkup('check')}</button>`:'';
+  hydrateIcons(select);updateTopbarControls();
+}
+function v22RenderSearchConfirm(){const root=$('#v22SearchConfirm');if(!root)return;const action=state.v22SearchConfirm;if(!action){root.classList.remove('is-visible');root.innerHTML='';return;}root.classList.add('is-visible');root.innerHTML=`<div><b>${action==='trash'?'Pindahkan ke Sampah?':'Pindahkan ke Arsip?'}</b><small>${state.v22SearchSelected.size} item akan diproses. ${action==='trash'?'Item masih dapat dipulihkan sebelum penghapusan permanen.':'Item tidak akan dihapus.'}</small></div><button class="secondary-button liquid" data-action="v22-search-confirm-cancel">Batal</button><button class="${action==='trash'?'danger-button':'primary-button'} liquid" data-action="v22-search-confirm-yes">Konfirmasi</button>`;}
+async function v22CloseSearch(){if(!state.v22SearchOpen)return;const shell=$('#v22SearchShell');shell?.classList.add('is-closing');state.v22SearchOpen=false;state.v22SearchSelectMode=false;state.v22SearchConfirm=null;state.v22SearchSelected=new Set();state.v22SearchSeq++;setTimeout(()=>{$('#floatingResultRoot')?.replaceChildren();updateTopbarControls();},220);}
+async function v22SearchBulk(action){const selected=[...state.v22SearchSelected].map(x=>{const i=x.indexOf(':');return {kind:x.slice(0,i),id:x.slice(i+1)};}).filter(x=>x.kind!=='finance');if(!selected.length)return toast('Pilih item terlebih dahulu.','warning');const now=v20NowIso();
+  for(const item of selected){let table=item.kind==='notes'?'notes':item.kind==='media'?'photos':item.kind==='albums'?'albums':null;if(!table)continue;const payload=action==='trash'?{deleted_at:now,is_archived:false}:{is_archived:true};const {error}=await state.supabase.from(table).update(payload).eq('id',item.id);if(error)throw error;}
+  await Promise.all([loadNotes(),loadAlbums(),loadAllMedia(),refreshStorageStats()]);state.v22SearchSelected.clear();state.v22SearchSelectMode=false;state.v22SearchConfirm=null;await v22RunGlobalSearch($('#v22SearchInput')?.value||'');toast(`${selected.length} item berhasil ${action==='trash'?'dipindahkan ke Sampah':'diarsipkan'}.`);
+}
+const v22UpdateTopbarBase=updateTopbarControls;
+updateTopbarControls=function(){v22UpdateTopbarBase();const search=$('.v20-search-button');search?.classList.remove('is-hidden');if(search)search.style.display='inline-flex';const select=$('#topbarSelectButton');if(select&&state.v22SearchOpen){select.classList.remove('is-hidden');select.classList.toggle('is-active',state.v22SearchSelectMode);select.innerHTML=`${iconMarkup(state.v22SearchSelectMode?'check':'checkSquare')}<span class="topbar-tool-label">${state.v22SearchSelectMode?'Selesai':'Pilih'}</span>`;}}
+const v22ToggleSelectionBase=toggleTopbarSelection;
+toggleTopbarSelection=function(){if(state.v22SearchOpen){state.v22SearchSelectMode=!state.v22SearchSelectMode;if(!state.v22SearchSelectMode)state.v22SearchSelected.clear();v22RenderSearchActions();return;}return v22ToggleSelectionBase();};
+
+/* Help center uses one searchable catalogue and can hand the exact query to the AI. */
+const V22_HELP=[
+ ['Memulai','Login dan akun','Login menggunakan email dan password akun Supabase. Data cloud terikat pada user ID akun.','Bagaimana cara login dan mengamankan akun Cloud-in?'],
+ ['Dashboard','Widget dashboard','Dashboard menampilkan ringkasan keuangan, penyimpanan, catatan, dan pintasan. Widget dapat diaktifkan atau dinonaktifkan.','Bagaimana cara mengatur widget dashboard?'],
+ ['Catatan','Draft dan autosave','Catatan dapat disimpan sebagai draft. Perubahan online disimpan ke Supabase; saat offline teks masuk antrean lokal.','Bagaimana draft dan penyimpanan catatan bekerja?'],
+ ['Catatan','Version History','Riwayat versi membuat snapshot catatan sebelum perubahan. Versi lama dapat dipulihkan dari editor.','Bagaimana cara melihat dan memulihkan Version History?'],
+ ['Foto & Video','Album dan tumpukan harian','Foto/video masuk ke album berdasarkan jenis dan dikelompokkan berdasarkan tanggal.','Bagaimana cara mengelola album dan tumpukan media?'],
+ ['Private Vault','Enkripsi dan PIN','File pribadi dienkripsi di browser menggunakan AES-GCM. Backup menyimpan ciphertext, bukan PIN atau file yang didekripsi.','Jelaskan keamanan Private Vault dan cara pemulihannya.'],
+ ['Backup','Backup ZIP','Backup ZIP memuat data akun dan objek Storage yang berhasil dibaca. Manifest mencatat hash dan objek yang gagal dicadangkan.','Bagaimana membuat backup ZIP lengkap?'],
+ ['Backup','Backup Cloud','Backup cloud diunggah ke bucket private memakai unggah resumable. Riwayat memuat versi aplikasi dan jumlah objek.','Bagaimana cara membuat dan mengunduh backup cloud?'],
+ ['Backup','Restore dan duplikat','Restore menggabungkan data tanpa menghapus data aktif. Media yang identik akan tetap disalin dan diberi status duplikat.','Bagaimana cara memulihkan backup tanpa menimpa data baru?'],
+ ['Penyimpanan','Smart Cleanup AI','Analisis memeriksa metadata file, ukuran, status, duplikat yang sudah terdeteksi, antrean lokal, dan kuota browser jika didukung.','Apa saja yang diperiksa oleh AI Storage Intelligence?'],
+ ['Pencarian','Global Search','Gunakan ikon pencarian topbar. Ketik minimal dua karakter; pencarian berjalan setelah jeda 320 ms dan dapat difilter.','Bagaimana memakai pencarian global dan filter?'],
+ ['Offline','Mode Offline','Catatan teks, lampiran, unggahan media baru, Vault upload baru, dan transaksi umum dapat masuk antrean. Perubahan tersinkron saat online.','Apa yang bisa dan belum bisa dilakukan saat offline?'],
+ ['Offline','Konflik sinkronisasi','Jika catatan cloud berubah sejak cache dibuat, aplikasi menyimpan konflik dan meminta pilihan versi lokal atau cloud.','Bagaimana menyelesaikan konflik sinkronisasi?'],
+ ['Keuangan','Transaksi berulang','Jadwal transaksi tidak memotong saldo otomatis. Pengguna harus meninjau dan mengonfirmasi saat jatuh tempo.','Bagaimana transaksi berulang bekerja?'],
+ ['Keuangan','Hutang dan piutang','Catat pinjaman, jumlah dibayar, dan tanggal jatuh tempo. Pembayaran memerlukan transaksi dompet.','Bagaimana mencatat hutang dan piutang?'],
+ ['Keuangan','Target dan anggaran','Anggaran membandingkan pengeluaran dengan batas kategori. Prediksi AI merupakan estimasi berdasarkan data yang tersedia.','Bagaimana membaca anggaran dan target tabungan?'],
+ ['Keamanan','MFA TOTP','Security Center dapat mengaktifkan autentikasi dua langkah TOTP jika Supabase Auth mendukungnya.','Bagaimana mengaktifkan MFA?'],
+ ['Keamanan','Perangkat dan aktivitas','Daftar perangkat adalah riwayat browser yang pernah login, bukan daftar semua sesi aktif. Logout global mengakhiri semua sesi.','Apa fungsi menu perangkat dan aktivitas?'],
+ ['Pengaturan','Koneksi database','Tes koneksi membaca data dengan sesi saat ini melalui RLS. Status hijau berarti query berjalan pada saat tes.','Bagaimana memeriksa koneksi database?'],
+ ['PWA','Install aplikasi','Cloud-in dapat dipasang dari Chrome melalui menu Install app atau Tambahkan ke layar utama.','Bagaimana memasang Cloud-in sebagai aplikasi?']
+];
+function v22OpenHelp(query=''){
+  setModal(`<div class="modal-head"><div><span class="eyebrow">CLOUD-IN HELP CENTER</span><h2>Petunjuk penggunaan</h2><p>Panduan fitur dan cara kerja Cloud-in.</p></div><button class="modal-close" data-action="close-modal">×</button></div><div class="modal-body v22-help-body"><label class="v22-help-search"><span>${iconMarkup('search')}</span><input id="v22HelpQuery" type="search" value="${escapeHTML(query)}" placeholder="Cari petunjuk apa saja..."><button class="secondary-button liquid" data-action="v22-help-ask-ai">Tanya AI</button></label><div class="v22-help-results" id="v22HelpResults"></div></div>`,'v22-help-modal');
+  const input=$('#v22HelpQuery');const draw=()=>{const q=(input?.value||'').toLocaleLowerCase('id-ID');const rows=V22_HELP.filter(x=>!q||x.join(' ').toLocaleLowerCase('id-ID').includes(q));$('#v22HelpResults').innerHTML=rows.length?rows.map((x,i)=>`<article class="v22-help-topic"><span class="eyebrow">${escapeHTML(x[0])}</span><b>${escapeHTML(x[1])}</b><p>${escapeHTML(x[2])}</p><button class="secondary-button liquid" data-action="v22-help-topic-ai" data-query="${escapeHTML(x[3])}">Bantuan AI ${iconMarkup('sparkles')}</button></article>`).join(''):'<div class="empty-state"><h3>Petunjuk belum ditemukan</h3><p>Kamu bisa meneruskan pertanyaan ini ke Asisten AI.</p><button class="primary-button liquid" data-action="v22-help-ask-ai">Tanyakan ke AI</button></div>';hydrateIcons($('#v22HelpResults'));};input?.addEventListener('input',draw);draw();input?.focus();
+}
+function v22AskAiFromHelp(query){const prompt=String(query||$('#v22HelpQuery')?.value||'').trim();clearModal();switchView('assistant');const input=$('#assistantInput');if(input){input.value=prompt?`Jelaskan di Cloud-in: ${prompt}`:'';input.focus();}setAssistantRobotMood('curious');}
+
+/* Settings: accurate descriptions, version provenance, Help before logout and danger zone last. */
+const v22RenderSettingsBase=renderSettings;
+renderSettings=function(){
+  v22RenderSettingsBase();
+  const root=$('#settingsContent');const grid=root?.querySelector('.settings-grid');if(!root||!grid)return;
+  // Remove old v2.0 extra cards appended outside the settings grid; v2.2 replaces them with a single ordered set.
+  [...root.children].filter(node=>node!==grid).forEach(node=>node.remove());
+  const account=grid.querySelector('.account-card');const danger=grid.querySelector('.danger-card');
+  account?.remove();danger?.remove();
+  const backup=document.createElement('section');backup.className='settings-card glass-panel';backup.id='v22BackupSettingsCard';backup.innerHTML=`<div class="settings-card-title">${iconMarkup('shieldCheck')}<div><strong>Backup & Restore</strong><small>Cadangkan dan pulihkan seluruh data akun</small></div></div><p class="settings-help">ZIP mencakup tabel aplikasi, objek Storage yang tersedia, file antrean offline lokal, metadata versi, dan hash untuk pemeriksaan duplikat. Private Vault tetap ciphertext; PIN/password tidak diekspor dalam bentuk plaintext.</p><button class="secondary-button liquid" data-action="v20-backup-open">Buka Backup Center</button>`;
+  const history=document.createElement('section');history.className='settings-card glass-panel';history.id='v22HistorySettingsCard';history.innerHTML=`<div class="settings-card-title">${iconMarkup('history')}<div><strong>Version History</strong><small>Riwayat versi catatan</small></div></div><p class="settings-help">Cloud-in menyimpan snapshot sebelum perubahan isi catatan setelah migrasi v2.0. Buka Catatan, pilih catatan, lalu gunakan tombol Riwayat untuk melihat atau memulihkan versi. Versi foto/video belum tersedia.</p>`;
+  const offline=document.createElement('section');offline.className='settings-card glass-panel';offline.id='v22OfflineCard';offline.innerHTML=`<div class="settings-card-title">${iconMarkup('wifi')}<div><strong>Mode Offline & Smart Sync</strong><small>Antrean lokal dan status sinkronisasi</small></div></div><div class="settings-row"><span>Koneksi</span><span class="connection-state ${navigator.onLine?'good':'warning'}">${navigator.onLine?'Online':'Offline'}</span></div><div class="settings-row"><span>Antrean tertunda</span><b id="v22OfflineQueueCount">Memeriksa...</b></div><p class="settings-help">Teks catatan, lampiran, upload foto/video baru, upload Private Vault yang dienkripsi sebelum disimpan lokal, dan transaksi umum dapat masuk antrean. Saat kembali online, antrean dikirim satu per satu. Pengeditan media cloud yang sudah ada, transaksi kompleks, dan operasi remote tetap memerlukan internet.</p><button class="secondary-button liquid" data-action="v20-sync-now" ${navigator.onLine?'':'disabled'}>Sinkronkan sekarang</button><button class="secondary-button liquid" data-action="v20-sync-conflicts">Tinjau konflik catatan</button>`;
+  const devices=document.createElement('section');devices.className='settings-card glass-panel';devices.id='v22DevicesSettingsCard';devices.innerHTML=`<div class="settings-card-title">${iconMarkup('monitorSmartphone')}<div><strong>Perangkat & Aktivitas</strong><small>Riwayat browser, MFA, dan aktivitas akun</small></div></div><p class="settings-help">Daftar perangkat mencatat browser yang pernah login dan waktu terakhir terlihat; ini bukan daftar sesi aktif yang dapat dicabut satu per satu. MFA TOTP tersedia melalui Supabase Auth. Logout global dapat mengakhiri seluruh sesi. Passkey dan pencabutan sesi individual belum tersedia.</p><button class="secondary-button liquid" data-action="v20-security-open">Buka Security Center</button>`;
+  const restored=localStorage.getItem('cloudin-last-restored-app-version')||'Belum ada';
+  const version=document.createElement('section');version.className='settings-card glass-panel';version.id='v22VersionCard';version.innerHTML=`<div class="settings-card-title">${iconMarkup('info')}<div><strong>Versi aplikasi</strong><small>Versi saat ini dan asal pemulihan terakhir</small></div></div><div class="settings-row"><span>Versi Cloud-in saat ini</span><b>2.2.0</b></div><div class="settings-row"><span>Versi backup terakhir dipulihkan</span><b>${escapeHTML(restored)}</b></div><div class="settings-row"><span>Backup terakhir dibuat</span><b>${escapeHTML(localStorage.getItem('cloudin-last-backup-version')||'Belum ada')}</b></div>`;
+  const help=document.createElement('section');help.className='settings-card glass-panel';help.id='v22HelpCard';help.innerHTML=`<div class="settings-card-title">${iconMarkup('bookOpen')}<div><strong>Petunjuk</strong><small>Pusat panduan seluruh fitur Cloud-in</small></div></div><p class="settings-help">Cari panduan berdasarkan menu dan fungsi. Pertanyaan bisa diteruskan ke Asisten AI dengan konteks aplikasi.</p><button class="secondary-button liquid" data-action="v22-help-open">Buka Petunjuk</button>`;
+  grid.append(backup,history,offline,devices,version,help);
+  if(account)grid.append(account);if(danger)grid.append(danger);
+  hydrateIcons(grid);
+  v22OutboxSummary().then(summary=>{state.v22OfflineDiagnostics=summary;const node=$('#v22OfflineQueueCount');if(node)node.textContent=String(summary.count);}).catch(()=>{const node=$('#v22OfflineQueueCount');if(node)node.textContent='Tidak tersedia';});
+};
+
+/* AI knows the whole app, including precise limitations. The facts are app documentation, not user data. */
+const V22_APP_GUIDE={modules:{dashboard:'Dashboard tunggal dengan widget Keuangan, Penyimpanan, Catatan, dan AI.',notes:'Catatan, draft, autosave, pinned, arsip, sampah, lampiran; Version History menyimpan snapshot perubahan catatan setelah migrasi.',gallery:'Album Foto/Video, tumpukan berdasarkan tanggal, detail media, unduh, pinned, arsip, sampah, Private Vault.',vault:'Private Vault memakai AES-GCM di browser. Backup membawa ciphertext dan wrapped key settings; pengguna tetap membutuhkan PIN/password/recovery untuk membuka. Tidak ada plaintext PIN di backup.',storage:'Storage overview, kandidat file besar, trash/archive, Smart Cleanup AI, hash duplikat media, cache/outbox diagnostics.',finance:'Wallets, pemasukan/pengeluaran, budget, goals, recurring rules dengan konfirmasi manual, calendar, liabilities, CSV/XLSX/PDF export.',backup:'Backup Center membuat ZIP v3 dengan versi aplikasi, schema version, tabel RLS, objek Storage, hash SHA-256, manifest missing objects. Cloud upload resumable. Restore merge non-destruktif dan tandai media duplikat.',search:'Global Search lintas catatan, media, album, transaksi dengan jeda ketik dan filter jenis/status/tanggal.',offline:'Outbox lokal mendukung catatan teks, lampiran baru, pembuatan/rename/status album, upload foto-video baru, upload Vault yang dienkripsi sebelum antrean, perubahan status media yang sudah tersimpan di cache, dan transaksi pemasukan/pengeluaran umum idempotent. Perubahan tersinkron saat browser kembali online. Penghapusan permanen, enkripsi ulang album yang sudah ada, transaksi kompleks, pembuatan dompet/kategori, dan operasi Storage langsung tetap memerlukan koneksi.',security:'Login Supabase email/password; MFA TOTP jika diaktifkan; daftar perangkat adalah riwayat browser, bukan sesi aktif; logout global; tidak ada passkey/session revoke individual.',help:'Help Center searchable dan dapat meneruskan query ke AI.',pwa:'PWA installable dan cache shell; background sync tidak dijamin berjalan saat browser ditutup.'},globalRules:['Gunakan hanya context JSON untuk angka, nama file, transaksi dan statistik.','Jangan pernah mengklaim telah mengubah data kecuali aplikasi memanggil action terotorisasi.','Konfirmasi wajib untuk hapus, restore, arsip massal, serta perubahan keuangan.','Jangan membaca atau meminta isi Private Vault, PIN, password, recovery secret, atau API key.','Jelaskan batas offline, Backup, dan keamanan secara akurat.','Jika data belum dimuat, katakan tidak tersedia; jangan mengarang.']};
+const v22BuildAssistantContextBase=buildAssistantContext;
+buildAssistantContext=function(prompt=''){const context=v22BuildAssistantContextBase(prompt);context.applicationGuide=V22_APP_GUIDE;context.offlineQueue={available:true,summary:'Jumlah antrean diperbarui secara asynchronous sebelum konteks dikirim ke AI.'};return context;};
+const v22AppendAssistantBase=appendAssistantMessage;
+function v22CleanAssistantText(value){return String(value||'').replace(/```[a-z]*\n?/gi,'').replace(/```/g,'').replace(/^\s{0,3}#{1,6}\s*/gm,'').replace(/\*\*(.*?)\*\*/gs,'$1').replace(/__(.*?)__/gs,'$1').replace(/(?<!\*)\*(?!\s)(.*?)(?<!\s)\*(?!\*)/gs,'$1').replace(/`([^`]+)`/g,'$1').replace(/\[([^\]]+)\]\([^)]+\)/g,'$1').replace(/^\s*[-*+]\s+/gm,'• ').replace(/\|/g,' ').replace(/\n{3,}/g,'\n\n').trim();}
+appendAssistantMessage=function(role,text){return v22AppendAssistantBase(role,role==='assistant'?v22CleanAssistantText(text):text);};
+
+/* Storage AI audit: metadata only; no file content is sent to the model. */
+async function v22CollectStorageAudit(){const queue=await v22OutboxSummary();let estimate=null;try{estimate=await navigator.storage?.estimate?.();}catch{}const media=(state.allMedia||[]).filter(x=>!x.is_encrypted);const hashGroups=new Map();for(const m of media)if(m.duplicate_sha256){if(!hashGroups.has(m.duplicate_sha256))hashGroups.set(m.duplicate_sha256,[]);hashGroups.get(m.duplicate_sha256).push(m.id);}const duplicateGroups=[...hashGroups.values()].filter(x=>x.length>1);const staleCutoff=Date.now()-30*86400000;const staleTrash=media.filter(x=>x.deleted_at&&new Date(x.deleted_at).getTime()<staleCutoff);const missingMeta=media.filter(x=>!x.object_path||!Number.isFinite(Number(x.size_bytes)));const large=media.filter(x=>Number(x.size_bytes)>100*1024*1024).sort((a,b)=>Number(b.size_bytes)-Number(a.size_bytes)).slice(0,30).map(x=>({id:x.id,name:x.file_name,sizeBytes:Number(x.size_bytes||0),type:x.media_type}));const notes=new Set((state.notes||[]).map(x=>x.id));const orphanAttachments=(state.attachments||[]).filter(x=>!notes.has(x.note_id));let cacheNames=[];try{cacheNames=await caches.keys();}catch{}const exact=(state.v20DuplicateGroups||[]).map(group=>({hash:group.hash,sizeBytes:group.sizeBytes,count:group.count,files:(group.files||[]).map(file=>({id:file.id,name:file.name,size:file.size,kind:file.kind}))}));return {checkedAt:v20NowIso(),scope:'metadata-only plus SHA-256 exact duplicate scan; no private Vault content inspection',browserQuota:estimate?{usage:estimate.usage||0,quota:estimate.quota||0,usagePercent:estimate.quota?Math.round((estimate.usage||0)/estimate.quota*100):null}:null,offlineQueue:queue,serviceWorkerCaches:cacheNames,duplicateGroupsKnown:duplicateGroups.length,duplicateItemsKnown:duplicateGroups.reduce((n,x)=>n+x.length,0),exactDuplicateGroups:exact,restoredDuplicateItems:media.filter(x=>x.duplicate_status==='restored_duplicate').length,unverifiedMedia:media.filter(x=>x.duplicate_status==='unverified').length,staleTrashOver30Days:staleTrash.length,missingMetadataItems:missingMeta.length,orphanAttachmentMetadata:orphanAttachments.length,largeFilesOver100MB:large,notesCacheCount:(await v20IdbGetAll('notes').catch(()=>[])).filter(x=>x.owner_id===state.user?.id).length,mediaMetadataCount:media.length};}
+const v22AnalyzeStorageBase=analyzeStorageWithAIV172;
+analyzeStorageWithAIV172=async function(){try{state.v22StorageAudit=await v22CollectStorageAudit();}catch(error){state.v22StorageAudit={available:false,error:error.message};}return v22AnalyzeStorageBase();};
+const v22RequestAssistantBase=requestCloudAssistantV172;
+requestCloudAssistantV172=async function(prompt,context,history=[]){const queue=await v22OutboxSummary().catch(()=>({count:null,bytes:null,types:{},available:false}));const merged={...context,applicationGuide:V22_APP_GUIDE,offlineQueue:queue};if(/storage|penyimpanan|cleanup|duplikat|file besar|cache|anomali/i.test(String(prompt)))merged.storageAudit={...(state.v22StorageAudit||await v22CollectStorageAudit()),exactDuplicateGroups:(state.v20DuplicateGroups||[]).map(group=>({hash:group.hash,sizeBytes:group.sizeBytes,count:group.count,files:(group.files||[]).map(file=>({id:file.id,name:file.name,size:file.size,kind:file.kind}))}))};return v22RequestAssistantBase(prompt,merged,history);};
+
+/* Unified click actions for v2.2 features. */
+document.addEventListener('click',async event=>{
+ const el=event.target.closest('[data-action]');const action=el?.dataset.action;if(!action)return;const stop=()=>{event.preventDefault();event.stopImmediatePropagation();};
+ if(action==='v22-help-open'){stop();v22OpenHelp();return;}
+ if(action==='v22-help-topic-ai'){stop();v22AskAiFromHelp(el.dataset.query);return;}
+ if(action==='v22-help-ask-ai'){stop();v22AskAiFromHelp();return;}
+ if(action==='v22-backup-restore-cloud'){stop();await v22RestoreCloudBackup(el.dataset.path);return;}
+ if(action==='v22-search-close'){stop();v22CloseSearch();return;}
+ if(action==='v22-search-select-done'){stop();state.v22SearchSelectMode=false;state.v22SearchSelected.clear();v22RenderSearchActions();return;}
+ if(action==='v22-search-archive'||action==='v22-search-trash'){stop();state.v22SearchConfirm=action.endsWith('trash')?'trash':'archive';v22RenderSearchConfirm();return;}
+ if(action==='v22-search-confirm-cancel'){stop();state.v22SearchConfirm=null;v22RenderSearchConfirm();return;}
+ if(action==='v22-search-confirm-yes'){stop();try{await v22SearchBulk(state.v22SearchConfirm);state.v22SearchConfirm=null;v22RenderSearchConfirm();v22RenderSearchActions();}catch(error){toast(`Aksi gagal: ${error.message}`,'error');}return;}
+ if(action==='v22-search-open'){stop();const kind=el.dataset.kind,id=el.dataset.id;await v22CloseSearch();if(kind==='notes'){switchView('notes');await openEditor(id);}else if(kind==='finance'){const row=(state.financeTransactions||[]).find(x=>x.id===id);switchView('finance');openFinancePageV172('transactions');state.financeTxSearch=row?.title||'';renderFinance();}else if(kind==='albums'){switchView('gallery');await loadAlbums();const album=state.albums.find(x=>x.id===id);if(album){state.currentAlbum=album;state.privateGallery=false;state.galleryRootMode='albums';state.galleryMode='albums';await loadPhotoDays();}}else if(kind==='media'){const {data,error}=await state.supabase.from('photos').select('*').eq('id',id).eq('is_encrypted',false).single();if(error)return toast(error.message,'error');switchView('gallery');state.currentAlbum=(state.albums||[]).find(a=>a.id===data.album_id&&!a.is_encrypted)||null;state.privateGallery=false;await openGalleryDay(data.day_key);state.lightboxId=id;renderLightbox();}return;}
+ if(action==='v22-open-note'){stop();const id=el.dataset.id;switchView('notes');await openEditor(id);return;}
+ if(action==='v22-dashboard-widgets'){stop();v20OpenDashboardWidgetSettings();return;}
+},true);
+document.addEventListener('change',event=>{const input=event.target;if(input.matches('[data-v22-search-select]')){const key=input.dataset.v22SearchSelect;if(input.checked)state.v22SearchSelected.add(key);else state.v22SearchSelected.delete(key);v22RenderSearchActions();}},true);
+document.addEventListener('click',event=>{if(!state.v22SearchOpen)return;const inShell=event.target.closest('#v22SearchShell');const inAnchor=event.target.closest('.v20-search-button,#topbarSelectButton');if(!inShell&&!inAnchor)v22CloseSearch();},true);
+document.addEventListener('keydown',event=>{if(event.key==='Escape'&&state.v22SearchOpen){event.preventDefault();v22CloseSearch();}if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='k'){event.preventDefault();v22OpenGlobalSearch();}},true);
+
+/* The Help modal can prefill AI from its search box; AI remains the final answer provider. */
+

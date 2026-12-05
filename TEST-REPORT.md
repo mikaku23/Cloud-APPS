@@ -1,16 +1,21 @@
-# Aura Cloud v2.0.0 — Test Report
+# Cloud-in v2.2.0 — Test Report
 
-**Pemeriksaan sintaks dan regresi lokal: 249/249 lulus.**
+**Local smoke checks: 270/270 passed.**
 
-Pemeriksaan meliputi:
-- Sintaks JavaScript client/server, Service Worker, config, dan skrip smoke test.
-- Struktur HTML, aset ikon/robot/PWA, cache shell, dan berkas wajib.
-- Routing, dock, sidebar, gesture, topbar, dan tema.
-- OpenRouter server-only, autentikasi Supabase, pemadatan konteks AI JSON-valid, serta perlindungan rahasia.
-- Migrasi additive, RLS, note version trigger, backup & restore, paginasi termasuk `private_vault_settings.owner_id`, pemulihan same-account, dan file Storage yang hilang.
-- Global search, offline notes queue, deteksi konflik, dashboard widgets, serta security center.
-- Finance recurring exactly-once, anchor day bulanan/tahunan, hutang/piutang dengan RPC atomik, kalender, kategori, dan ekspor.
-- Duplicate hashing lokal dengan pengecualian Vault dan batas ukuran kandidat.
-- PWA manifest, Service Worker, versi aset, dan integritas ZIP.
+Validated locally:
+- JavaScript syntax for browser modules and Vercel API entry points.
+- Unified single-root Dashboard rendering (prevents the old/new dashboard overlap).
+- Manual Backup Center flow; no backup job is run automatically on every app startup.
+- ZIP v3 manifest/root file, app/schema version, preferences, object hashes, Storage objects and pending local blobs.
+- Resumable TUS cloud upload implementation and per-user backup catalog metadata.
+- Same-auth-user, non-destructive restore merge, duplicate-media provenance, and missing-object reporting.
+- IndexedDB outbox queues for the explicitly supported offline note, attachment, album, media, Vault-upload, and finance operations.
+- Idempotent offline finance transaction RPC and media upload retry/hash verification.
+- Global Search debounce, filters, selection overlays, close behavior, and stale-query invalidation.
+- Help Center to AI handoff, application guide context, plain-text answer normalization, and storage metadata audit.
+- Versioned PWA assets and `cloudin-shell-v29` cache.
+- No credential-like API keys or local `.env` files are included in the package.
 
-**Batas verifikasi:** pemeriksaan lokal tidak memvalidasi langsung project Supabase/Storage, API key OpenRouter aktif, Cron Vercel, atau perangkat fisik. Gunakan daftar tes pascadeploy di `docs/UPGRADE-v2.0.0.md`.
+## Required owner-side validation
+
+The test suite cannot authenticate to the owner's Supabase/Vercel projects. After deployment, run the additive SQL migration and verify Supabase RLS/Storage/TUS permissions, a real backup ZIP round trip, restore from a cleared content dataset while retaining the same Auth UID, multi-device offline queue reconciliation, OpenRouter behavior, and Vercel Cron. Background Sync when the browser is fully closed is not guaranteed.

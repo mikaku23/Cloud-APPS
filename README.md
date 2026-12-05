@@ -1,4 +1,25 @@
-# Aura Cloud / Cloud-in v2.0.0
+# Cloud-in v2.2.0
+
+Cloud-in adalah Personal Cloud berbasis PWA dengan Catatan, Foto/Video, Private Vault, Keuangan, Penyimpanan, Asisten AI, Backup & Restore, Version History, Global Search, dan Offline Sync.
+
+## Upgrade v2.2.0
+
+1. Buat backup database Supabase sebelum migrasi.
+2. Jalankan `supabase/migrations/20261206_cloudin_v22.sql` setelah migrasi `20261205_cloudin_v20.sql` pada project Supabase yang sama.
+3. Ganti isi repository GitHub dengan folder `aura-cloud` dari paket ini.
+4. Push dan deploy ulang di Vercel. Environment Variables yang sudah ada tetap digunakan.
+5. Buka aplikasi dan pastikan antrean offline kosong sebelum membersihkan data browser atau menghapus instalasi PWA.
+
+Lihat `docs/UPGRADE-v2.2.0.md` untuk batasan backup, restore, offline sync, dan keamanan.
+
+---
+
+## Dokumentasi v2.2.0
+
+- [Upgrade v2.2.0](docs/UPGRADE-v2.2.0.md)
+- [Changelog v2.2.0](docs/CHANGELOG-v2.2.0.md)
+- [Migrasi Supabase v2.2](supabase/migrations/20261206_cloudin_v22.sql)
+- [Laporan pengujian](TEST-REPORT.md)
 
 ## Revisi v1.9.7
 - Konfirmasi pemindahan kandidat hasil AI ke Sampah tampil di bagian atas kartu analisis, tidak lagi di modal global di luar kartu.

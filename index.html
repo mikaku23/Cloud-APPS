@@ -10,12 +10,12 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Cloud-in">
   <link rel="manifest" href="/manifest.webmanifest">
-  <link rel="icon" href="/assets/icons/cloudin-symbol-192.png?v=2.0.0" type="image/png" sizes="192x192">
-  <link rel="apple-touch-icon" href="/assets/icons/cloudin-symbol-192.png?v=2.0.0">
+  <link rel="icon" href="/assets/icons/cloudin-symbol-192.png?v=2.2.0" type="image/png" sizes="192x192">
+  <link rel="apple-touch-icon" href="/assets/icons/cloudin-symbol-192.png?v=2.2.0">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;650;700;750;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/assets/css/app.css?v=2.0.0">
+  <link rel="stylesheet" href="/assets/css/app.css?v=2.2.0">
   <title>Cloud-in — Your Personal Cloud</title>
 </head>
 <body>
@@ -84,6 +84,7 @@
         <div class="nav-separator"></div>
         <div class="sidebar-caption">PENGELOLAAN</div>
         <button type="button" class="nav-link liquid" data-view="storage" data-menu="storage"><span class="nav-icon" data-icon="cloud"></span><span>Penyimpanan</span></button>
+        <button type="button" class="nav-link liquid" data-action="v20-backup-open"><span class="nav-icon" data-icon="shieldCheck"></span><span>Backup & Restore</span></button>
         <button type="button" class="nav-link liquid" data-view="archive" data-menu="archive"><span class="nav-icon" data-icon="archive"></span><span>Arsip</span></button>
         <button type="button" class="nav-link liquid" data-view="trash" data-menu="trash"><span class="nav-icon" data-icon="trash"></span><span>Sampah</span><span class="nav-count" id="trashCount">0</span></button>
         <button type="button" class="nav-link liquid" data-view="settings" data-menu="settings"><span class="nav-icon" data-icon="settings"></span><span>Pengaturan</span></button>
@@ -111,8 +112,8 @@
         </div>
         <div class="topbar-actions">
           <div class="cloud-status"><i></i><span id="connectionLabel">Online</span></div>
-          <button class="icon-button liquid v20-search-button" type="button" data-action="v20-global-search" aria-label="Pencarian seluruh Cloud-in" title="Cari di Cloud-in"><span data-icon="search"></span></button>
           <button id="topbarSelectButton" class="topbar-tool-button liquid is-hidden" type="button" data-action="topbar-toggle-selection" aria-label="Pilih item" title="Pilih item"><span data-icon="checkSquare"></span><span class="topbar-tool-label">Pilih</span></button>
+          <button class="icon-button liquid v20-search-button" type="button" data-action="v20-global-search" aria-label="Pencarian seluruh Cloud-in" title="Cari di Cloud-in"><span data-icon="search"></span></button>
           <button id="topbarAddButton" class="topbar-add-button liquid is-hidden" type="button" data-action="topbar-add" aria-label="Tambah" title="Tambah"><span data-icon="plus"></span><span class="topbar-tool-label">Tambah</span></button>
           <button id="topbarArchiveRestoreButton" class="icon-button liquid is-hidden" type="button" data-action="archive-restore-all" aria-label="Pulihkan semua arsip" title="Pulihkan semua"><span data-icon="refresh"></span></button>
           <button id="topbarTrashEmptyButton" class="icon-button liquid is-hidden" type="button" data-action="trash-empty-all" aria-label="Hapus semua permanen" title="Hapus semua permanen"><span data-icon="trash"></span></button>
@@ -124,7 +125,6 @@
 
       <main class="content-area" id="contentArea">
         <section id="dashboardView" class="view-panel is-hidden">
-          <div class="page-intro dashboard-intro"><div><span class="eyebrow">YOUR PERSONAL SPACE</span><h1>Selamat datang di <em>Cloud-in.</em></h1><p>Semua hal penting, tersusun rapi dalam satu ruang.</p></div><span class="dashboard-date" id="dashboardDate"></span></div>
           <div id="dashboardContent" class="dashboard-content"><div class="loading-state"><span class="loader"></span><p>Menyiapkan dashboard...</p></div></div>
         </section>
         <section id="notesView" class="view-panel">
@@ -167,7 +167,7 @@
           <div class="assistant-layout"><div id="assistantSuggestions" class="assistant-suggestions"><button class="glass-panel" data-ai-prompt="Analisis file terbesar dan sarankan file mana yang aman untuk ditinjau atau dihapus.">Analisis penyimpanan</button><button class="glass-panel" data-ai-prompt="Bantu analisis kondisi keuangan saya dan temukan potensi overbudget.">Analisis keuangan</button><button class="glass-panel" data-ai-prompt="Tampilkan catatan saya yang berkaitan dengan ide proyek.">Cari catatan</button></div><div class="assistant-chat glass-panel">
             <div class="assistant-bot-stage" id="assistantRobotStage" data-mood="friendly" aria-live="polite">
               <span class="assistant-bot-halo" aria-hidden="true"></span>
-              <img id="assistantRobot" class="assistant-bot-image" src="/assets/robot/friendly.webp?v=2.0.0" alt="Robot Asisten AI berekspresi ramah" width="160" height="160" decoding="async" fetchpriority="high">
+              <img id="assistantRobot" class="assistant-bot-image" src="/assets/robot/friendly.webp?v=2.2.0" alt="Robot Asisten AI berekspresi ramah" width="160" height="160" decoding="async" fetchpriority="high">
               <div class="assistant-bot-copy"><b>Cloud-in AI</b><span class="assistant-bot-caption" id="assistantRobotCaption">Ada yang bisa kubantu?</span></div>
               <span class="assistant-bot-live"><i></i> AI</span>
             </div>
@@ -203,8 +203,8 @@
   <div id="appSplash" class="app-splash" aria-hidden="true"><div class="splash-mark"><img src="/assets/icons/cloudin-symbol-512.png" alt=""></div><span>Cloud-in</span><div class="splash-loader"><i></i></div></div>
   <div id="toastStack" class="toast-stack" aria-live="polite" aria-atomic="true"></div>
 
-  <script src="/assets/js/config.local.js?v=2.0.0" onerror="this.remove()"></script>
-  <script src="/assets/js/config.js?v=2.0.0"></script>
-  <script type="module" src="/assets/js/app.js?v=2.0.0"></script>
+  <script src="/assets/js/config.local.js?v=2.2.0" onerror="this.remove()"></script>
+  <script src="/assets/js/config.js?v=2.2.0"></script>
+  <script type="module" src="/assets/js/app.js?v=2.2.0"></script>
 </body>
 </html>
