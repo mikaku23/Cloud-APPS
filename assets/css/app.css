@@ -2010,3 +2010,9 @@ button.v226-chart-legend-item{cursor:pointer}
 @media(max-width:560px){.v226-dashboard-hero{min-height:145px;padding:16px;border-radius:19px}.v226-hero-copy h1{font-size:27px}.v226-hero-copy p{max-width:270px;font-size:10px}.v226-hero-copy>small{margin-top:10px;font-size:8px}.v226-hero-visual{flex:0 0 94px;width:94px;height:112px;transform:scale(.73);margin-right:-7px}.v226-chart-head{display:grid;gap:12px}.v226-chart-mode-wrap{width:100%;max-width:none}.v226-chart-heading h2{font-size:20px}.v226-chart-heading p{font-size:9px}.v226-chart-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.v226-chart-summary-chip:last-child:nth-child(odd){grid-column:1/-1}.v226-chart-legend{grid-template-columns:1fr}.v226-chart-foot{flex-direction:column;gap:4px}.v226-chart-date-nav>span{min-width:90px;font-size:8px}.v226-chart-canvas{min-height:184px}.v226-chart-svg{min-width:650px}}
 @media(max-width:360px){.v226-hero-visual{flex-basis:70px;width:70px;margin-right:-12px;transform:scale(.62)}.v226-hero-copy h1{font-size:24px}.v226-period-tabs button{min-width:0;padding-inline:6px;font-size:8px}.v226-chart-date-nav>button{width:27px;height:27px;flex-basis:27px}}
 @media(prefers-reduced-motion:reduce){.v226-hero-ring,.v226-chart-line{animation:none!important;stroke-dashoffset:0!important}}
+
+/* v2.2.7 chart index line drill-down */
+.v226-chart-series-group.is-drillable{cursor:pointer;outline:none}.v226-chart-series-group.is-drillable:focus-visible .v226-chart-line{stroke-width:5;filter:drop-shadow(0 0 5px currentColor)}
+
+/* v2.2.7 synchronized chart selection */
+.v226-chart-mode-wrap>small{color:var(--blue);font-size:8px;font-weight:800;letter-spacing:0;text-transform:none;line-height:1.35}.v226-chart-series-group.is-drillable:hover .v226-chart-line{stroke-width:4.5;filter:drop-shadow(0 0 5px currentColor)}

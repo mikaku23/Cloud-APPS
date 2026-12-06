@@ -1,8 +1,8 @@
-# Cloud-in v2.2.6
+# Cloud-in v2.2.7
 
 Cloud-in is a personal cloud PWA built with HTML/CSS/JavaScript, Supabase, Vercel and OpenRouter.
 
-## Upgrade v2.2.6
+## Upgrade v2.2.7
 - Last-view restoration is preserved for refresh/reopen within 10 minutes; an idle period longer than 10 minutes and explicit logout return the next login to Dashboard.
 - Dashboard now has a futuristic Liquid Glass hero and analytics chart with five grouped overview lines and interactive detail views.
 - Calendar filters are Asia/Jakarta based. Weekly ranges follow Sunday–Saturday; month and year use calendar boundaries.
@@ -11,4 +11,4 @@ Cloud-in is a personal cloud PWA built with HTML/CSS/JavaScript, Supabase, Verce
 - No SQL migration or environment variable update is required.
 
 ## Deploy
-Replace repository files with this folder, push to GitHub, and redeploy on Vercel. See `docs/UPGRADE-v2.2.6.md` for the route and dashboard verification steps.
+Replace repository files with this folder, push to GitHub, and redeploy on Vercel. See `docs/UPGRADE-v2.2.7.md` for the route and dashboard verification steps.
