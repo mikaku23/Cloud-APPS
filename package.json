@@ -1,9 +1,9 @@
 {
   "name": "cloud-in-personal-cloud",
-  "version": "2.2.3",
+  "version": "2.2.4",
   "private": true,
   "type": "module",
-  "description": "Cloud-in Personal Cloud v2.2.3 with backup/restore, version history, global search, offline sync, finance automation and AI.",
+  "description": "Cloud-in Personal Cloud v2.2.4 with verified media restore, scrollable topbar, operation checklists and backup management.",
   "scripts": {
     "check": "node scripts/smoke-check.mjs",
     "check:syntax": "node --check assets/js/app.js && node --check assets/js/config.js && node --check api/config.js && node --check api/purge-trash.js && node --check api/assistant.js"

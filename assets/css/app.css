@@ -1886,3 +1886,45 @@ html[data-theme="dark"] .assistant-bot-live{background:rgba(13,31,52,.72);border
 .v222-backup-actions [data-action="v22-backup-restore-cloud"]{order:3}
 
 .v223-backup-restore-icon{color:var(--accent)}
+
+
+/* Cloud-in v2.2.4: keep the topbar inside its glass card and allow invisible horizontal scrolling. */
+.topbar{width:100%;max-width:100%;min-width:0;box-sizing:border-box;overflow:hidden;justify-content:space-between}
+.topbar-left{flex:0 0 auto;min-width:0}
+.topbar-actions-viewport{flex:1 1 auto;width:1px;min-width:0;max-width:100%;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;scrollbar-width:none;touch-action:pan-x;}
+.topbar-actions-viewport::-webkit-scrollbar{display:none;width:0;height:0}
+.topbar-actions-viewport:focus-visible{outline:1px solid var(--line-strong);outline-offset:2px;border-radius:12px}
+.topbar-actions{display:flex;width:max-content;min-width:100%;flex-wrap:nowrap;justify-content:flex-end;align-items:center;gap:clamp(5px,1vw,10px);white-space:nowrap}
+.topbar-actions>*{flex:0 0 auto}
+.topbar-actions .breadcrumb,.topbar-left .breadcrumb{min-width:0}
+@media(max-width:700px){
+  .topbar{gap:7px}
+  .topbar-left{max-width:min(46%,180px);gap:5px}
+  .topbar-left .breadcrumb{max-width:100%;overflow:hidden}
+  .topbar-left .breadcrumb strong{max-width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .topbar-actions-viewport{margin-left:auto}
+  .topbar-actions{justify-content:flex-start;gap:5px;padding-right:2px}
+}
+@media(max-width:380px){.topbar-left{max-width:40%}.topbar{padding-inline:7px}}
+
+/* The generic .v20-backup-row>div grid rule must not stack the three backup action icons. */
+.v20-backup-row>.v222-backup-actions{display:flex!important;flex:0 0 auto;width:auto;min-width:0;grid-template-columns:none;grid-auto-flow:column;align-items:center;justify-content:flex-end;flex-direction:row;gap:5px;white-space:nowrap}
+.v20-backup-row>.v222-backup-actions>.icon-button{display:inline-grid;place-items:center;flex:0 0 34px;width:34px;height:34px;margin:0}
+@media(max-width:560px){.v20-backup-row>.v222-backup-actions{gap:3px}.v20-backup-row>.v222-backup-actions>.icon-button{flex-basis:30px;width:30px;height:30px}}
+
+/* Real-time process checklist: confirmations remain ordinary, dismissible modals. */
+.progress-dialog-shell{max-width:min(460px,100%)}
+.progress-dialog-shell .progress-dialog{max-height:min(86svh,760px);overflow:hidden}
+.progress-steps{display:grid;gap:6px;max-height:min(32svh,210px);overflow:auto;margin-top:15px;padding:11px 12px;border:1px solid var(--line);border-radius:15px;background:rgba(120,155,185,.07);text-align:left;scrollbar-width:thin}
+.progress-step{display:flex;align-items:center;gap:9px;min-height:22px;color:var(--muted2);font-size:9px;line-height:1.35}
+.progress-step-mark{display:grid;place-items:center;flex:0 0 18px;width:18px;height:18px;border:1px solid var(--line-strong);border-radius:7px;color:var(--muted2);font-size:10px;font-weight:800}
+.progress-step.is-active{color:var(--ink);font-weight:750}
+.progress-step.is-active .progress-step-mark{border-color:rgba(73,166,190,.55);color:var(--blue);background:rgba(73,166,190,.12)}
+.progress-step.is-done{color:var(--muted)}
+.progress-step.is-done .progress-step-mark{border-color:rgba(53,178,134,.35);color:#2dba8a;background:rgba(53,178,134,.12)}
+.progress-step.is-error{color:var(--danger,#d46d79);font-weight:750}
+.progress-step.is-error .progress-step-mark{border-color:rgba(212,109,121,.45);color:#d46d79;background:rgba(212,109,121,.12)}
+.progress-step-spinner{width:8px;height:8px;border:1.5px solid currentColor;border-right-color:transparent;border-radius:50%;animation:progress-spin .8s linear infinite}
+@keyframes progress-spin{to{transform:rotate(360deg)}}
+.progress-failed .progress-icon{background:linear-gradient(135deg,#d68b6b,#c96f83)}
+@media(max-width:560px){.progress-dialog{padding:20px 17px}.progress-steps{max-height:28svh;margin-top:12px;padding:9px}.progress-step{font-size:8.5px}}

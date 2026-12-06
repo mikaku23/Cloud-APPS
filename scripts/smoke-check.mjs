@@ -19,7 +19,7 @@ const requiredFiles = [
   'assets/robot/neutral.webp','assets/robot/joyful.webp','assets/robot/excited.webp','assets/robot/affectionate.webp','assets/robot/curious.webp','assets/robot/thinking.webp','assets/robot/friendly.webp','assets/robot/surprised.webp','assets/robot/wink.webp','assets/robot/confused.webp','assets/robot/angry.webp','assets/robot/sad.webp','assets/robot/sleepy.webp','assets/robot/calm.webp','assets/robot/love.webp','assets/robot/celebrating.webp',
   'assets/icons/cloudin-mark.svg','assets/icons/cloudin-192.png','assets/icons/cloudin-512.png','assets/icons/cloudin-maskable-192.png','assets/icons/cloudin-maskable-512.png','assets/icons/cloudin-symbol-192.png','assets/icons/cloudin-symbol-512.png',
   'api/config.js','api/purge-trash.js','api/assistant.js','supabase/schema.sql','supabase/migrations/20261204_cloudin_finance.sql','supabase/migrations/20261204_cloudin_finance_v2.sql','supabase/migrations/20261204_cloudin_v16_private_bulk.sql',
-  'supabase/migrations/20261205_cloudin_v20.sql','supabase/migrations/20261206_cloudin_v22.sql','docs/DEPLOYMENT.md','docs/SECURITY.md','docs/USER-GUIDE.md','docs/CHANGELOG-v2.0.0.md','docs/CHANGELOG-v2.2.3.md','docs/UPGRADE-v2.2.3.md'
+  'supabase/migrations/20261205_cloudin_v20.sql','supabase/migrations/20261206_cloudin_v22.sql','docs/DEPLOYMENT.md','docs/SECURITY.md','docs/USER-GUIDE.md','docs/CHANGELOG-v2.0.0.md','docs/CHANGELOG-v2.2.3.md','docs/UPGRADE-v2.2.3.md','docs/CHANGELOG-v2.2.4.md','docs/UPGRADE-v2.2.4.md'
 ];
 for (const file of requiredFiles) check(`required file: ${file}`, exists(file));
 
@@ -75,9 +75,9 @@ check('leaving Vault scrubs decrypted metadata and temporary object URLs', js.in
 check('leaving Vault reloads normal gallery day groups', js.includes('Public gallery refresh after Vault') && /if \(leavingPrivate\) void loadPhotoDays\(\)/.test(js));
 check('bulk actions fetch large Trash datasets in stable pages', js.includes('async function fetchAllCloudRows(queryFactory, pageSize = 500, orderColumn = "id")') && js.includes('.range(offset, offset + pageSize - 1)'));
 check('mixed cards anchor selection markers to the card', css.includes('.mixed-card { position:relative; }'));
-check('PWA shell cache is bumped for v2.2.3', read('sw.js').includes('cloudin-shell-v31'));
-check('versioned app.js URL prevents stale browser cache', html.includes('/assets/js/app.js?v=2.2.3') && read('sw.js').includes('/assets/js/app.js?v=2.2.3'));
-check('versioned stylesheet URL prevents stale mobile layout cache', html.includes('/assets/css/app.css?v=2.2.3') && read('sw.js').includes('/assets/css/app.css?v=2.2.3'));
+check('PWA shell cache is bumped for v2.2.4', read('sw.js').includes('cloudin-shell-v32'));
+check('versioned app.js URL prevents stale browser cache', html.includes('/assets/js/app.js?v=2.2.4') && read('sw.js').includes('/assets/js/app.js?v=2.2.4'));
+check('versioned stylesheet URL prevents stale mobile layout cache', html.includes('/assets/css/app.css?v=2.2.4') && read('sw.js').includes('/assets/css/app.css?v=2.2.4'));
 check('final router explicitly shows exactly one Finance or Assistant panel', js.includes('Aura Cloud mobile navigation fix: one deterministic route owner') && js.includes('const isFinance = view === "finance"') && js.includes('const isAssistant = view === "assistant"') && js.includes('panel.id !== `${view}View`'));
 check('Finance view loads Supabase data and renders after navigation', js.includes('const task = load ? loadFinanceData() : Promise.resolve()') && js.includes('renderFinance();'));
 check('Assistant view is revealed and chat scrolls to latest message', js.includes('hydrateIcons($("#assistantView"))') && js.includes('messages.scrollTop = messages.scrollHeight'));
@@ -121,7 +121,7 @@ check('modern sb_secret key is sent through apikey without Bearer JWT header', /
 check('server secrets are not embedded in browser files', !/SUPABASE_SERVICE_ROLE_KEY|CRON_SECRET/.test(html + js + read('assets/js/config.js')));
 check('light/dark contrast rules exist', css.includes('html[data-theme="light"] .sidebar') && css.includes('html[data-theme="dark"] .sidebar'));
 check('font family is standardized', css.includes('--font: "DM Sans"') && css.includes('button, input, textarea, select { font-family: var(--font)'));
-check('package version is Cloud-in 2.2.3', JSON.parse(read('package.json')).version === '2.2.3');
+check('package version is Cloud-in 2.2.4', JSON.parse(read('package.json')).version === '2.2.4');
 
 check('storage inventory reads every page of media and note attachments for complete analysis', /fetchAllCloudRows\(\(\) => state\.supabase\.from\("photos"\)/.test(js.slice(js.indexOf('async function refreshStorageStats'), js.indexOf('function renderStorage'))) && /fetchAllCloudRows\(\(\) => state\.supabase\.from\("note_attachments"\)/.test(js.slice(js.indexOf('async function refreshStorageStats'), js.indexOf('function renderStorage'))));
 
@@ -213,7 +213,7 @@ for (const [file, expected] of [['assets/icons/cloudin-192.png',192],['assets/ic
 check('PWA launch orientation is portrait-primary to prevent landscape-to-portrait startup transition', manifest.orientation === 'portrait-primary');
 check('PWA manifest provides transparent any icons and separate maskable safe-area icons', manifest.icons.length === 4 && manifest.icons.filter(icon => icon.purpose === 'any').length === 2 && manifest.icons.filter(icon => icon.purpose === 'maskable').length === 2 && manifest.icons.some(icon => icon.src.includes('cloudin-symbol-512')));
 check('transparent and maskable icon variants are precached by the Service Worker', read('sw.js').includes('/assets/icons/cloudin-symbol-192.png') && read('sw.js').includes('/assets/icons/cloudin-symbol-512.png') && read('sw.js').includes('/assets/icons/cloudin-maskable-192.png') && read('sw.js').includes('/assets/icons/cloudin-maskable-512.png'));
-check('Apple touch icon uses transparent symbol artwork', html.includes('rel="apple-touch-icon" href="/assets/icons/cloudin-symbol-192.png?v=2.2.3"'));
+check('Apple touch icon uses transparent symbol artwork', html.includes('rel="apple-touch-icon" href="/assets/icons/cloudin-symbol-192.png?v=2.2.4"'));
 check('Android standalone web-app metadata is declared', html.includes('<meta name="mobile-web-app-capable" content="yes">'));
 for (const [file, expected] of [['assets/icons/cloudin-maskable-192.png',192],['assets/icons/cloudin-maskable-512.png',512],['assets/icons/cloudin-symbol-192.png',192],['assets/icons/cloudin-symbol-512.png',512]]) {
   const png = fs.readFileSync(path.join(root,file));
@@ -274,7 +274,7 @@ check('PDF export opens a printable document without forcing noopener to return 
 
 check('v2.2 backup ZIP includes root backup.json after manifest and local object paths are finalized', (()=>{const a=js.indexOf('async function v22BuildBackupZip');const b=js.indexOf('async function v22ExportBackup',a);const block=js.slice(a,b);return block.includes("zip.file('backup.json',JSON.stringify(data));") && block.indexOf("zip.file('backup.json',JSON.stringify(data));") > block.indexOf("zip.file('objects-manifest.json',JSON.stringify(manifest,null,2));");})());
 check('cloud backup catalogue writes the actual primary key id, not nonexistent backup_id', /const metadata=\{id:result\.data\.backupId,owner_id:state\.user\.id/.test(js) && !/const metadata=\{backup_id:/.test(js));
-check('backup data records app version, schema version, owner and object SHA-256 manifest', js.includes("appVersion:'2.2.3'") && js.includes('schemaVersion:22') && js.includes('ownerId:state.user.id') && js.includes('v22DigestBlob'));
+check('backup data records current app version, schema version, owner and object SHA-256 manifest', js.includes("appVersion:'2.2.4'") && js.includes('schemaVersion:22') && js.includes('ownerId:state.user.id') && js.includes('v22DigestBlob'));
 check('backup includes Vault settings, notes, albums, media, attachments, finance and referenced Storage objects', ['private_vault_settings','note_attachments','photos','finance_transactions','finance_categories'].every(name=>js.includes(`'${name}'`)) && js.includes('private_vault_ciphertext'));
 check('restore requires matching account, performs merge and marks duplicate media with provenance', js.includes('backup.ownerId!==state.user.id') && js.includes('ignoreDuplicates:true') && js.includes("duplicate_status:duplicateStatus") && js.includes('restore_backup_id:restoreBackupId') && js.includes('duplicate_sha256:hash'));
 check('cloud backup metadata schema is provided by additive migration v2.2', read('supabase/migrations/20261206_cloudin_v22.sql').includes('add column if not exists app_version') && read('supabase/migrations/20261206_cloudin_v22.sql').includes('add column if not exists object_count'));
@@ -290,7 +290,7 @@ check('Help appears before Account and Danger Zone in application settings', js.
 check('startup disables automatic backup and backup runs only from Backup Center', js.includes('v20MaybeAutoBackup=async function(){return false;}') && js.includes('Deliberately no v20MaybeAutoBackup()'));
 check('topbar Global Search is permanent after Online and before Select', html.indexOf('id="connectionLabel"') < html.indexOf('class="icon-button liquid v20-search-button"') && html.indexOf('class="icon-button liquid v20-search-button"') < html.indexOf('id="topbarSelectButton"'));
 check('Backup & Restore exists in More dock menu and sidebar entry configuration', js.includes("{label:'Backup & Restore',action:'v20-backup-open'") && html.includes('data-action="v20-backup-open"'));
-check('package and PWA cache identify release 2.2.3', JSON.parse(read('package.json')).version==='2.2.3' && read('sw.js').includes('cloudin-shell-v31') && manifest.name==='Cloud-in');
+check('package and PWA cache identify release 2.2.4', JSON.parse(read('package.json')).version==='2.2.4' && read('sw.js').includes('cloudin-shell-v32') && manifest.name==='Cloud-in');
 
 
 check('topbar runtime order is Online, Search, Select, Add, Theme, Install', (()=>{const top=html.slice(html.indexOf('<header class="topbar'),html.indexOf('</header>',html.indexOf('<header class="topbar')));return top.indexOf('id="connectionLabel"') < top.indexOf('v20-search-button') && top.indexOf('v20-search-button') < top.indexOf('id="topbarSelectButton"') && top.indexOf('id="topbarSelectButton"') < top.indexOf('id="topbarAddButton"') && top.indexOf('id="topbarAddButton"') < top.indexOf('data-action="toggle-theme"') && top.indexOf('data-action="toggle-theme"') < top.indexOf('class="icon-button install-button');})());
@@ -300,12 +300,12 @@ check('Delete All Data preserves backup table and cloud-backups bucket while cle
 check('Backup translation is protected from substring translation into Kembaliup', js.includes('replace(/kembaliup/gi') && js.includes('const source = String(value || "")'));
 check('Backup Center exposes single-item and multi-select cloud backup deletion', js.includes('v221-backup-delete-one') && js.includes('v221-backup-delete-selected') && js.includes('v221-backup-toggle-select') && js.includes("storage.from('cloud-backups').remove([path])"));
 check('Backup cloud delete is scoped to current owner and exact object path', js.includes(".delete().eq('owner_id',state.user.id).eq('object_path',path)"));
-check('Progress dialogs cannot close during processing and unlock only on completion/failure', js.includes('if (cloudinProcessLocked && !force) return false') && js.includes('cloudinProcessLocked = true;') && js.includes('cloudinProcessLocked = false;') && js.includes('Keep every progress surface modal'));
+check('Progress dialogs cannot close during processing and unlock only on completion/failure', js.includes('if (cloudinProcessLocked && !force) return false') && js.includes('cloudinProcessLocked = true;') && js.includes('cloudinProcessLocked = false;') && js.includes('Only an active progress dialog is locked') && js.includes('.progress-dialog-shell') && js.includes('event.key === \"Escape\"') && js.includes('[data-modal-backdrop]'));
 check('Restore maps albums by current ID or owner/name/media type before upsert', js.includes('const albumIdMap=new Map()') && js.includes('albumUnique.get(') && js.includes("table==='albums'&&rows.length") && js.includes('album_id:item.row.album_id?(albumIdMap.get(item.row.album_id)||item.row.album_id):null'));
 check('Browser Back navigation stores SPA snapshots and restores nested state', js.includes('v221NavSnapshot()') && js.includes('v221RestoreNavSnapshot(snapshot)') && js.includes("window.addEventListener('popstate'") && html.includes('id="cloudinHistoryBack"'));
 check('topbar Back button is routed through browser history', js.includes("action==='cloudin-history-back'") && js.includes('history.back()'));
 
-check('Backup UI and archive metadata identify the current 2.2.3 app version', js.includes("appVersion:'2.2.3'") && js.includes('Backup lengkap · Cloud-in 2.2.3') && js.includes('<b>2.2.3</b>'));
+check('Backup UI and archive metadata identify the current 2.2.4 app version', js.includes("appVersion:'2.2.4'") && js.includes('Backup lengkap · Cloud-in 2.2.4') && js.includes('<b>2.2.4</b>'));
 check('Delete All Data retains Supabase login session and backup provenance while clearing application preferences', js.includes('cloudin-last-backup-version') && js.includes('cloudin-last-restored-app-version') && js.includes("key==='aura-theme'") && js.includes('localStorage.removeItem(key)'));
 
 check('cloud backup row actions are icon-only and ordered delete, download, restore', (()=>{const a=js.indexOf('function v221RenderCloudBackupRows');const b=js.indexOf('function v221RenderBackupSelection',a);const block=js.slice(a,b);const del=block.indexOf('data-action="v221-backup-delete-one"');const download=block.indexOf('data-action="v20-backup-download"');const restore=block.indexOf('data-action="v22-backup-restore-cloud"');return del>=0&&download>del&&restore>download&&block.includes("iconMarkup('trash')")&&block.includes("iconMarkup('download')")&&block.includes("iconMarkup('refresh')")&&block.includes('class="icon-button liquid v223-backup-restore-icon"')&&block.includes('aria-label="Pulihkan backup"')&&!block.includes('<span>Pulihkan</span>');})());
@@ -313,11 +313,56 @@ check('backup selection remains available for multi-delete while per-row restore
 check('backup row action rail has responsive spacing and stable desktop/mobile order', css.includes('.v222-backup-actions') && css.includes('.v223-backup-restore-icon') && css.includes('[data-action="v221-backup-delete-one"]{order:1}') && css.includes('[data-action="v20-backup-download"]{order:2}') && css.includes('[data-action="v22-backup-restore-cloud"]{order:3}'));
 check('restore button routes to the existing protected cloud restore flow', js.includes("if(action==='v22-backup-restore-cloud'){stop();await v22RestoreCloudBackup(el.dataset.path);return;}") && js.includes('async function v22RestoreCloudBackup(path)'));
 check('photo bucket resolver honors explicit bucket IDs and infers current/legacy buckets from object paths', (()=>{const source=js.match(/function v223PhotoBucket\(row = \{\}\) \{[\s\S]*?\n\}/)?.[0];if(!source)return false;const resolve=new Function(`${source}; return v223PhotoBucket;`)();return resolve({bucket_id:'cloud-media',object_path:'u/photos/a.jpg'})==='cloud-photos' && resolve({bucket_id:'cloud-photos',object_path:'u/media/a/b.jpg'})==='cloud-media'&&resolve({object_path:'u/media/a/b.jpg'})==='cloud-media'&&resolve({object_path:'u/private/a.enc'})==='cloud-media'&&resolve({object_path:'u/photos/a.jpg'})==='cloud-photos';})());
-check('backup builder, restore flow and gallery signed URLs share the same media bucket resolver', js.includes('const bucket=v223PhotoBucket(row);objects.set') && js.includes("bucket:v223PhotoBucket(row),path:row.object_path,row,kind:'photo'") && js.includes('const bucket = v223PhotoBucket(row)'));
-check('restore can match older backup manifests by unique object path when legacy bucket labels differ', js.includes('manifestPathMap.get(item.path)?.length===1'));
-check('per-photo signed URL fallback retries individual media when a batch response fails', js.includes('createSignedUrl(row.object_path, 1800)') && js.includes('row.bucket_id = bucket'));
-check('backup ZIP filename follows version-date-object naming convention', (()=>{const source=js.match(/function v223BackupFileName\(version, createdAt, objectType = 'object'\) \{[\s\S]*?\n\}/)?.[0];if(!source)return false;const make=new Function(`${source}; return v223BackupFileName;`)();return /^backup-cloud-in-v2\.2\.3-\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}-object\.zip$/.test(make('2.2.3','2026-12-06T03:04:05+07:00','object'));})());
+check('backup builder, restore flow and gallery signed URLs share the same media bucket resolver', js.includes('v223PhotoBucketCandidates({...item.row,object_path:item.path,bucket_id:item.bucket})') && js.includes("bucket:v223PhotoBucket(row),path:row.object_path,row,kind:'photo'") && js.includes('v223CreateMediaSignedUrl(row, 1800)'));
+check('restore can match older backup manifests by unique object path when legacy bucket labels differ', js.includes('manifestPathMap.get(normalizedPath)?.length===1'));
+check('per-photo signed URL fallback retries individual media when a batch response fails', js.includes('v223CreateMediaSignedUrl(row, 1800)') && js.includes('v223PhotoBucketCandidates(row)') && js.includes('row.bucket_id = actualBucket'));
+check('backup ZIP filename follows version-date-object naming convention', (()=>{const source=js.match(/function v223BackupFileName\(version, createdAt, objectType = 'object'\) \{[\s\S]*?\n\}/)?.[0];if(!source)return false;const make=new Function(`${source}; return v223BackupFileName;`)();return /^backup-cloud-in-v2\.2\.4-\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}-object\.zip$/.test(make('2.2.4','2026-12-06T03:04:05+07:00','object'));})());
 check('local export and cloud backup downloads both use the readable archive filename', js.includes("v223BackupFileName(result.data.appVersion,result.data.createdAt,'object')") && js.includes("triggerDownload(data,v223BackupFileName(version,createdAt,'object'))"));
+
+
+check('Backup row actions are forced into one horizontal flex rail despite the legacy generic grid selector', css.includes('.v20-backup-row>.v222-backup-actions{display:flex!important') && css.includes('flex-direction:row') && css.includes('flex-basis:30px'));
+check('Topbar controls live inside a horizontally scrollable viewport with invisible scrollbars', html.includes('id="topbarActionsViewport"') && css.includes('.topbar-actions-viewport{flex:1 1 auto;width:1px') && css.includes('overflow-x:auto') && css.includes('scrollbar-width:none') && css.includes('::-webkit-scrollbar{display:none'));
+check('Topbar can be scrolled horizontally by touch/trackpad and vertical mouse wheel', js.includes("document.getElementById('topbarActionsViewport')") && js.includes('topbarViewport.scrollLeft += event.deltaY') && js.includes("{passive:false}"));
+check('Restore chooses actual manifest bucket for media and verifies the destination SHA-256 before metadata insert', js.includes('const manifestBucket=String(found.bucket||item.bucket)') && js.includes('const stored=await v224StoreRestoreObject') && js.includes('await storage.download(path)') && js.includes('hash objek tidak cocok') && js.includes('mediaPrepared.push(restored)'));
+check('Backup probes both supported media buckets and writes the bucket that actually returned the object', js.includes('for(const candidateBucket of candidates)') && js.includes('actualBucket=candidateBucket') && js.includes('bucket:actualBucket,path:item.path'));
+check('Gallery signed URLs retry the sibling bucket when a stored bucket label is stale', js.includes('async function v223CreateMediaSignedUrl') && js.includes('for (const bucket of v223PhotoBucketCandidates(row))') && js.includes('row.bucket_id = actualBucket'));
+check('Delete All attempts cleanup in both supported media buckets to prevent orphaned files', js.includes('for(const bucket of v223PhotoBucketCandidates(row))'));
+check('Restore validates the manifest before iterating its entries and never inserts missing media metadata', js.includes("if(!Array.isArray(manifest))throw new Error('Manifest objek backup tidak valid.')") && js.includes("if(!archived){skipped++;if(item.kind==='photo')missing++;continue;"));
+check('Local restore asks for confirmation before the progress-only locked modal begins', js.includes("if(!options.confirmed){const ok=await confirmDialog") && js.includes("setProgressDialog('Memulihkan backup'"));
+check('Cloud restore confirms first, then presents a locked restore progress checklist', js.includes("const ok=await confirmDialog('Pulihkan backup cloud?'") && js.includes("setProgressDialog('Memulihkan backup cloud'"));
+check('Progress modal has operation-specific checklist stages with checked, active, and failed states', js.includes('CLOUDIN_PROGRESS_PROFILES') && js.includes('renderProgressSteps(success,failed)') && js.includes('progress-step is-${status}') && css.includes('.progress-step.is-done') && css.includes('.progress-step.is-error'));
+check('Confirmation modal remains normally closable via close button, cancel, backdrop, and Escape', js.includes('action === "confirm-cancel"') && js.includes('event.target.matches?.("[data-modal-backdrop]")') && js.includes('if (event.key === "Escape")') && js.includes('clearModal(true)'));
+check('App version and service-worker cache are bumped to v2.2.4 / v32', JSON.parse(read('package.json')).version==='2.2.4' && read('sw.js').includes('cloudin-shell-v32') && html.includes('app.js?v=2.2.4'));
+
+// v2.2.4 restore hardening: old/restored paths preserve their verified bucket, and
+// a stale manifest bucket falls back to the sibling media bucket before metadata is saved.
+check('restore-generated media paths preserve their explicit verified bucket', (()=>{const source=js.match(/function v223PhotoBucket\(row = \{\}\) \{[\s\S]*?\n\}/)?.[0];if(!source)return false;const resolve=new Function(`${source}; return v223PhotoBucket;`)();return resolve({bucket_id:'cloud-photos',object_path:'u/restored-duplicates/backup/a.jpg'})==='cloud-photos'&&resolve({bucket_id:'cloud-media',object_path:'u/restored-attachments/backup/a.jpg'})==='cloud-media';})());
+check('restore object helper verifies SHA-256 and signed URL access while trying both media buckets', js.includes('async function v224StoreRestoreObject') && js.includes('const signed=await storage.createSignedUrl(path,1800)') && js.includes("const candidates=media?[...new Set([bucket,'cloud-media','cloud-photos'])]:[bucket]"));
+check('restored photo metadata updates colliding IDs and is read back to verify the exact object path and bucket', js.includes("from('photos').upsert(batch,{onConflict:'id'})") && js.includes("select('id,object_path,bucket_id').in('id',ids)") && js.includes('Metadata foto'));
+check('backup restore verifies the archive content hash before uploading any object', js.includes('const archiveHash=await v22DigestBlob(blob)') && js.includes('archiveHash!==found.sha256'));
+check('archive restore progress checklist is selected before the generic restore profile', js.indexOf('{match:/memulihkan arsip|arsip dikembalikan/i') < js.indexOf('{match:/pulih|restore|memulihkan/i'));
+check('empty-trash and archive-restore operations expose explicit real-work progress stages', js.includes('setProgressStage(0,"Mengumpulkan catatan, album, foto/video') && js.includes('setProgressStage(2,"Status arsip diperbarui. Memuat ulang catatan') && js.includes("setProgressStage(2,'File ZIP terhapus. Menghapus catatan riwayat backup...'") );
+
+// Execute the pure Storage restore helper against a small mocked Storage API to prove fallback.
+{
+  const helperSource = js.match(/async function v224StoreRestoreObject\(\{bucket,path,blob,sha256,contentType,media=false\}\)\{[\s\S]*?\n\}/)?.[0];
+  assert.ok(helperSource, 'Storage restore helper source is available for the unit simulation');
+  const payload = new Blob(['photo-payload'], {type:'image/jpeg'});
+  const objects = new Map();
+  const calls = [];
+  const fakeState = {supabase:{storage:{from(bucket){return {
+    async download(path){calls.push(`download:${bucket}`);const data=objects.get(`${bucket}:${path}`);return data?{data,error:null}:{data:null,error:{message:'not found'}};},
+    async upload(path,blob){calls.push(`upload:${bucket}`);if(bucket==='cloud-media')return {error:{message:'simulated stale-bucket write denial'}};objects.set(`${bucket}:${path}`,blob);return {error:null};},
+    async createSignedUrl(path){calls.push(`sign:${bucket}`);return objects.has(`${bucket}:${path}`)?{data:{signedUrl:`signed://${bucket}/${path}`},error:null}:{data:null,error:{message:'not found'}};},
+    async remove(paths){for(const path of paths)objects.delete(`${bucket}:${path}`);return {error:null};}
+  };}}}};
+  const test = new Function('state','v22DigestBlob', `${helperSource}\nreturn v224StoreRestoreObject;`)(fakeState, async blob=>await blob.text());
+  const result = await test({bucket:'cloud-media',path:'owner/photos/test.jpg',blob:payload,sha256:'photo-payload',contentType:'image/jpeg',media:true});
+  assert.equal(result.bucket,'cloud-photos');
+  assert.equal(result.uploaded,true);
+  assert.ok(calls.includes('upload:cloud-media') && calls.includes('upload:cloud-photos') && calls.includes('sign:cloud-photos'));
+  checks.push('runtime simulation: stale media bucket falls back, stores bytes, verifies hash and signs the restored photo');
+}
 
 console.log(`Cloud-in checks passed: ${checks.length}`);
 for (const item of checks) console.log(`  ✓ ${item}`);
