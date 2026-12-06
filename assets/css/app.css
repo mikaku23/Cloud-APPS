@@ -2022,7 +2022,7 @@ button.v226-chart-legend-item{cursor:pointer}
 /* v2.2.10: make chart fetch state visible without suggesting the data is already synced. */
 .v226-chart-foot [data-v226-chart-status].is-loading{color:var(--accent,#4d9fe6)}
 
-/* Cloud-in v3.0.0 — consistent dashboard analytics */
+/* Cloud-in v3.0.1 — consistent dashboard analytics */
 .v300-dashboard-analytics .v300-summary-chip{min-height:70px;align-content:center}
 .v300-dashboard-analytics .v300-summary-chip>span{color:var(--muted2);font-size:8px;font-weight:650;line-height:1.35}
 .v300-dashboard-analytics .v226-chart-summary{grid-template-columns:repeat(5,minmax(0,1fr));}
