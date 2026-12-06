@@ -1,7 +1,20 @@
-# Cloud-in v2.2.10 — Test Report
+# Cloud-in v3.0.0 — Test Report
 
-Release verification includes JavaScript syntax checks, 384+ automated source/runtime assertions, package/asset/Service Worker version alignment, backup compatibility, navigation/session behavior, Dashboard-first startup, bounded background hydration, per-source chart deadlines, AbortSignal propagation for paginated reads, chart request coalescing, analytics aggregation, cache compatibility, and ZIP integrity.
+## Automated checks
 
-A Chromium browser smoke test used a simulated Supabase client in three modes: never-resolving requests, immediate request errors, and successful empty responses. The app shell and Dashboard appeared in about 0.4–0.6 seconds in that harness; the dashboard loading placeholder disappeared, and no uncaught browser page errors occurred. For stalled requests, the chart marked the six data sources as timed out after 12 seconds without blocking the Dashboard.
+- `npm run check:syntax` — passed for the main app, analytics module, config, and API functions.
+- `npm run check` — passed **373 source/feature checks** plus the Dashboard v3.0 analytics test suite.
+- Dashboard analytics suite — passed **57 assertions**, including real execution of `v300RenderSvgPlot()` against synthetic data. The renderer emitted five separate SVG series groups and preserved all five drill-down identities.
+- Analytics fixtures cover media (photo/video/encrypted), notes, cloud/local backups, transactions, archive/trash/restore/permanent deletion, cloud-confirmed storage snapshots, weekly Sun–Sat buckets, hourly/yearly aggregation, and source-specific offline fallback.
+- Delete All fixture confirms application activity resets while preserved backup records remain countable.
+- ZIP integrity and a second test run after extraction are required release gates.
 
-The browser test uses a simulated backend, not the owner's live Supabase project. It does not verify live RLS policies, real media access, Vercel environment variables, or a physical mobile PWA. Those production checks remain necessary after deployment.
+## Dashboard v3.0 metric rules
+
+The main overview has exactly five event-count lines: Media, Notes, Backup, Archive/Trash, and Transactions. They share the same calendar buckets and one common logarithmic count mapping; the same raw count always maps to the same Y coordinate on every line. Summary cards, legends, and tooltips retain actual integer counts. The storage remaining percentage is separate and never mixed with item counts.
+
+The SVG renderer draws zero/low-volume series before active/high-volume series, and uses separate dash patterns and marker shapes. Source row counts are surfaced in the Dashboard status so an empty range can be distinguished from a failed query.
+
+## Test boundary
+
+The analytics and renderer tests use synthetic fixtures, not the owner's live Supabase data. They verify source-level logic, query grouping, aggregation, and SVG generation, but do not prove that production RLS, live rows, Storage access, Vercel deployment settings, or a physical-device PWA are correct. Verify the live source counters after deployment; a legitimately empty category should remain at zero rather than receive fabricated values.
