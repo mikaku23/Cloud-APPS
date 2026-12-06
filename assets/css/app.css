@@ -2019,3 +2019,5 @@ button.v226-chart-legend-item{cursor:pointer}
 
 /* v2.2.8 trend hit targets use SVG stroke pointer-events for easier mobile drill-down. */
 .v226-chart-hit-target{pointer-events:stroke;cursor:pointer}
+/* v2.2.10: make chart fetch state visible without suggesting the data is already synced. */
+.v226-chart-foot [data-v226-chart-status].is-loading{color:var(--accent,#4d9fe6)}

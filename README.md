@@ -1,9 +1,9 @@
-# Cloud-in v2.2.8
+# Cloud-in v2.2.10
 
 Cloud-in is a private personal cloud PWA with notes, photos/videos, encrypted Private Vault, storage tools, backup/restore, finance, offline sync, and Dashboard analytics.
 
-## Upgrade v2.2.8
+## Upgrade v2.2.10
 
-This release improves Dashboard trend aggregation, isolates data-source failures, and synchronizes trend-line drill-down with the `Detail grafik` selector. The initial mode after a full reload is the five-line overview; chart points show cumulative totals through each calendar bucket.
+This release fixes slow/stalled Dashboard startup by showing the signed-in workspace before non-critical cloud hydration finishes. Data modules continue loading in the background with individual deadlines. Chart data sources are isolated, time-bounded, and report pending/partial/failure states accurately.
 
-Replace repository files with this folder, push to GitHub, and redeploy on Vercel. See `docs/UPGRADE-v2.2.8.md` for post-deploy chart checks.
+Replace repository files with this folder, push to GitHub, and redeploy on Vercel. See `docs/UPGRADE-v2.2.10.md` for post-deploy checks.

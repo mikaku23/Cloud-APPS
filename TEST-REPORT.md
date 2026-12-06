@@ -1,5 +1,7 @@
-# Cloud-in v2.2.8 — Test Report
+# Cloud-in v2.2.10 — Test Report
 
-The release verification covers JavaScript syntax, package and PWA version alignment, backup compatibility, dashboard source loading, cumulative chart aggregation, per-source failure isolation, five-line overview, synchronized chart drill-down, date ranges, offline snapshot handling, and ZIP integrity.
+Release verification includes JavaScript syntax checks, 384+ automated source/runtime assertions, package/asset/Service Worker version alignment, backup compatibility, navigation/session behavior, Dashboard-first startup, bounded background hydration, per-source chart deadlines, AbortSignal propagation for paginated reads, chart request coalescing, analytics aggregation, cache compatibility, and ZIP integrity.
 
-The automated suite is a local source/runtime simulation. It does not connect to the owner's live Supabase project, Vercel deployment, or a physical mobile browser. Those production checks are listed in `docs/UPGRADE-v2.2.8.md`.
+A Chromium browser smoke test used a simulated Supabase client in three modes: never-resolving requests, immediate request errors, and successful empty responses. The app shell and Dashboard appeared in about 0.4–0.6 seconds in that harness; the dashboard loading placeholder disappeared, and no uncaught browser page errors occurred. For stalled requests, the chart marked the six data sources as timed out after 12 seconds without blocking the Dashboard.
+
+The browser test uses a simulated backend, not the owner's live Supabase project. It does not verify live RLS policies, real media access, Vercel environment variables, or a physical mobile PWA. Those production checks remain necessary after deployment.
