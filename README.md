@@ -1,14 +1,9 @@
-# Cloud-in v2.2.7
+# Cloud-in v2.2.8
 
-Cloud-in is a personal cloud PWA built with HTML/CSS/JavaScript, Supabase, Vercel and OpenRouter.
+Cloud-in is a private personal cloud PWA with notes, photos/videos, encrypted Private Vault, storage tools, backup/restore, finance, offline sync, and Dashboard analytics.
 
-## Upgrade v2.2.7
-- Last-view restoration is preserved for refresh/reopen within 10 minutes; an idle period longer than 10 minutes and explicit logout return the next login to Dashboard.
-- Dashboard now has a futuristic Liquid Glass hero and analytics chart with five grouped overview lines and interactive detail views.
-- Calendar filters are Asia/Jakarta based. Weekly ranges follow Sunday–Saturday; month and year use calendar boundaries.
-- Chart snapshots only include cloud-confirmed data. Offline edits stay out of the graph until sync succeeds; the last synced chart remains visible offline.
-- Private Vault is counted without reading private content. Delete All clears app-data trends while preserving cloud-backup history and objects.
-- No SQL migration or environment variable update is required.
+## Upgrade v2.2.8
 
-## Deploy
-Replace repository files with this folder, push to GitHub, and redeploy on Vercel. See `docs/UPGRADE-v2.2.7.md` for the route and dashboard verification steps.
+This release improves Dashboard trend aggregation, isolates data-source failures, and synchronizes trend-line drill-down with the `Detail grafik` selector. The initial mode after a full reload is the five-line overview; chart points show cumulative totals through each calendar bucket.
+
+Replace repository files with this folder, push to GitHub, and redeploy on Vercel. See `docs/UPGRADE-v2.2.8.md` for post-deploy chart checks.

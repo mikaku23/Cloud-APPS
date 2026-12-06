@@ -2011,8 +2011,11 @@ button.v226-chart-legend-item{cursor:pointer}
 @media(max-width:360px){.v226-hero-visual{flex-basis:70px;width:70px;margin-right:-12px;transform:scale(.62)}.v226-hero-copy h1{font-size:24px}.v226-period-tabs button{min-width:0;padding-inline:6px;font-size:8px}.v226-chart-date-nav>button{width:27px;height:27px;flex-basis:27px}}
 @media(prefers-reduced-motion:reduce){.v226-hero-ring,.v226-chart-line{animation:none!important;stroke-dashoffset:0!important}}
 
-/* v2.2.7 chart index line drill-down */
+/* v2.2.8 chart index line drill-down retains the v2.2.7 interaction. */
 .v226-chart-series-group.is-drillable{cursor:pointer;outline:none}.v226-chart-series-group.is-drillable:focus-visible .v226-chart-line{stroke-width:5;filter:drop-shadow(0 0 5px currentColor)}
 
-/* v2.2.7 synchronized chart selection */
+/* v2.2.8 shared chart selection and detail controls. */
 .v226-chart-mode-wrap>small{color:var(--blue);font-size:8px;font-weight:800;letter-spacing:0;text-transform:none;line-height:1.35}.v226-chart-series-group.is-drillable:hover .v226-chart-line{stroke-width:4.5;filter:drop-shadow(0 0 5px currentColor)}
+
+/* v2.2.8 trend hit targets use SVG stroke pointer-events for easier mobile drill-down. */
+.v226-chart-hit-target{pointer-events:stroke;cursor:pointer}
