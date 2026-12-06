@@ -1,18 +1,14 @@
-# Cloud-in v2.2.5 — Test Report
+# Cloud-in v2.2.6 — Test Report
 
-Local checks run with `npm run check:syntax` and `npm run check`.
+**Result: 345/345 automated smoke checks passed** in the final source validation and fresh ZIP extraction validation. Commands: `npm run check:syntax` and `npm run check`.
 
-**Result: 322/322 automated smoke checks passed.**
+The v2.2.6 checks cover:
+- Idle-aware route restoration: refresh preserves the permitted previous route within 10 minutes; expired activity or explicit logout directs the next entry to Dashboard.
+- Five grouped Dashboard trend lines and all requested drill-down line counts.
+- Calendar period buckets in `Asia/Jakarta`, including Sunday–Saturday weeks.
+- Mixed-unit overview normalization and actual count/byte/Rupiah units in detailed views.
+- Vault analytics without reading private filenames or decrypted payloads, including the timestamp when an existing media item is moved into Enkripsi.
+- Cloud-confirmed chart snapshots, offline snapshot display, and refresh after successful synchronization/reconnection.
+- Backup retention after Delete All and the inherited v2.2.5 application smoke checks.
 
-The v2.2.5 checks cover right-edge alignment when the topbar actions fit, intrinsic-width overflow when they do not, removal of the mobile left-alignment override, and keyboard navigation of the horizontal action rail. The inherited v2.2.4 checks continue to cover media restore verification, backup management, process dialogs, and the other application flows.
-
-Validated locally for this build:
-- The topbar action viewport expands into the remaining navbar width instead of shrinking to its content width.
-- The action group is right-aligned when it fits; a wider group remains one unwrapped row and can scroll horizontally inside the card.
-- Mobile CSS preserves right alignment rather than forcing the controls to the left.
-- Keyboard Arrow Left/Right and Home/End keys scroll the action rail when its viewport is focused.
-- The v2.2.4 Backup Center, media restore, and operation-progress behavior remains in the release source.
-- Versioned app assets and Service Worker cache identify v2.2.5 / `cloudin-shell-v33`.
-- ZIP integrity and a fresh extraction are checked before delivery.
-
-**Not covered by local tests:** live browser rendering on every device, physical touch gestures, live restore against the owner's Supabase Storage/database, and the deployed Vercel PWA. These should be visually validated after deployment.
+**Not covered by local tests:** live browser rendering on every device, physical touch behavior, live Supabase Auth/RLS/Storage access, actual data restore on the owner's Supabase project, and the deployed Vercel PWA. Those require validation in the deployed environment.

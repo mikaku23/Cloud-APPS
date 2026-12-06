@@ -1509,7 +1509,7 @@ function v223BackupFileName(version, createdAt, objectType = 'object') {
   const date = Number.isNaN(parsed.getTime()) ? new Date() : parsed;
   const pad = (value) => String(value).padStart(2, '0');
   const stamp = `${date.getFullYear()}-${pad(date.getMonth()+1)}-${pad(date.getDate())}_${pad(date.getHours())}-${pad(date.getMinutes())}-${pad(date.getSeconds())}`;
-  const safeVersion = String(version || '2.2.5').replace(/[^0-9A-Za-z.-]/g, '-') || '2.2.5';
+  const safeVersion = String(version || '2.2.6').replace(/[^0-9A-Za-z.-]/g, '-') || '2.2.6';
   const safeType = String(objectType || 'object').replace(/[^0-9A-Za-z_-]/g, '-') || 'object';
   return `backup-cloud-in-v${safeVersion}-${stamp}-${safeType}.zip`;
 }
@@ -5764,7 +5764,7 @@ async function v22CollectBackupData(){
     noteQueue:offlineNoteQueue.filter(x=>x.note?.owner_id===state.user.id),
     conflicts:offlineConflicts.filter(x=>x.note?.owner_id===state.user.id)
   };
-  return {format:'cloudin-backup',version:3,formatVersion:3,schemaVersion:22,backupId:crypto.randomUUID(),createdAt:v20NowIso(),ownerId:state.user.id,appVersion:'2.2.5',tables,localOffline};
+  return {format:'cloudin-backup',version:3,formatVersion:3,schemaVersion:22,backupId:crypto.randomUUID(),createdAt:v20NowIso(),ownerId:state.user.id,appVersion:'2.2.6',tables,localOffline};
 }
 async function v22BuildBackupZip(onProgress=()=>{}){
   if(!navigator.onLine)throw new Error('Backup lengkap memerlukan koneksi internet. Hubungkan perangkat terlebih dahulu.');
@@ -5797,7 +5797,7 @@ async function v22BuildBackupZip(onProgress=()=>{}){
     }else manifest.push({bucket:item.bucket,path:item.path,kind:item.kind,missing:true,error:String(lastError?.message||'Objek tidak ditemukan pada bucket media yang didukung.')});
     done++;onProgress(items.length?done/items.length:1,done,items.length);
   }
-  const preferences={theme:localStorage.getItem('cloudin-theme'),language:localStorage.getItem('cloudin-language'),deviceMode:localStorage.getItem('cloudin-device'),dashboardWidgets:localStorage.getItem('cloudin-dashboard-widgets'),lastBackupVersion:'2.2.5'};
+  const preferences={theme:localStorage.getItem('cloudin-theme'),language:localStorage.getItem('cloudin-language'),deviceMode:localStorage.getItem('cloudin-device'),dashboardWidgets:localStorage.getItem('cloudin-dashboard-widgets'),lastBackupVersion:'2.2.6'};
   data.manifestVersion=1;data.objectManifestPath='objects-manifest.json';data.preferencesPath='preferences.json';
   zip.file('preferences.json',JSON.stringify(preferences,null,2));
   zip.file('objects-manifest.json',JSON.stringify(manifest,null,2));
@@ -5810,7 +5810,7 @@ async function v22BuildBackupZip(onProgress=()=>{}){
 }
 async function v22ExportBackup(){
   if(state.v20BackupBusy)return;state.v20BackupBusy=true;
-  try{setProgressDialog('Menyiapkan backup v2.2.5','Mengumpulkan data dan file cloud...','Media dan Private Vault disalin apa adanya; isi Vault tidak didekripsi.');const result=await v22BuildBackupZip((p,d,t)=>updateProgressDialog(Math.round(p*100),'Membuat backup lengkap',`${d}/${t} objek diproses.`,false));triggerDownload(result.blob,v223BackupFileName(result.data.appVersion,result.data.createdAt,'object'));localStorage.setItem('cloudin-last-backup-version',result.data.appVersion);updateProgressDialog(100,'Backup berhasil dibuat',`${Object.values(result.data.tables).reduce((n,a)=>n+(a?.length||0),0)} record · ${result.manifest.filter(x=>!x.missing).length} objek tersalin · ${result.manifest.filter(x=>x.missing).length} objek tidak tersedia.`,true);await v20LogActivity('backup.export','backup',result.data.backupId,'Backup ZIP v2.2.5 diekspor',{bytes:result.blob.size,appVersion:result.data.appVersion});}
+  try{setProgressDialog('Menyiapkan backup v2.2.6','Mengumpulkan data dan file cloud...','Media dan Private Vault disalin apa adanya; isi Vault tidak didekripsi.');const result=await v22BuildBackupZip((p,d,t)=>updateProgressDialog(Math.round(p*100),'Membuat backup lengkap',`${d}/${t} objek diproses.`,false));triggerDownload(result.blob,v223BackupFileName(result.data.appVersion,result.data.createdAt,'object'));localStorage.setItem('cloudin-last-backup-version',result.data.appVersion);updateProgressDialog(100,'Backup berhasil dibuat',`${Object.values(result.data.tables).reduce((n,a)=>n+(a?.length||0),0)} record · ${result.manifest.filter(x=>!x.missing).length} objek tersalin · ${result.manifest.filter(x=>x.missing).length} objek tidak tersedia.`,true);await v20LogActivity('backup.export','backup',result.data.backupId,'Backup ZIP v2.2.6 diekspor',{bytes:result.blob.size,appVersion:result.data.appVersion});}
   catch(error){updateProgressDialog(100,'Backup gagal',error.message||'Terjadi kesalahan.',false,true);}
   finally{state.v20BackupBusy=false;}
 }
@@ -5850,7 +5850,7 @@ async function v22UploadCloudBackup(){
     await v22TusUpload('cloud-backups',path,result.blob,p=>updateProgressDialog(55+Math.round(p*38),'Mengunggah backup cloud',`${Math.round(p*100)}% · ${humanSize(result.blob.size)}`,false));uploadedPath=path;
     const metadata={id:result.data.backupId,owner_id:state.user.id,object_path:path,size_bytes:result.blob.size,record_count:Object.values(result.data.tables).reduce((n,a)=>n+(a?.length||0),0),created_at:result.data.createdAt,app_version:result.data.appVersion,format_version:3,schema_version:22,object_count:result.manifest.filter(x=>!x.missing).length,missing_object_count:result.manifest.filter(x=>x.missing).length,status:result.manifest.some(x=>x.missing)?'partial':'ready',metadata:{createdAt:result.data.createdAt,format:'cloudin-backup'}};
     const {error:logError}=await state.supabase.from('cloudin_backups').insert(metadata);if(logError)throw new Error(`File sudah terunggah tetapi catatan backup gagal disimpan: ${logError.message}`);
-    localStorage.setItem('cloudin-last-backup-version',result.data.appVersion);updateProgressDialog(100,'Backup cloud berhasil',`${result.data.appVersion} · ${humanSize(result.blob.size)} · ${metadata.object_count} objek.`,true);await v20LogActivity('backup.cloud','backup',path,'Backup cloud v2.2.5 dibuat',{bytes:result.blob.size,appVersion:result.data.appVersion});return true;
+    localStorage.setItem('cloudin-last-backup-version',result.data.appVersion);updateProgressDialog(100,'Backup cloud berhasil',`${result.data.appVersion} · ${humanSize(result.blob.size)} · ${metadata.object_count} objek.`,true);await v20LogActivity('backup.cloud','backup',path,'Backup cloud v2.2.6 dibuat',{bytes:result.blob.size,appVersion:result.data.appVersion});return true;
   }catch(error){if(uploadedPath){try{await state.supabase.storage.from('cloud-backups').remove([uploadedPath]);}catch{}}updateProgressDialog(100,'Backup cloud gagal',error.message||'Periksa koneksi dan migrasi v2.2.',false,true);return false;}
   finally{state.v20BackupBusy=false;}
 }
@@ -5963,7 +5963,7 @@ v20DownloadCloudBackup = async function(path) {
   const {data,error}=await state.supabase.storage.from('cloud-backups').download(path);
   if(error)return toast(error.message,'error');
   const meta=(state.v221CloudBackupRows||[]).find(row=>row.object_path===path);
-  const version=meta?.app_version||path.match(/cloud-in-v([0-9.]+)/i)?.[1]||'2.2.5';
+  const version=meta?.app_version||path.match(/cloud-in-v([0-9.]+)/i)?.[1]||'2.2.6';
   const createdAt=meta?.created_at||new Date().toISOString();
   triggerDownload(data,v223BackupFileName(version,createdAt,'object'));
 };
@@ -5977,7 +5977,7 @@ async function v221ReloadBackupCenter(){let history=[];if(navigator.onLine){cons
 v20OpenBackupCenter=async function(){
   state.v221BackupSelectMode=false;state.v221BackupSelected=new Set();
   try{await v221ReloadBackupCenter();}catch(error){toast(`Riwayat Backup gagal dimuat: ${error.message}`,'error');state.v221CloudBackupRows=[];}
-  setModal(`<div class="modal-head"><div><span class="eyebrow">BACKUP & RESTORE CENTER</span><h2>Pusat Backup</h2><p>Backup hanya berjalan saat kamu memulai tindakan dari menu ini.</p></div><button class="modal-close" data-action="close-modal">×</button></div><div class="modal-body v20-backup-center"><div class="v20-backup-info"><b>Backup lengkap · Cloud-in 2.2.5</b><p>Catatan, lampiran, album, foto/video, ciphertext Private Vault, pengaturan Vault terenkripsi, keuangan, aktivitas, antrean offline, dan preferensi.</p><small>Restore menggunakan merge non-destruktif. Backup cloud tidak ikut terhapus saat Hapus Semua Data.</small></div><button class="primary-button liquid" data-action="v20-backup-export">${iconMarkup('download')} Unduh Backup ZIP</button><button class="secondary-button liquid" data-action="v20-backup-cloud">${iconMarkup('cloud')} Simpan Backup ke Cloud</button><label class="secondary-button liquid v20-file-label">${iconMarkup('upload')} Pulihkan dari ZIP<input id="v20RestoreInput" type="file" accept=".zip,application/zip" hidden></label><div class="v20-cloud-backups"><div class="v221-backup-head"><h3>Backup cloud terbaru</h3><button class="secondary-button liquid" data-action="v221-backup-toggle-select">${iconMarkup('checkSquare')} ${state.v221BackupSelectMode?'Selesai':'Pilih'}</button></div><div class="v221-backup-list">${v221RenderCloudBackupRows()}</div><div id="v221BackupSelection" class="v221-backup-selection ${state.v221BackupSelectMode?'':'is-hidden'}"></div></div><p class="settings-help">Backup cloud disimpan privat. Hapus backup hanya menghapus arsip yang dipilih, bukan data aplikasi aktif.</p></div>`,'v20-backup-modal');
+  setModal(`<div class="modal-head"><div><span class="eyebrow">BACKUP & RESTORE CENTER</span><h2>Pusat Backup</h2><p>Backup hanya berjalan saat kamu memulai tindakan dari menu ini.</p></div><button class="modal-close" data-action="close-modal">×</button></div><div class="modal-body v20-backup-center"><div class="v20-backup-info"><b>Backup lengkap · Cloud-in 2.2.6</b><p>Catatan, lampiran, album, foto/video, ciphertext Private Vault, pengaturan Vault terenkripsi, keuangan, aktivitas, antrean offline, dan preferensi.</p><small>Restore menggunakan merge non-destruktif. Backup cloud tidak ikut terhapus saat Hapus Semua Data.</small></div><button class="primary-button liquid" data-action="v20-backup-export">${iconMarkup('download')} Unduh Backup ZIP</button><button class="secondary-button liquid" data-action="v20-backup-cloud">${iconMarkup('cloud')} Simpan Backup ke Cloud</button><label class="secondary-button liquid v20-file-label">${iconMarkup('upload')} Pulihkan dari ZIP<input id="v20RestoreInput" type="file" accept=".zip,application/zip" hidden></label><div class="v20-cloud-backups"><div class="v221-backup-head"><h3>Backup cloud terbaru</h3><button class="secondary-button liquid" data-action="v221-backup-toggle-select">${iconMarkup('checkSquare')} ${state.v221BackupSelectMode?'Selesai':'Pilih'}</button></div><div class="v221-backup-list">${v221RenderCloudBackupRows()}</div><div id="v221BackupSelection" class="v221-backup-selection ${state.v221BackupSelectMode?'':'is-hidden'}"></div></div><p class="settings-help">Backup cloud disimpan privat. Hapus backup hanya menghapus arsip yang dipilih, bukan data aplikasi aktif.</p></div>`,'v20-backup-modal');
   $('#v20RestoreInput')?.addEventListener('change',event=>{const file=event.target.files?.[0];if(file)void v22RestoreBackupFile(file);});
 };
 function v221BackupSelectionRefresh(){const list=$('.v221-backup-list');if(list)list.innerHTML=v221RenderCloudBackupRows();const host=$('#v221BackupSelection');if(host){const count=state.v221BackupSelected.size;host.classList.toggle('is-hidden',!state.v221BackupSelectMode);host.innerHTML=state.v221BackupSelectMode?`<span><b>${count} backup dipilih</b><small>Pilih arsip yang ingin dihapus.</small></span><button class="secondary-button liquid" data-action="v221-backup-cancel-select">Batal</button><button class="danger-button liquid" data-action="v221-backup-delete-selected" ${count?'':'disabled'}>${iconMarkup('trash')} Hapus pilihan</button>`:'';hydrateIcons(host);}}
@@ -6230,7 +6230,7 @@ renderSettings=function(){
   const offline=document.createElement('section');offline.className='settings-card glass-panel';offline.id='v22OfflineCard';offline.innerHTML=`<div class="settings-card-title">${iconMarkup('wifi')}<div><strong>Mode Offline & Smart Sync</strong><small>Antrean lokal dan status sinkronisasi</small></div></div><div class="settings-row"><span>Koneksi</span><span class="connection-state ${navigator.onLine?'good':'warning'}">${navigator.onLine?'Online':'Offline'}</span></div><div class="settings-row"><span>Antrean tertunda</span><b id="v22OfflineQueueCount">Memeriksa...</b></div><p class="settings-help">Teks catatan, lampiran, upload foto/video baru, upload Private Vault yang dienkripsi sebelum disimpan lokal, dan transaksi umum dapat masuk antrean. Saat kembali online, antrean dikirim satu per satu. Pengeditan media cloud yang sudah ada, transaksi kompleks, dan operasi remote tetap memerlukan internet.</p><button class="secondary-button liquid" data-action="v20-sync-now" ${navigator.onLine?'':'disabled'}>Sinkronkan sekarang</button><button class="secondary-button liquid" data-action="v20-sync-conflicts">Tinjau konflik catatan</button>`;
   const devices=document.createElement('section');devices.className='settings-card glass-panel';devices.id='v22DevicesSettingsCard';devices.innerHTML=`<div class="settings-card-title">${iconMarkup('monitorSmartphone')}<div><strong>Perangkat & Aktivitas</strong><small>Riwayat browser, MFA, dan aktivitas akun</small></div></div><p class="settings-help">Daftar perangkat mencatat browser yang pernah login dan waktu terakhir terlihat; ini bukan daftar sesi aktif yang dapat dicabut satu per satu. MFA TOTP tersedia melalui Supabase Auth. Logout global dapat mengakhiri seluruh sesi. Passkey dan pencabutan sesi individual belum tersedia.</p><button class="secondary-button liquid" data-action="v20-security-open">Buka Security Center</button>`;
   const restored=localStorage.getItem('cloudin-last-restored-app-version')||'Belum ada';
-  const version=document.createElement('section');version.className='settings-card glass-panel';version.id='v22VersionCard';version.innerHTML=`<div class="settings-card-title">${iconMarkup('info')}<div><strong>Versi aplikasi</strong><small>Versi saat ini dan asal pemulihan terakhir</small></div></div><div class="settings-row"><span>Versi Cloud-in saat ini</span><b>2.2.5</b></div><div class="settings-row"><span>Versi backup terakhir dipulihkan</span><b>${escapeHTML(restored)}</b></div><div class="settings-row"><span>Backup terakhir dibuat</span><b>${escapeHTML(localStorage.getItem('cloudin-last-backup-version')||'Belum ada')}</b></div>`;
+  const version=document.createElement('section');version.className='settings-card glass-panel';version.id='v22VersionCard';version.innerHTML=`<div class="settings-card-title">${iconMarkup('info')}<div><strong>Versi aplikasi</strong><small>Versi saat ini dan asal pemulihan terakhir</small></div></div><div class="settings-row"><span>Versi Cloud-in saat ini</span><b>2.2.6</b></div><div class="settings-row"><span>Versi backup terakhir dipulihkan</span><b>${escapeHTML(restored)}</b></div><div class="settings-row"><span>Backup terakhir dibuat</span><b>${escapeHTML(localStorage.getItem('cloudin-last-backup-version')||'Belum ada')}</b></div>`;
   const help=document.createElement('section');help.className='settings-card glass-panel';help.id='v22HelpCard';help.innerHTML=`<div class="settings-card-title">${iconMarkup('bookOpen')}<div><strong>Petunjuk</strong><small>Pusat panduan seluruh fitur Cloud-in</small></div></div><p class="settings-help">Cari panduan berdasarkan menu dan fungsi. Pertanyaan bisa diteruskan ke Asisten AI dengan konteks aplikasi.</p><button class="secondary-button liquid" data-action="v22-help-open">Buka Petunjuk</button>`;
   grid.append(backup,history,offline,devices,version,help);
   if(account)grid.append(account);if(danger)grid.append(danger);
@@ -6292,3 +6292,615 @@ topbarActionsViewport?.addEventListener('keydown', event => {
   event.preventDefault();
   topbarActionsViewport.scrollTo({left:next,behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
 });
+
+/* ============================== CLOUD-IN v2.2.6 ==============================
+   Idle-aware route restoration and synchronized Dashboard trend analytics.
+   Charts read only cloud-confirmed rows; offline edits are excluded until sync.
+============================================================================= */
+Object.assign(state, {
+  v226ChartData: null,
+  v226ChartMode: localStorage.getItem('cloudin-chart-mode-v226') || 'overview',
+  v226ChartPeriod: localStorage.getItem('cloudin-chart-period-v226') || 'week',
+  v226ChartAnchor: dateKeyFromDate(new Date()),
+  v226ChartFetchSeq: 0,
+  v226ChartRefreshing: false,
+  v226ChartOffline: !navigator.onLine,
+  v226ChartConnectionIssue: false
+});
+
+const V226_IDLE_LIMIT_MS = 10 * 60 * 1000;
+const V226_CHART_MODES = new Set(['overview','media','notes','storage','archive-trash','finance']);
+const V226_CHART_PERIODS = new Set(['day','week','month','year']);
+const V226_SERIES_KEYS = ['photo','video','encrypted','notes','storage','backup','archive','trash','income','expense'];
+
+function v226ShouldRestorePreviousView(lastSeenAt, nowAt, forceDashboard = false) {
+  const last = Number(lastSeenAt);
+  const now = Number(nowAt);
+  return !forceDashboard && Number.isFinite(last) && last > 0 && Number.isFinite(now) && now >= last && (now - last) <= V226_IDLE_LIMIT_MS;
+}
+
+function v226DateKeyParts(key) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(key || '').slice(0,10));
+  if (!match) return null;
+  return {year:Number(match[1]),month:Number(match[2]),day:Number(match[3])};
+}
+function v226UtcDateKey(date) {
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth()+1).padStart(2,'0')}-${String(date.getUTCDate()).padStart(2,'0')}`;
+}
+function v226RangeBuckets(period, anchorDate) {
+  const mode = V226_CHART_PERIODS.has(period) ? period : 'week';
+  const parts = v226DateKeyParts(anchorDate) || v226DateKeyParts(dateKeyFromDate(new Date()));
+  const anchor = new Date(Date.UTC(parts.year,parts.month-1,parts.day));
+  let start = new Date(anchor);
+  const buckets = [];
+  const fmtMonth = new Intl.DateTimeFormat('id-ID',{month:'short',timeZone:'UTC'});
+  const fmtWeekday = new Intl.DateTimeFormat('id-ID',{weekday:'short',timeZone:'UTC'});
+  if (mode === 'day') {
+    const dayKey = v226UtcDateKey(start);
+    for (let hour=0; hour<24; hour++) buckets.push({key:`${dayKey}T${String(hour).padStart(2,'0')}`,label:`${String(hour).padStart(2,'0')}:00`});
+  } else if (mode === 'week') {
+    start.setUTCDate(start.getUTCDate()-start.getUTCDay());
+    for (let offset=0; offset<7; offset++) {
+      const date = new Date(start); date.setUTCDate(date.getUTCDate()+offset);
+      buckets.push({key:v226UtcDateKey(date),label:fmtWeekday.format(date).replace(/\.$/,'')});
+    }
+  } else if (mode === 'month') {
+    start = new Date(Date.UTC(parts.year,parts.month-1,1));
+    const count = new Date(Date.UTC(parts.year,parts.month,0)).getUTCDate();
+    for (let day=1; day<=count; day++) buckets.push({key:`${parts.year}-${String(parts.month).padStart(2,'0')}-${String(day).padStart(2,'0')}`,label:String(day)});
+  } else {
+    start = new Date(Date.UTC(parts.year,0,1));
+    for (let month=0; month<12; month++) {
+      const date = new Date(Date.UTC(parts.year,month,1));
+      buckets.push({key:`${parts.year}-${String(month+1).padStart(2,'0')}`,label:fmtMonth.format(date).replace(/\.$/,'')});
+    }
+  }
+  const startKey = mode==='day' ? v226UtcDateKey(start) : mode==='year' ? `${parts.year}-01-01` : buckets[0].key;
+  const lastBucket = buckets[buckets.length-1];
+  const endKey = mode==='day' ? `${v226UtcDateKey(start)}T23` : mode==='year' ? `${parts.year}-12` : lastBucket.key;
+  let title = '';
+  if (mode==='day') title = new Intl.DateTimeFormat('id-ID',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}).format(start);
+  else if (mode==='week') {
+    const first = new Date(`${buckets[0].key}T00:00:00Z`), last = new Date(`${buckets[6].key}T00:00:00Z`);
+    const firstText = new Intl.DateTimeFormat('id-ID',{day:'numeric',month:'short',timeZone:'UTC'}).format(first);
+    const lastText = new Intl.DateTimeFormat('id-ID',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}).format(last);
+    title = `${firstText} – ${lastText}`;
+  } else if (mode==='month') title = new Intl.DateTimeFormat('id-ID',{month:'long',year:'numeric',timeZone:'UTC'}).format(start);
+  else title = String(parts.year);
+  return {period:mode,buckets,startKey,endKey,title,anchorKey:v226UtcDateKey(anchor)};
+}
+function v226ShiftDateKey(anchorDate, period, amount) {
+  const parts = v226DateKeyParts(anchorDate) || v226DateKeyParts(dateKeyFromDate(new Date()));
+  const date = new Date(Date.UTC(parts.year,parts.month-1,parts.day));
+  if (period==='week') date.setUTCDate(date.getUTCDate()+7*amount);
+  else if (period==='month') {
+    const keepDay=date.getUTCDate(); date.setUTCDate(1); date.setUTCMonth(date.getUTCMonth()+amount);
+    date.setUTCDate(Math.min(keepDay,new Date(Date.UTC(date.getUTCFullYear(),date.getUTCMonth()+1,0)).getUTCDate()));
+  } else if (period==='year') {
+    const keepMonth=date.getUTCMonth(), keepDay=date.getUTCDate(); date.setUTCDate(1); date.setUTCFullYear(date.getUTCFullYear()+amount);
+    date.setUTCMonth(keepMonth); date.setUTCDate(Math.min(keepDay,new Date(Date.UTC(date.getUTCFullYear(),keepMonth+1,0)).getUTCDate()));
+  } else date.setUTCDate(date.getUTCDate()+amount);
+  return v226UtcDateKey(date);
+}
+function v226AggregateEvents(events, buckets, period) {
+  const values = new Map(buckets.map(bucket=>[bucket.key,0]));
+  for (const event of (Array.isArray(events)?events:[])) {
+    const key = Array.isArray(event) ? String(event[0]||'') : String(event?.key||'');
+    const value = Number(Array.isArray(event)?event[1]:event?.value);
+    if (!key || !Number.isFinite(value)) continue;
+    const day = key.slice(0,10);
+    const target = period==='day' ? key.slice(0,13) : period==='year' ? day.slice(0,7) : day;
+    if (values.has(target)) values.set(target,values.get(target)+value);
+  }
+  return buckets.map(bucket=>values.get(bucket.key)||0);
+}
+function v226NormalizeTrend(values) {
+  const max = Math.max(0,...values.map(value=>Number(value)||0));
+  if (!max) return values.map(()=>0);
+  return values.map(value=>Math.max(0,(Number(value)||0)/max*100));
+}
+function v226HourKey(value) {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Jakarta',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',hourCycle:'h23'}).formatToParts(date).map(part=>[part.type,part.value]));
+  return `${p.year}-${p.month}-${p.day}T${p.hour}`;
+}
+function v226BuildChartSeries(raw, ownerId) {
+  const maps = Object.fromEntries(V226_SERIES_KEYS.map(key=>[key,new Map()]));
+  const add = (name, timestamp, amount=1) => {
+    const key=v226HourKey(timestamp), value=Number(amount);
+    if(!key || !Number.isFinite(value) || value<=0 || !maps[name]) return;
+    maps[name].set(key,(maps[name].get(key)||0)+value);
+  };
+  const latestStatus = new Map();
+  for(const log of raw.logs||[]) {
+    if(log.action!=='chart.status' || !log.entity_type || !log.entity_id) continue;
+    const key=`${log.entity_type}:${log.entity_id}`;
+    const previous=latestStatus.get(key);
+    if(!previous || String(log.created_at)>String(previous.created_at)) latestStatus.set(key,log);
+  }
+  const statusAt = (type,row,status) => {
+    const event=latestStatus.get(`${type}:${row.id}`);
+    if(event && event.metadata?.status===status) return event.created_at;
+    if(status==='trash') return row.deleted_at || row.created_at;
+    return row.updated_at || row.created_at;
+  };
+  for(const row of raw.photos||[]) {
+    const status=row.deleted_at?'trash':row.is_archived?'archive':'active';
+    if(row.is_encrypted) {
+      const encryptedEvent=latestStatus.get(`media:${row.id}`);
+      const encryptedAt=encryptedEvent?.metadata?.status==='encrypted'?encryptedEvent.created_at:(row.created_at||row.taken_at);
+      add('encrypted',encryptedAt,1);
+    } else if(status==='active') {
+      const type=String(row.media_type||row.mime_type||'image').toLowerCase().includes('video')?'video':'photo';
+      add(type,row.created_at||row.taken_at,1);
+    } else add(status==='trash'?'trash':'archive',statusAt('media',row,status),1);
+    add('storage',row.created_at||row.taken_at,Number(row.size_bytes||0));
+  }
+  for(const row of raw.notes||[]) {
+    const status=row.deleted_at?'trash':row.is_archived?'archive':'active';
+    if(status==='active') add('notes',row.created_at,1);
+    else add(status==='trash'?'trash':'archive',statusAt('note',row,status),1);
+    const bytes=new TextEncoder().encode(`${row.title||''}${row.body_html||''}`).length;
+    add('storage',row.updated_at||row.created_at,bytes);
+  }
+  for(const row of raw.attachments||[]) add('storage',row.created_at,Number(row.size_bytes||0));
+  for(const row of raw.backups||[]) add('backup',row.created_at,Number(row.size_bytes||0));
+  for(const row of raw.logs||[]) if(row.action==='backup.export') add('backup',row.created_at,Number(row.metadata?.bytes||0));
+  for(const row of raw.transactions||[]) {
+    const type=String(row.type||'').toLowerCase();
+    if(type==='income') add('income',row.transaction_at||row.created_at,Number(row.amount||0));
+    else if(type==='expense') add('expense',row.transaction_at||row.created_at,Number(row.amount||0));
+  }
+  const series={};
+  for(const key of V226_SERIES_KEYS) series[key]=[...maps[key].entries()].sort((a,b)=>a[0].localeCompare(b[0]));
+  return {schema:2,ownerId,savedAt:new Date().toISOString(),source:'supabase-confirmed',series};
+}
+function v226ChartCacheKey(ownerId) { return `cloudin-dashboard-chart-v226:${ownerId}`; }
+function v226ReadChartCache(ownerId) {
+  try { const value=JSON.parse(localStorage.getItem(v226ChartCacheKey(ownerId))||'null'); return value?.schema===2 && value?.ownerId===ownerId && value?.series ? value : null; }
+  catch { return null; }
+}
+async function v226FetchRows(table, columns, optional=false) {
+  try { return await fetchAllCloudRows(()=>state.supabase.from(table).select(columns).eq('owner_id',state.user.id),500,'id'); }
+  catch(error) {
+    if(optional && /does not exist|schema cache|could not find the table/i.test(String(error?.message||''))) return [];
+    throw error;
+  }
+}
+async function v226FetchChartLogs(ownerId) {
+  try { return await fetchAllCloudRows(()=>state.supabase.from('cloudin_activity_logs').select('id,action,entity_type,entity_id,metadata,created_at').eq('owner_id',ownerId).in('action',['chart.status','backup.export']),500,'id'); }
+  catch(error) { if(/does not exist|schema cache|could not find the table/i.test(String(error?.message||''))) return []; throw error; }
+}
+async function v226LoadChartData() {
+  if(!state.user || !state.supabase) return;
+  const ownerId=state.user.id;
+  const sequence=++state.v226ChartFetchSeq;
+  if(!navigator.onLine) {
+    state.v226ChartData=v226ReadChartCache(ownerId);
+    state.v226ChartOffline=true;
+    state.v226ChartConnectionIssue=false;
+    if(state.activeView==='dashboard') v226RenderDashboardChart();
+    return;
+  }
+  try {
+    const [photos,notes,attachments,backups,transactions,logs]=await Promise.all([
+      v226FetchRows('photos','id,media_type,mime_type,is_encrypted,is_archived,deleted_at,size_bytes,created_at,taken_at'),
+      v226FetchRows('notes','id,title,body_html,is_archived,deleted_at,created_at,updated_at'),
+      v226FetchRows('note_attachments','id,size_bytes,created_at',true),
+      v226FetchRows('cloudin_backups','id,size_bytes,created_at',true),
+      v226FetchRows('finance_transactions','id,type,amount,transaction_at,created_at',true),
+      v226FetchChartLogs(ownerId)
+    ]);
+    if(sequence!==state.v226ChartFetchSeq || state.user?.id!==ownerId) return;
+    const data=v226BuildChartSeries({photos,notes,attachments,backups,transactions,logs},ownerId);
+    state.v226ChartData=data;
+    state.v226ChartOffline=false;
+    state.v226ChartConnectionIssue=false;
+    try { localStorage.setItem(v226ChartCacheKey(ownerId),JSON.stringify(data)); }
+    catch(error) { console.warn('Dashboard chart cache storage:',error); }
+    if(state.activeView==='dashboard') v226RenderDashboardChart();
+  } catch(error) {
+    if(sequence!==state.v226ChartFetchSeq) return;
+    console.warn('Dashboard analytics refresh:',error);
+    state.v226ChartData=v226ReadChartCache(ownerId);
+    state.v226ChartOffline=true;
+    state.v226ChartConnectionIssue=true;
+    state.v226ChartError=error.message||'Data dashboard tidak dapat diperbarui.';
+    if(state.activeView==='dashboard') v226RenderDashboardChart();
+  }
+}
+function v226FormatMetric(value, format, compact=false) {
+  const number=Math.max(0,Number(value)||0);
+  if(format==='bytes') return humanSize(number);
+  if(format==='money') {
+    if(compact) return `Rp${new Intl.NumberFormat('id-ID',{notation:'compact',maximumFractionDigits:1}).format(number)}`;
+    return rupiah(number);
+  }
+  return new Intl.NumberFormat('id-ID',{maximumFractionDigits:0}).format(number);
+}
+function v226MakeChartSeries(data,range,mode) {
+  const source=data?.series||{};
+  const get=key=>v226AggregateEvents(source[key],range.buckets,range.period);
+  const sum=(...keys)=>range.buckets.map((_,index)=>keys.reduce((total,key)=>total+(get(key)[index]||0),0));
+  const make=(key,label,format,color)=>({key,label,format,color,values:get(key),total:get(key).reduce((a,b)=>a+b,0)});
+  if(mode==='overview') {
+    const groups=[
+      {key:'media',label:'Foto · Video · Enkripsi',format:'count',color:'#54a9ed',values:sum('photo','video','encrypted')},
+      {key:'notes',label:'Catatan',format:'count',color:'#aa8bf2',values:get('notes')},
+      {key:'storage',label:'Penyimpanan · Backup',format:'bytes',color:'#34c9b2',values:sum('storage','backup')},
+      {key:'archive-trash',label:'Arsip · Sampah',format:'count',color:'#e7a858',values:sum('archive','trash')},
+      {key:'finance',label:'Arus Keuangan',format:'money',color:'#ec82b3',values:sum('income','expense')}
+    ];
+    return groups.map(group=>({...group,total:group.values.reduce((a,b)=>a+b,0),values:v226NormalizeTrend(group.values),displayTotal:v226FormatMetric(group.values.reduce((a,b)=>a+b,0),group.format,true),axisFormat:'index'}));
+  }
+  if(mode==='media') return [make('photo','Foto','count','#55a9ed'),make('video','Video','count','#a58af0'),make('encrypted','Enkripsi','count','#49cbb8')];
+  if(mode==='notes') return [make('notes','Catatan','count','#aa8bf2')];
+  if(mode==='storage') return [make('storage','Penyimpanan','bytes','#35c8b3'),make('backup','Backup','bytes','#e6a85b')];
+  if(mode==='archive-trash') return [make('archive','Arsip','count','#e7a858'),make('trash','Sampah','count','#ed7c94')];
+  if(mode==='finance') return [make('income','Uang masuk','money','#39c9ae'),make('expense','Uang keluar','money','#ed8295')];
+  return v226MakeChartSeries(data,range,'overview');
+}
+function v226RenderSvgChart(series,buckets,mode) {
+  const width=960,height=300,left=58,right=18,top=22,bottom=48;
+  const plotWidth=width-left-right,plotHeight=height-top-bottom;
+  const maxValue=Math.max(0,...series.flatMap(item=>item.values.map(value=>Number(value)||0)));
+  const yMax=mode==='overview'?100:(maxValue>0?maxValue:1);
+  const steps=4;
+  const x=index=>left+(buckets.length<=1?plotWidth/2:index/(buckets.length-1)*plotWidth);
+  const y=value=>top+plotHeight-(Math.max(0,Number(value)||0)/yMax)*plotHeight;
+  let grid='';
+  for(let tick=0;tick<=steps;tick++) {
+    const ratio=tick/steps,yy=top+plotHeight-ratio*plotHeight;
+    const label=mode==='overview'?String(Math.round(ratio*100)):v226FormatMetric(yMax*ratio,series[0]?.format||'count',true);
+    grid+=`<line x1="${left}" y1="${yy.toFixed(2)}" x2="${(width-right)}" y2="${yy.toFixed(2)}" class="v226-chart-gridline"/><text x="${left-12}" y="${(yy+4).toFixed(2)}" text-anchor="end" class="v226-chart-y-label">${escapeHTML(label)}</text>`;
+  }
+  const positions=(buckets.length===7 || buckets.length===12) ? buckets.map((_,index)=>index) : [...new Set([0,Math.round((buckets.length-1)*.25),Math.round((buckets.length-1)*.5),Math.round((buckets.length-1)*.75),buckets.length-1])];
+  let xLabels='';
+  for(const index of positions) xLabels+=`<text x="${x(index).toFixed(2)}" y="${height-16}" text-anchor="middle" class="v226-chart-x-label">${escapeHTML(buckets[index]?.label||'')}</text>`;
+  let lines='';
+  for(const item of series) {
+    const points=item.values.map((value,index)=>`${index===0?'M':'L'} ${x(index).toFixed(2)} ${y(value).toFixed(2)}`).join(' ');
+    const circles=item.values.map((value,index)=>{const tip=mode==='overview'?`Indeks ${Math.round(Number(value)||0)} / 100`:v226FormatMetric(value,item.format,true);return `<circle cx="${x(index).toFixed(2)}" cy="${y(value).toFixed(2)}" r="3.6" fill="${item.color}" class="v226-chart-point"><title>${escapeHTML(item.label)} · ${escapeHTML(buckets[index]?.label||'')}: ${escapeHTML(tip)}</title></circle>`;}).join('');
+    lines+=`<path d="${points}" fill="none" stroke="${item.color}" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" class="v226-chart-line"/>${circles}`;
+  }
+  return `<svg class="v226-chart-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="Grafik tren Cloud-in">${grid}${lines}${xLabels}</svg>`;
+}
+function v226RenderDashboardChart() {
+  const card=$('#v226DashboardAnalytics');
+  if(!card)return;
+  const data=state.v226ChartData;
+  const mode=V226_CHART_MODES.has(state.v226ChartMode)?state.v226ChartMode:'overview';
+  const period=V226_CHART_PERIODS.has(state.v226ChartPeriod)?state.v226ChartPeriod:'week';
+  const range=v226RangeBuckets(period,state.v226ChartAnchor||dateKeyFromDate(new Date()));
+  const selector=$('#v226ChartMode');if(selector)selector.value=mode;
+  const dateInput=$('#v226ChartDate');if(dateInput)dateInput.value=range.anchorKey;
+  card.querySelectorAll('[data-v226-period]').forEach(button=>button.classList.toggle('is-active',button.dataset.v226Period===period));
+  const titleMap={overview:'Ringkasan aktivitas',media:'Foto, video & enkripsi',notes:'Jejak catatan',storage:'Penyimpanan & backup','archive-trash':'Arsip & sampah',finance:'Arus keuangan'};
+  const subtitleMap={overview:'Lima kelompok aktivitas dibandingkan menggunakan indeks tren 0–100. Pilih legenda untuk membuka rinciannya.',media:'Jumlah foto, video, dan item Private Vault yang tercatat pada setiap periode. Vault dihitung sebagai jumlah saja; isi dan nama privat tidak dibaca.',notes:'Jumlah catatan aktif berdasarkan waktu pembuatan.',storage:'Perkiraan byte data yang masih tersimpan dan ukuran arsip backup.', 'archive-trash':'Jumlah catatan dan media yang saat ini berada dalam Arsip atau Sampah. Perubahan baru memakai catatan status; data lama memakai waktu pembaruan terakhir.',finance:'Akumulasi nilai transaksi pemasukan dan pengeluaran berdasarkan tanggal transaksi.'};
+  const heading=card.querySelector('[data-v226-chart-title]');if(heading)heading.textContent=titleMap[mode];
+  const sub=card.querySelector('[data-v226-chart-subtitle]');if(sub)sub.textContent=subtitleMap[mode];
+  const periodLabel=card.querySelector('[data-v226-chart-range]');if(periodLabel)periodLabel.textContent=range.title;
+  const status=card.querySelector('[data-v226-chart-status]');
+  if(status) {
+    const stamp=data?.savedAt?formatDate(data.savedAt,{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}):'';
+    status.textContent=state.v226ChartOffline?`${state.v226ChartConnectionIssue?'Cloud tidak dapat dijangkau':'Offline'} · snapshot cloud terakhir${stamp?` ${stamp}`:''}. Perubahan lokal menunggu sinkronisasi.`:`Data Supabase tersinkron${stamp?` · diperbarui ${stamp}`:''}`;
+    status.classList.toggle('is-offline',Boolean(state.v226ChartOffline));
+  }
+  const chartHost=card.querySelector('[data-v226-chart-canvas]');
+  const legendHost=card.querySelector('[data-v226-chart-legend]');
+  const summaryHost=card.querySelector('[data-v226-chart-summary]');
+  if(!data?.series) {
+    if(chartHost)chartHost.innerHTML=`<div class="v226-chart-empty"><span>${iconMarkup('chart')}</span><b>${state.v226ChartOffline?'Belum ada snapshot grafik di perangkat ini':'Menyiapkan jejak aktivitas...'}</b><small>${state.v226ChartOffline?'Hubungkan ke internet dan buka Dashboard untuk mengambil data cloud pertama kali.':'Data grafik akan tampil setelah sumber cloud selesai dibaca.'}</small></div>`;
+    if(legendHost)legendHost.innerHTML='';if(summaryHost)summaryHost.innerHTML='';
+    return;
+  }
+  const series=v226MakeChartSeries(data,range,mode);
+  if(chartHost)chartHost.innerHTML=v226RenderSvgChart(series,range.buckets,mode);
+  if(legendHost)legendHost.innerHTML=series.map(item=>{
+    const total=item.total??item.values.reduce((a,b)=>a+b,0);
+    const format=item.axisFormat==='index'?'index':item.format;
+    const formatted=format==='index'?'Indeks tren':v226FormatMetric(total,format,true);
+    return `<button type="button" class="v226-chart-legend-item ${mode==='overview'?'is-clickable':''}" ${mode==='overview'?`data-v226-chart-group="${escapeHTML(item.key)}"`:''}><i style="--v226-chart-color:${item.color}"></i><span>${escapeHTML(item.label)}</span><b>${escapeHTML(formatted)}</b>${mode==='overview'?`<span class="v226-legend-arrow">›</span>`:''}</button>`;
+  }).join('');
+  const totals=series.map(item=>{
+    const raw=mode==='overview'?item.total:item.total;
+    const format=item.format||'count';
+    return `<div class="v226-chart-summary-chip"><small>${escapeHTML(item.label)}</small><b>${escapeHTML(v226FormatMetric(raw,format,true))}</b></div>`;
+  }).join('');
+  if(summaryHost)summaryHost.innerHTML=totals;
+}
+function v226DashboardChartMarkup() {
+  const modes=[['overview','Ringkasan · 5 garis'],['media','Foto · Video · Enkripsi'],['notes','Catatan'],['storage','Penyimpanan · Backup'],['archive-trash','Arsip · Sampah'],['finance','Keuangan']];
+  return `<section class="v226-dashboard-analytics glass-panel" id="v226DashboardAnalytics">
+    <div class="v226-chart-head"><div class="v226-chart-heading"><span class="eyebrow"><i class="live-dot"></i> CLOUD ACTIVITY INTELLIGENCE</span><h2 data-v226-chart-title>Ringkasan aktivitas</h2><p data-v226-chart-subtitle>Lima kelompok aktivitas Cloud-in dalam satu tampilan.</p></div><label class="v226-chart-mode-wrap"><span>Detail grafik</span><select id="v226ChartMode" aria-label="Pilih kelompok grafik">${modes.map(([value,label])=>`<option value="${value}" ${state.v226ChartMode===value?'selected':''}>${label}</option>`).join('')}</select></label></div>
+    <div class="v226-chart-toolbar"><div class="v226-period-tabs" role="group" aria-label="Periode grafik">${[['day','Hari'],['week','Minggu'],['month','Bulan'],['year','Tahun']].map(([value,label])=>`<button type="button" data-v226-period="${value}" class="${state.v226ChartPeriod===value?'is-active':''}">${label}</button>`).join('')}</div><div class="v226-chart-date-nav"><button type="button" data-v226-chart-shift="-1" aria-label="Periode sebelumnya">‹</button><span data-v226-chart-range></span><button type="button" data-v226-chart-shift="1" aria-label="Periode berikutnya">›</button><input id="v226ChartDate" type="date" aria-label="Pilih tanggal acuan grafik" value="${escapeHTML(state.v226ChartAnchor)}"></div></div>
+    <div class="v226-chart-summary" data-v226-chart-summary></div>
+    <div class="v226-chart-canvas" data-v226-chart-canvas><div class="v226-chart-empty"><span>${iconMarkup('chart')}</span><b>Menyiapkan grafik...</b><small>Mengambil data cloud yang sudah tersinkron.</small></div></div>
+    <div class="v226-chart-legend" data-v226-chart-legend></div>
+    <div class="v226-chart-foot"><span data-v226-chart-status>Memuat status sinkronisasi...</span><span>Asia/Jakarta · Kalender Minggu–Sabtu · Grafik gabungan memakai indeks tren 0–100</span></div>
+  </section>`;
+}
+function v226RenderDashboardHero() {
+  const name=escapeHTML((state.user?.email||'Admin').split('@')[0].replace(/[._-]+/g,' '));
+  const now=new Intl.DateTimeFormat('id-ID',{weekday:'long',day:'numeric',month:'long',year:'numeric',timeZone:'Asia/Jakarta'}).format(new Date());
+  return `<section class="v226-dashboard-hero glass-panel"><div class="v226-hero-orbit v226-orbit-one"></div><div class="v226-hero-orbit v226-orbit-two"></div><div class="v226-hero-copy"><span class="eyebrow"><i class="live-dot"></i> YOUR DIGITAL ECOSYSTEM</span><h1>Selamat datang, <em>${name}.</em></h1><p>Semua kenangan, catatan, dan aktivitas digitalmu terhubung dalam satu ruang.</p><small>${escapeHTML(now)}</small></div><div class="v226-hero-visual" aria-hidden="true"><span class="v226-hero-ring"></span><span class="v226-hero-core">${iconMarkup('cloud')}</span><i class="v226-hero-node node-a"></i><i class="v226-hero-node node-b"></i><i class="v226-hero-node node-c"></i></div></section>`;
+}
+function v226ScheduleChartRefresh() {
+  if(!state.user || !navigator.onLine || state.activeView!=='dashboard')return;
+  clearTimeout(state.v226ChartRefreshTimer);
+  state.v226ChartRefreshTimer=window.setTimeout(()=>void v226LoadChartData(),650);
+}
+
+/* The 10-minute rule applies to leaving/reopening and long-hidden tabs, not ordinary refreshes. */
+const v226EnterWorkspaceBase=enterWorkspace;
+enterWorkspace=async function(user) {
+  const now=Date.now();
+  const lastSeen=localStorage.getItem('cloudin-last-active-at');
+  const forceDashboard=localStorage.getItem('cloudin-force-dashboard')==='1';
+  const keepPrevious=v226ShouldRestorePreviousView(lastSeen,now,forceDashboard);
+  if(!keepPrevious)localStorage.setItem('cloudin-last-view','dashboard');
+  localStorage.removeItem('cloudin-force-dashboard');
+  localStorage.setItem('cloudin-last-active-at',String(now));
+  await v226EnterWorkspaceBase(user);
+  if(!keepPrevious && state.activeView!=='dashboard')switchView('dashboard',true);
+  if(state.activeView==='dashboard')void v226LoadChartData();
+};
+const v226LogoutBase=logout;
+logout=async function(...args) {
+  await v226LogoutBase(...args);
+  if(!state.user) {
+    localStorage.setItem('cloudin-last-view','dashboard');
+    localStorage.removeItem('cloudin-last-active-at');
+    localStorage.setItem('cloudin-force-dashboard','1');
+  }
+};
+const v226SwitchViewBase=switchView;
+switchView=function(view,load=true) {
+  const result=v226SwitchViewBase(view,load);
+  if(state.user && (viewTitles[view] || ['dashboard','finance','assistant','settings','storage'].includes(view))) {
+    try { localStorage.setItem('cloudin-last-view',view); } catch {}
+  }
+  if(view==='dashboard')v226ScheduleChartRefresh();
+  return result;
+};
+function v226MarkActivity() {
+  if(!state.user)return;
+  const now=Date.now();
+  if(now-(state.v226LastActivityWrite||0)<4000)return;
+  state.v226LastActivityWrite=now;
+  try { localStorage.setItem('cloudin-last-active-at',String(now)); } catch {}
+}
+function v226CheckIdleExpiry() {
+  if(!state.user)return;
+  const now=Date.now();
+  const last=localStorage.getItem('cloudin-last-active-at');
+  if(v226ShouldRestorePreviousView(last,now,false))return;
+  localStorage.setItem('cloudin-last-view','dashboard');
+  localStorage.setItem('cloudin-last-active-at',String(now));
+  if(state.activeView!=='dashboard')switchView('dashboard',true);
+}
+['pointerdown','pointermove','keydown','touchstart','click','input','change','wheel','scroll'].forEach(type=>document.addEventListener(type,v226MarkActivity,{capture:true,passive:['touchstart','wheel','scroll','pointermove'].includes(type)}));
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')v226CheckIdleExpiry();});
+window.addEventListener('pageshow',()=>v226CheckIdleExpiry());
+
+/* Dashboard presentation keeps the existing Cloud-in cards, but adds the futuristic hero and chart layer. */
+const v226RenderDashboardBase=renderDashboardV190;
+renderDashboardV190=function() {
+  v226RenderDashboardBase();
+  const root=$('#dashboardContent');if(!root)return;
+  root.querySelector('.dashboard-hero')?.remove();
+  root.insertAdjacentHTML('afterbegin',`${v226RenderDashboardHero()}${v226DashboardChartMarkup()}`);
+  hydrateIcons(root);
+  v226RenderDashboardChart();
+  if(navigator.onLine)void v226LoadChartData();
+  else {state.v226ChartData=v226ReadChartCache(state.user?.id);state.v226ChartOffline=true;v226RenderDashboardChart();}
+};
+
+/* Status transitions are recorded as metadata only. Private Vault payloads/names never enter chart logs. */
+async function v226LogChartStatus(entityType,ids,status) {
+  if(!state.user || !state.supabase || !navigator.onLine || !ids?.length)return;
+  const rows=[...new Set(ids.filter(Boolean))].map(id=>({owner_id:state.user.id,action:'chart.status',entity_type:entityType,entity_id:String(id),summary:`Status ${entityType} diperbarui`,metadata:{status,chartVersion:1}}));
+  for(let offset=0;offset<rows.length;offset+=100) {
+    const {error}=await state.supabase.from('cloudin_activity_logs').insert(rows.slice(offset,offset+100));
+    if(error){console.warn('Dashboard status history:',error.message);return;}
+  }
+  v226ScheduleChartRefresh();
+}
+const v226TransferMediaToVaultBase=transferMediaToVault;
+transferMediaToVault=async function(item,...args) {
+  const result=await v226TransferMediaToVaultBase(item,...args);
+  if(result && item?.is_encrypted) await v226LogChartStatus('media',[item.id],'encrypted');
+  return result;
+};
+
+function v226HasOwn(object,key){return Object.prototype.hasOwnProperty.call(object||{},key);}
+function v226ResolveMediaStatus(changes,previous={}){
+  if(v226HasOwn(changes,'deleted_at') && changes.deleted_at) return 'trash';
+  const archived=v226HasOwn(changes,'is_archived')?Boolean(changes.is_archived):Boolean(previous.is_archived);
+  const deleted=v226HasOwn(changes,'deleted_at')?Boolean(changes.deleted_at):Boolean(previous.deleted_at);
+  if(deleted) return 'trash';
+  if(v226HasOwn(changes,'is_archived') || v226HasOwn(changes,'deleted_at')) return archived?'archive':'active';
+  return null;
+}
+async function v226CaptureOutboxMediaStatuses(ops,ownerId){
+  const statusOps=(ops||[]).filter(op=>['media.update','media.bulk-state','album.state'].includes(op.type));
+  if(!statusOps.length || !state.supabase || !navigator.onLine) return {rows:new Map(),ops:statusOps};
+  const ids=new Set(),albumIds=new Set();
+  for(const op of statusOps){
+    const changes=op.type==='album.state'?op.payload?.changes:op.payload?.changes;
+    if(!v226HasOwn(changes,'is_archived')&&!v226HasOwn(changes,'deleted_at')) continue;
+    if(op.type==='media.update'&&op.payload?.id) ids.add(op.payload.id);
+    if(op.type==='media.bulk-state') for(const id of op.payload?.ids||[]) if(id) ids.add(id);
+    if(op.type==='album.state'&&op.payload?.id) albumIds.add(op.payload.id);
+  }
+  const snapshots=[];
+  if(ids.size){
+    for(const chunk of [...ids].reduce((all,id,index)=>{if(index%400===0)all.push([]);all[all.length-1].push(id);return all;},[])){
+      const rows=await fetchAllCloudRows(()=>state.supabase.from('photos').select('id,album_id,is_archived,deleted_at').eq('owner_id',ownerId).in('id',chunk),500,'id');
+      snapshots.push(...rows);
+    }
+  }
+  for(const albumId of albumIds){
+    const rows=await fetchAllCloudRows(()=>state.supabase.from('photos').select('id,album_id,is_archived,deleted_at').eq('owner_id',ownerId).eq('album_id',albumId),500,'id');
+    snapshots.push(...rows);
+  }
+  return {rows:new Map(snapshots.map(row=>[row.id,{...row}])),ops:statusOps};
+}
+async function v226RecordSyncedOutboxStatuses(snapshot,successfulIds){
+  if(!snapshot?.rows?.size || !successfulIds?.size) return;
+  const current=new Map(snapshot.rows),events=[];
+  for(const op of snapshot.ops){
+    if(!successfulIds.has(op.id)) continue;
+    const changes=op.payload?.changes||{};
+    if(!v226HasOwn(changes,'is_archived')&&!v226HasOwn(changes,'deleted_at')) continue;
+    let affected=[];
+    if(op.type==='media.update') affected=op.payload?.id?[op.payload.id]:[];
+    else if(op.type==='media.bulk-state') affected=op.payload?.ids||[];
+    else if(op.type==='album.state') affected=[...current.values()].filter(row=>row.album_id===op.payload?.id).map(row=>row.id);
+    const changedByStatus=new Map();
+    for(const id of affected){
+      const previous=current.get(id);if(!previous)continue;
+      const next=v226ResolveMediaStatus(changes,previous);if(!next)continue;
+      const previousStatus=previous.deleted_at?'trash':previous.is_archived?'archive':'active';
+      if(previousStatus!==next){if(!changedByStatus.has(next))changedByStatus.set(next,[]);changedByStatus.get(next).push(id);}
+      if(v226HasOwn(changes,'deleted_at')) previous.deleted_at=changes.deleted_at;
+      if(v226HasOwn(changes,'is_archived')) previous.is_archived=Boolean(changes.is_archived);
+    }
+    for(const [status,ids] of changedByStatus) events.push({status,ids});
+  }
+  for(const event of events) await v226LogChartStatus('media',event.ids,event.status);
+}
+const v226SaveEditorBase=saveEditorContent;
+saveEditorContent=async function(...args){const result=await v226SaveEditorBase(...args);if(result!==false&&navigator.onLine)v226ScheduleChartRefresh();return result;};
+const v226ArchiveNoteBase=archiveCurrentNote;
+archiveCurrentNote=async function(...args){const id=state.editor?.id;await v226ArchiveNoteBase(...args);const row=state.notes.find(item=>item.id===id);if(row?.is_archived&&!row.deleted_at)await v226LogChartStatus('note',[id],'archive');};
+const v226UnarchiveNoteBase=unarchiveCurrentNote;
+unarchiveCurrentNote=async function(...args){const id=state.editor?.id;await v226UnarchiveNoteBase(...args);const row=state.notes.find(item=>item.id===id);if(row&&!row.is_archived&&!row.deleted_at)await v226LogChartStatus('note',[id],'active');};
+const v226TrashNoteBase=trashCurrentNote;
+trashCurrentNote=async function(...args){const id=state.editor?.id,wasTrash=Boolean(state.editor?.deleted_at);await v226TrashNoteBase(...args);const row=state.notes.find(item=>item.id===id);if(!wasTrash&&row?.deleted_at)await v226LogChartStatus('note',[id],'trash');};
+const v226RestoreNoteBase=restoreCurrentNote;
+restoreCurrentNote=async function(...args){const id=state.editor?.id;await v226RestoreNoteBase(...args);const row=state.notes.find(item=>item.id===id);if(row&&!row.deleted_at&&!row.is_archived)await v226LogChartStatus('note',[id],'active');};
+const v226ArchiveMediaBase=archiveMedia;
+archiveMedia=async function(id,...args){await v226ArchiveMediaBase(id,...args);const row=state.allMedia?.find(item=>item.id===id);if(row?.is_archived&&!row.deleted_at)await v226LogChartStatus('media',[id],'archive');};
+const v226TrashMediaBase=trashMedia;
+trashMedia=async function(id,...args){await v226TrashMediaBase(id,...args);const row=state.allMedia?.find(item=>item.id===id);if(row?.deleted_at)await v226LogChartStatus('media',[id],'trash');};
+const v226RestoreMediaBase=restoreMedia;
+restoreMedia=async function(id,...args){await v226RestoreMediaBase(id,...args);const row=state.allMedia?.find(item=>item.id===id);if(row&&!row.deleted_at&&!row.is_archived)await v226LogChartStatus('media',[id],'active');};
+const v226UpdateAlbumStateBase=updateAlbumState;
+updateAlbumState=async function(id,changes,message){const mediaIds=(state.allMedia||[]).filter(item=>item.album_id===id).map(item=>item.id);await v226UpdateAlbumStateBase(id,changes,message);let status=null;if(changes?.deleted_at)status='trash';else if(changes?.deleted_at===null)status='active';else if(changes?.is_archived===true)status='archive';else if(changes?.is_archived===false)status='active';if(status)await v226LogChartStatus('media',mediaIds,status);};
+const v226ArchiveDayBase=archiveDay;
+archiveDay=async function(dayKey,...args){const ids=(state.allMedia||[]).filter(item=>item.day_key===dayKey&&!item.deleted_at&&(!state.currentAlbum?.id||item.album_id===state.currentAlbum.id)&&(!state.dayPinnedOnly||item.is_pinned)).map(item=>item.id);await v226ArchiveDayBase(dayKey,...args);const changed=(state.allMedia||[]).filter(item=>ids.includes(item.id)&&item.is_archived&&!item.deleted_at).map(item=>item.id);await v226LogChartStatus('media',changed,'archive');};
+const v226TrashDayBase=trashDay;
+trashDay=async function(dayKey,...args){const ids=(state.allMedia||[]).filter(item=>item.day_key===dayKey&&!item.deleted_at&&(!state.currentAlbum?.id||item.album_id===state.currentAlbum.id)&&(!state.dayPinnedOnly||item.is_pinned)).map(item=>item.id);await v226TrashDayBase(dayKey,...args);const changed=(state.allMedia||[]).filter(item=>ids.includes(item.id)&&item.deleted_at).map(item=>item.id);await v226LogChartStatus('media',changed,'trash');};
+const v226BulkActionBase=applyBulkAction;
+applyBulkAction=async function(action,...args){
+  const selected=[...(state.bulkSelection?.values?.()||[])];
+  const mediaIds=new Set(),noteIds=new Set();
+  for(const item of selected){
+    if(item.kind==='note')noteIds.add(item.id);
+    else if(item.kind==='media')mediaIds.add(item.id);
+    else if(item.kind==='day')for(const row of state.allMedia||[])if(row.day_key===item.id&&!row.is_encrypted)mediaIds.add(row.id);
+    else if(item.kind==='album')for(const row of state.allMedia||[])if(row.album_id===item.id&&!row.is_encrypted)mediaIds.add(row.id);
+  }
+  await v226BulkActionBase(action,...args);
+  if(state.bulkMode===false && !state.bulkSelection?.size && ['archive','trash','restore'].includes(action)) {
+    const status=action==='archive'?'archive':action==='trash'?'trash':'active';
+    await Promise.all([v226LogChartStatus('note',[...noteIds],status),v226LogChartStatus('media',[...mediaIds],status)]);
+  }
+};
+const v226SearchBulkBase=v22SearchBulk;
+v22SearchBulk=async function(action,...args){
+  const selected=[...(state.v22SearchSelected||new Set())].map(key=>{const index=key.indexOf(':');return {kind:key.slice(0,index),id:key.slice(index+1)};});
+  await v226SearchBulkBase(action,...args);
+  const status=action==='archive'?'archive':'trash';
+  await Promise.all([v226LogChartStatus('note',selected.filter(item=>item.kind==='notes').map(item=>item.id),status),v226LogChartStatus('media',selected.filter(item=>item.kind==='media').map(item=>item.id),status)]);
+};
+
+/* Refresh the chart after the outbox has completed; pending local rows are never used as a chart source. */
+const v226SyncOutboxBase=v22SyncOutbox;
+v22SyncOutbox=async function(...args){
+  if(!state.user||!state.supabase||!navigator.onLine||state.v22OfflineSyncBusy){await v226SyncOutboxBase(...args);return;}
+  const ownerId=state.user.id;
+  let beforeOps=[],snapshot={rows:new Map(),ops:[]};
+  try{
+    beforeOps=(await v20IdbGetAll('ops')).filter(op=>op.owner_id===ownerId).sort((a,b)=>String(a.createdAt||'').localeCompare(String(b.createdAt||'')));
+    snapshot=await v226CaptureOutboxMediaStatuses(beforeOps,ownerId);
+  }catch(error){console.warn('Dashboard sync status snapshot:',error);}
+  await v226SyncOutboxBase(...args);
+  if(state.user?.id!==ownerId)return;
+  try{
+    const afterOps=new Set((await v20IdbGetAll('ops')).filter(op=>op.owner_id===ownerId).map(op=>op.id));
+    const successfulIds=new Set(beforeOps.filter(op=>!afterOps.has(op.id)).map(op=>op.id));
+    await v226RecordSyncedOutboxStatuses(snapshot,successfulIds);
+    if(navigator.onLine)await v226LoadChartData();
+  }catch(error){console.warn('Dashboard chart after media sync:',error);}
+};
+const v226SyncNotesBase=v20SyncOfflineNotes;
+v20SyncOfflineNotes=async function(...args){
+  const ownerId=state.user?.id;
+  let beforeQueue=[],beforeRows=new Map();
+  if(ownerId&&state.supabase&&navigator.onLine){
+    try{
+      beforeQueue=(await v20IdbGetAll('queue')).filter(entry=>(entry.note?.owner_id||entry.owner_id)===ownerId);
+      const ids=[...new Set(beforeQueue.map(entry=>entry.note?.id).filter(Boolean))];
+      if(ids.length){
+        const rows=[];
+        for(const chunk of ids.reduce((all,id,index)=>{if(index%400===0)all.push([]);all[all.length-1].push(id);return all;},[])) rows.push(...await fetchAllCloudRows(()=>state.supabase.from('notes').select('id,is_archived,deleted_at').eq('owner_id',ownerId).in('id',chunk),500,'id'));
+        beforeRows=new Map(rows.map(row=>[row.id,row]));
+      }
+    }catch(error){console.warn('Dashboard note sync snapshot:',error);}
+  }
+  await v226SyncNotesBase(...args);
+  if(ownerId&&state.user?.id===ownerId&&navigator.onLine){
+    try{
+      const remaining=new Set((await v20IdbGetAll('queue')).filter(entry=>(entry.note?.owner_id||entry.owner_id)===ownerId).map(entry=>entry.note?.id||entry.id));
+      const byStatus=new Map();
+      for(const entry of beforeQueue){
+        const note=entry.note;if(!note||remaining.has(note.id))continue;
+        const previous=beforeRows.get(note.id);if(!previous)continue;
+        const before=previous.deleted_at?'trash':previous.is_archived?'archive':'active';
+        const after=note.deleted_at?'trash':note.is_archived?'archive':'active';
+        if(before===after)continue;
+        if(!byStatus.has(after))byStatus.set(after,[]);byStatus.get(after).push(note.id);
+      }
+      for(const [status,ids] of byStatus)await v226LogChartStatus('note',ids,status);
+      await v226LoadChartData();
+    }catch(error){console.warn('Dashboard chart after note sync:',error);}
+  }
+};
+const v226DeleteAllBase=deleteAllCloudData;
+deleteAllCloudData=async function(...args){
+  await v226DeleteAllBase(...args);
+  if(state.user) {
+    localStorage.setItem('cloudin-last-view',state.activeView||'settings');
+    localStorage.setItem('cloudin-last-active-at',String(Date.now()));
+    if(navigator.onLine)await v226LoadChartData();
+  }
+};
+
+/* Chart controls: all use the same Asia/Jakarta calendar range and do not touch local pending queues. */
+document.addEventListener('click',event=>{
+  const period=event.target.closest('[data-v226-period]');
+  if(period){event.preventDefault();event.stopImmediatePropagation();const value=period.dataset.v226Period;if(V226_CHART_PERIODS.has(value)){state.v226ChartPeriod=value;localStorage.setItem('cloudin-chart-period-v226',value);v226RenderDashboardChart();}return;}
+  const group=event.target.closest('[data-v226-chart-group]');
+  if(group){event.preventDefault();event.stopImmediatePropagation();state.v226ChartMode=group.dataset.v226ChartGroup;localStorage.setItem('cloudin-chart-mode-v226',state.v226ChartMode);v226RenderDashboardChart();return;}
+  const shift=event.target.closest('[data-v226-chart-shift]');
+  if(shift){event.preventDefault();event.stopImmediatePropagation();state.v226ChartAnchor=v226ShiftDateKey(state.v226ChartAnchor,state.v226ChartPeriod,Number(shift.dataset.v226ChartShift)||0);v226RenderDashboardChart();return;}
+},true);
+document.addEventListener('change',event=>{
+  if(event.target?.id==='v226ChartMode'){const value=event.target.value;if(V226_CHART_MODES.has(value)){state.v226ChartMode=value;localStorage.setItem('cloudin-chart-mode-v226',value);v226RenderDashboardChart();}}
+  if(event.target?.id==='v226ChartDate' && /^\d{4}-\d{2}-\d{2}$/.test(event.target.value)){state.v226ChartAnchor=event.target.value;v226RenderDashboardChart();}
+},true);
+
+/* Refresh when modules are reloaded on Dashboard, and after a browser reconnect. */
+for(const [name,base] of [['loadNotes',loadNotes],['loadAllMedia',loadAllMedia],['refreshStorageStats',refreshStorageStats],['loadFinanceData',loadFinanceData]]) {
+  const wrapped=async function(...args){const result=await base(...args);v226ScheduleChartRefresh();return result;};
+  if(name==='loadNotes')loadNotes=wrapped;
+  else if(name==='loadAllMedia')loadAllMedia=wrapped;
+  else if(name==='refreshStorageStats')refreshStorageStats=wrapped;
+  else if(name==='loadFinanceData')loadFinanceData=wrapped;
+}
+window.addEventListener('offline',()=>{if(!state.user)return;state.v226ChartData=v226ReadChartCache(state.user.id);state.v226ChartOffline=true;state.v226ChartConnectionIssue=false;if(state.activeView==='dashboard')v226RenderDashboardChart();});
+window.addEventListener('online',()=>{if(state.user){state.v226ChartConnectionIssue=false;window.setTimeout(()=>void v226LoadChartData(),1200);}});
