@@ -56,39 +56,43 @@ const state = {
 };
 
 
-// Load chart helpers independently from the core app module. The promise is always
-// settled (success or handled failure), so it cannot leave app.js in a failed module state.
-v300ChartModulePromise = import('./dashboard-chart-v300.js?v=3.0.1').then(module => {
-  V300_CHART_COLORS = module.V300_CHART_COLORS;
-  v300BuildChartData = module.v300BuildChartData;
-  v300ApplySourceFallback = module.v300ApplySourceFallback;
-  v300AggregateEvents = module.v300AggregateEvents;
-  v300AggregateStorage = module.v300AggregateStorage;
-  v300BuildSeries = module.v300BuildSeries;
-  v300NiceAxisMax = module.v300NiceAxisMax;
-  v300SelectRepresentativeYear = module.v300SelectRepresentativeYear;
-  v300ProjectCount = module.v300ProjectCount;
-  v300CountTicks = module.v300CountTicks;
-  v300ChartModuleReady = true;
-  v300ChartModuleError = null;
-  state.v300ChartModuleStatus = 'ready';
-  try { if (typeof v226RenderDashboardChart === 'function') v226RenderDashboardChart(); }
-  catch (error) { console.error('Cloud-in chart renderer:', error); }
-  if (state.user && state.activeView === 'dashboard' && navigator.onLine) {
-    window.setTimeout(() => {
-      if (typeof v226LoadChartData === 'function') void v226LoadChartData().catch(error => console.warn('Dashboard chart refresh:', error));
-    }, 0);
-  }
-  return module;
-}).catch(error => {
-  v300ChartModuleReady = false;
-  v300ChartModuleError = error;
-  state.v300ChartModuleStatus = 'unavailable';
-  state.v300ChartModuleError = String(error?.message || error || 'Modul grafik tidak dapat dimuat');
-  console.error('Cloud-in analytics module unavailable; core app remains available:', error);
-  try { if (typeof v226RenderDashboardChart === 'function') v226RenderDashboardChart(); } catch {}
-  return null;
-});
+// Chart helpers are loaded only after the authenticated user opens Dashboard.
+// This keeps analytics off the critical path for the initial URL and login screen.
+function v300LoadChartModule() {
+  if (v300ChartModulePromise) return v300ChartModulePromise;
+  v300ChartModulePromise = import('./dashboard-chart-v300.js?v=3.0.2').then(module => {
+    V300_CHART_COLORS = module.V300_CHART_COLORS;
+    v300BuildChartData = module.v300BuildChartData;
+    v300ApplySourceFallback = module.v300ApplySourceFallback;
+    v300AggregateEvents = module.v300AggregateEvents;
+    v300AggregateStorage = module.v300AggregateStorage;
+    v300BuildSeries = module.v300BuildSeries;
+    v300NiceAxisMax = module.v300NiceAxisMax;
+    v300SelectRepresentativeYear = module.v300SelectRepresentativeYear;
+    v300ProjectCount = module.v300ProjectCount;
+    v300CountTicks = module.v300CountTicks;
+    v300ChartModuleReady = true;
+    v300ChartModuleError = null;
+    state.v300ChartModuleStatus = 'ready';
+    if (state.activeView === 'dashboard') {
+      try { if (typeof v226RenderDashboardChart === 'function') v226RenderDashboardChart(); }
+      catch (error) { console.error('Cloud-in chart renderer:', error); }
+      if (state.user && navigator.onLine && typeof v226LoadChartData === 'function') {
+        void v226LoadChartData().catch(error => console.warn('Dashboard chart refresh:', error));
+      }
+    }
+    return module;
+  }).catch(error => {
+    v300ChartModuleReady = false;
+    v300ChartModuleError = error;
+    state.v300ChartModuleStatus = 'unavailable';
+    state.v300ChartModuleError = String(error?.message || error || 'Modul grafik tidak dapat dimuat');
+    console.error('Cloud-in analytics module unavailable; core app remains available:', error);
+    try { if (typeof v226RenderDashboardChart === 'function') v226RenderDashboardChart(); } catch {}
+    return null;
+  });
+  return v300ChartModulePromise;
+}
 
 const viewTitles = {
   dashboard: ["Dashboard", "YOUR PERSONAL SPACE", "Dashboard", "Semua yang penting dalam satu tempat."],
@@ -221,57 +225,7 @@ function emptyState(icon, title, description, action = "") {
   return `<div class="empty-state"><div class="empty-illustration">${icon}</div><h3>${escapeHTML(title)}</h3><p>${escapeHTML(description)}</p>${action}</div>`;
 }
 
-async function boot() {
-  setTheme(localStorage.getItem("aura-theme") || "light");
-  bindPWA();
-  setConnection(navigator.onLine);
-  window.addEventListener("online", () => setConnection(true));
-  window.addEventListener("offline", () => setConnection(false));
-  if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("/sw.js").catch(() => {});
-  }
-  let config;
-  try { config = await v301WithDeadline(window.CLOUDIN_CONFIG.load(), 8000, "Pemuatan konfigurasi cloud"); }
-  catch (error) {
-    console.error("Cloud-in config:", error);
-    setLoginMessage("Konfigurasi cloud tidak dapat dimuat. Periksa koneksi dan environment variables Supabase.");
-    $("#loginButton").disabled = true;
-    hideSplash();
-    return;
-  }
-  if (!config.url || !config.anonKey) {
-    setLoginMessage("Konfigurasi Supabase belum tersedia. Ikuti langkah setup di README terlebih dahulu.");
-    $("#loginButton").disabled = true;
-    return;
-  }
-  let createClient;
-  try {
-    ({ createClient } = await import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm"));
-  } catch (error) {
-    console.error("Supabase client library failed to load:", error);
-    setLoginMessage("Library autentikasi tidak dapat dimuat. Periksa koneksi internet lalu muat ulang halaman.");
-    $("#loginButton").disabled = true;
-    return;
-  }
-  state.supabase = createClient(config.url, config.anonKey, {
-    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
-  });
-  const { data, error } = await state.supabase.auth.getSession();
-  if (error) console.warn("Session check:", error.message);
-  if (data?.session?.user) await enterWorkspace(data.session.user);
-  state.supabase.auth.onAuthStateChange((event, session) => {
-    if (event === "PASSWORD_RECOVERY") {
-      queueMicrotask(() => showPasswordRecovery());
-      return;
-    }
-    if (session?.user && !state.user && $("#appShell").classList.contains("is-hidden")) {
-      queueMicrotask(() => enterWorkspace(session.user));
-    } else if (!session && state.user) {
-      state.user = null;
-      showLogin();
-    }
-  });
-}
+let boot;
 
 function showLogin() {
   $("#appShell").classList.add("is-hidden");
@@ -298,20 +252,24 @@ async function login(event) {
   const email = $("#loginEmail").value.trim();
   const password = $("#loginPassword").value;
   const button = $("#loginButton");
-  if (!state.supabase) return setLoginMessage("Supabase belum dikonfigurasi.");
-  button.disabled = true;
-  button.querySelector("span:first-child").textContent = "Memeriksa akun...";
-  setLoginMessage("");
+  const label = button?.querySelector("span:first-child");
+  if (!email || !password) return setLoginMessage("Masukkan email dan password terlebih dahulu.");
+  if (button) button.disabled = true;
+  if (label) label.textContent = state.supabase ? "Memeriksa akun..." : "Menyiapkan koneksi...";
+  setLoginMessage(state.supabase ? "Memeriksa akun Admin..." : "Menghubungkan ke layanan autentikasi...", "success");
   try {
+    if (!state.supabase) await v302EnsureAuthClient();
+    if (!state.supabase) throw new Error("Koneksi autentikasi belum tersedia. Periksa koneksi internet lalu coba kembali.");
+    if (label) label.textContent = "Memeriksa akun...";
     const { data, error } = await state.supabase.auth.signInWithPassword({ email, password });
     if (error) throw error;
     if (!data.user) throw new Error("Akun tidak ditemukan.");
-    await enterWorkspace(data.user);
+    if (state.user?.id !== data.user.id) await enterWorkspace(data.user);
   } catch (error) {
     setLoginMessage(error.message || "Login gagal. Periksa email dan password.");
   } finally {
-    button.disabled = false;
-    button.querySelector("span:first-child").textContent = "Masuk ke Cloud-in";
+    if (button) button.disabled = false;
+    if (label) label.textContent = "Masuk ke Cloud-in";
   }
 }
 async function logout() {
@@ -325,9 +283,19 @@ async function logout() {
 async function forgotPassword() {
   const email = $("#loginEmail").value.trim();
   if (!email) return setLoginMessage("Masukkan email Admin terlebih dahulu.");
-  const { error } = await state.supabase.auth.resetPasswordForEmail(email, { redirectTo: `${location.origin}/` });
-  if (error) return setLoginMessage(error.message);
-  setLoginMessage("Tautan reset password telah dikirim jika email tersebut terdaftar.", "success");
+  const button = $("#forgotPasswordButton");
+  if (button) button.disabled = true;
+  try {
+    if (!state.supabase) await v302EnsureAuthClient();
+    if (!state.supabase) throw new Error("Koneksi autentikasi belum tersedia. Coba kembali setelah koneksi siap.");
+    const { error } = await state.supabase.auth.resetPasswordForEmail(email, { redirectTo: `${location.origin}/` });
+    if (error) throw error;
+    setLoginMessage("Tautan reset password telah dikirim jika email tersebut terdaftar.", "success");
+  } catch (error) {
+    setLoginMessage(error.message || "Permintaan reset password gagal.");
+  } finally {
+    if (button) button.disabled = false;
+  }
 }
 
 async function showPasswordRecovery() {
@@ -1268,6 +1236,102 @@ setTheme = function(theme) {
 }
 toggleTheme = function() { setTheme(state.localTheme === "dark" ? "light" : "dark"); }
 
+let v302AuthInitialization = null;
+let v302AuthStateBound = false;
+
+function v302SetLoginAvailability(available, message = '') {
+  const loginButton = $("#loginButton");
+  const forgotButton = $("#forgotPasswordButton");
+  if (loginButton) {
+    loginButton.disabled = false;
+    const label = loginButton.querySelector("span:first-child");
+    if (label) label.textContent = "Masuk ke Cloud-in";
+  }
+  if (forgotButton) forgotButton.disabled = false;
+  if (message) setLoginMessage(message, available ? "success" : "error");
+}
+
+async function v302CreateAuthClient() {
+  // Configuration and SDK are requested concurrently; the public screen never awaits them.
+  const configTask = v302WithDeadline(
+    Promise.resolve().then(() => window.CLOUDIN_CONFIG.load()).then(config => {
+      if (!config?.url || !config?.anonKey) {
+        throw new Error("Konfigurasi Supabase belum tersedia. Periksa SUPABASE_URL dan SUPABASE_PUBLISHABLE_KEY di Vercel.");
+      }
+      return config;
+    }),
+    8000,
+    "Pemuatan konfigurasi cloud"
+  );
+  const sdkTask = v302WithDeadline(
+    import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm"),
+    10000,
+    "Pemuatan library autentikasi"
+  );
+  const [config, sdk] = await Promise.all([configTask, sdkTask]);
+  if (typeof sdk?.createClient !== "function") {
+    throw new Error("Library autentikasi belum dapat dimuat. Periksa koneksi internet lalu coba kembali.");
+  }
+
+  const client = sdk.createClient(config.url, config.anonKey, {
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
+  });
+  state.supabase = client;
+
+  // Subscribe before reading the persisted session so the two paths cannot miss a login.
+  if (!v302AuthStateBound) {
+    v302AuthStateBound = true;
+    let sessionEntryStarted = false;
+    const enterDetectedSession = user => {
+      if (!user?.id || sessionEntryStarted || state.user?.id === user.id) return;
+      sessionEntryStarted = true;
+      queueMicrotask(() => {
+        void enterWorkspace(user).catch(error => v302RecoverWorkspaceStartup(user, error));
+      });
+    };
+    try {
+      client.auth.onAuthStateChange((event, session) => {
+        if (event === "PASSWORD_RECOVERY") { queueMicrotask(() => showPasswordRecovery()); return; }
+        if (session?.user && !state.user && $("#appShell")?.classList.contains("is-hidden")) enterDetectedSession(session.user);
+        else if (!session && state.user) {
+          state.user = null; state.privateKey = null; state.privateUnlocked = false;
+          showLogin();
+        }
+      });
+    } catch (error) {
+      v302AuthStateBound = false;
+      console.warn("Cloud-in auth-state listener:", error);
+    }
+
+    // Session restoration is deliberately detached. It can never hold up login rendering.
+    void v302WithDeadline(client.auth.getSession(), 3500, "Pemeriksaan sesi akun")
+      .then(result => {
+        const user = result?.data?.session?.user;
+        if (result?.error) console.warn("Session check:", result.error.message);
+        if (user && state.user?.id !== user.id) enterDetectedSession(user);
+      })
+      .catch(error => {
+        console.warn("Cloud-in session restoration continues in background:", error);
+        if (!state.user) setLoginMessage("Silakan masuk. Pemulihan sesi sebelumnya belum selesai.", "success");
+      });
+  }
+
+  v302SetLoginAvailability(true, "Koneksi siap. Silakan masuk ke Cloud-in.");
+  return client;
+}
+
+function v302EnsureAuthClient() {
+  if (state.supabase) return Promise.resolve(state.supabase);
+  if (!v302AuthInitialization) {
+    v302AuthInitialization = v302CreateAuthClient().catch(error => {
+      v302AuthInitialization = null;
+      v302SetLoginAvailability(false, error?.message || "Koneksi autentikasi belum tersedia.");
+      throw error;
+    });
+  }
+  return v302AuthInitialization;
+}
+
 boot = async function() {
   hydrateIcons();
   setTheme(localStorage.getItem("cloudin-theme") || localStorage.getItem("aura-theme") || "light");
@@ -1275,65 +1339,27 @@ boot = async function() {
   setConnection(navigator.onLine);
   window.addEventListener("online", () => setConnection(true));
   window.addEventListener("offline", () => setConnection(false));
+
+  // No splash screen and no auth/network dependency are required to display this page.
+  v302SetLoginAvailability(true, "Halaman siap. Koneksi cloud disiapkan di latar belakang.");
+
+  // Service Worker installation/update runs independently from the visible application.
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" })
       .then(registration => registration.update().catch(() => {}))
       .catch(error => console.warn("Cloud-in Service Worker update:", error));
   }
-  let config;
-  try { config = await v301WithDeadline(window.CLOUDIN_CONFIG.load(), 8000, "Pemuatan konfigurasi cloud"); }
-  catch (error) {
-    console.error("Cloud-in config:", error);
-    setLoginMessage("Konfigurasi cloud tidak dapat dimuat. Periksa koneksi dan environment variables Supabase.");
-    $("#loginButton").disabled = true;
-    hideSplash();
-    return;
-  }
-  if (!config.url || !config.anonKey) {
-    setLoginMessage("Konfigurasi Supabase belum tersedia. Ikuti langkah setup di README terlebih dahulu.");
-    $("#loginButton").disabled = true;
-    hideSplash();
-    return;
-  }
-  try {
-    const { createClient } = await v301WithDeadline(import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm"), 10000, "Pemuatan library autentikasi");
-    state.supabase = createClient(config.url, config.anonKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
-  } catch (error) {
-    console.error(error);
-    setLoginMessage("Library autentikasi tidak dapat dimuat. Periksa koneksi internet lalu muat ulang.");
-    $("#loginButton").disabled = true;
-    hideSplash();
-    return;
-  }
-  let sessionResult;
-  try {
-    sessionResult = await v301WithDeadline(state.supabase.auth.getSession(), 12000, 'Pemeriksaan sesi akun');
-  } catch (error) {
-    console.error('Cloud-in session bootstrap:', error);
-    setLoginMessage('Sesi akun belum dapat diperiksa. Periksa koneksi, lalu coba masuk kembali.');
-    hideSplash();
-    return;
-  }
-  const { data, error } = sessionResult || {};
-  if (error) console.warn("Session check:", error.message);
-  if (data?.session?.user) {
-    try { await enterWorkspace(data.session.user); }
-    catch (startupError) { await v301RecoverWorkspaceStartup(data.session.user, startupError); }
-  }
-  state.supabase.auth.onAuthStateChange((event, session) => {
-    if (event === "PASSWORD_RECOVERY") { queueMicrotask(() => showPasswordRecovery()); return; }
-    if (session?.user && !state.user && $("#appShell").classList.contains("is-hidden")) {
-      queueMicrotask(() => { void enterWorkspace(session.user).catch(error => v301RecoverWorkspaceStartup(session.user, error)); });
-    }
-    else if (!session && state.user) { state.user = null; state.privateKey = null; state.privateUnlocked = false; showLogin(); }
+
+  // Begin restoring a saved session and preparing auth, but never await either here.
+  void v302EnsureAuthClient().catch(error => {
+    console.error("Cloud-in background auth preparation:", error);
   });
-  hideSplash();
-}
+  return true;
+};
 function hideSplash() {
+  // Kept for older recovery wrappers; v3.0.2 no longer renders a blocking splash overlay.
   const splash = $("#appSplash");
-  if (!splash || splash.dataset.dismissScheduled === '1') return;
-  splash.dataset.dismissScheduled = '1';
-  window.setTimeout(() => { splash.classList.add("is-gone"); window.setTimeout(() => splash.remove(), 520); }, 420);
+  if (splash) splash.remove();
 }
 
 enterWorkspace = async function(user) {
@@ -1583,7 +1609,7 @@ function v223BackupFileName(version, createdAt, objectType = 'object') {
   const date = Number.isNaN(parsed.getTime()) ? new Date() : parsed;
   const pad = (value) => String(value).padStart(2, '0');
   const stamp = `${date.getFullYear()}-${pad(date.getMonth()+1)}-${pad(date.getDate())}_${pad(date.getHours())}-${pad(date.getMinutes())}-${pad(date.getSeconds())}`;
-  const safeVersion = String(version || '3.0.1').replace(/[^0-9A-Za-z.-]/g, '-') || '3.0.1';
+  const safeVersion = String(version || '3.0.2').replace(/[^0-9A-Za-z.-]/g, '-') || '3.0.2';
   const safeType = String(objectType || 'object').replace(/[^0-9A-Za-z_-]/g, '-') || 'object';
   return `backup-cloud-in-v${safeVersion}-${stamp}-${safeType}.zip`;
 }
@@ -4855,6 +4881,8 @@ switchView = function(view, load = true) {
     $$(".dock-btn[data-menu='menu']").forEach((button) => button.classList.remove("is-active"));
     $("#breadcrumbTitle").textContent = "Dashboard";
     renderDashboardV190();
+    // Analytics is intentionally deferred until this route is actually requested.
+    void v300LoadChartModule();
   } else if (isFinance) {
     if (enteringFinance) {
       state.financePage = "dashboard";
@@ -5846,7 +5874,7 @@ async function v22CollectBackupData(){
     noteQueue:offlineNoteQueue.filter(x=>x.note?.owner_id===state.user.id),
     conflicts:offlineConflicts.filter(x=>x.note?.owner_id===state.user.id)
   };
-  return {format:'cloudin-backup',version:3,formatVersion:3,schemaVersion:22,backupId:crypto.randomUUID(),createdAt:v20NowIso(),ownerId:state.user.id,appVersion:'3.0.1',tables,localOffline};
+  return {format:'cloudin-backup',version:3,formatVersion:3,schemaVersion:22,backupId:crypto.randomUUID(),createdAt:v20NowIso(),ownerId:state.user.id,appVersion:'3.0.2',tables,localOffline};
 }
 async function v22BuildBackupZip(onProgress=()=>{}){
   if(!navigator.onLine)throw new Error('Backup lengkap memerlukan koneksi internet. Hubungkan perangkat terlebih dahulu.');
@@ -5879,7 +5907,7 @@ async function v22BuildBackupZip(onProgress=()=>{}){
     }else manifest.push({bucket:item.bucket,path:item.path,kind:item.kind,missing:true,error:String(lastError?.message||'Objek tidak ditemukan pada bucket media yang didukung.')});
     done++;onProgress(items.length?done/items.length:1,done,items.length);
   }
-  const preferences={theme:localStorage.getItem('cloudin-theme'),language:localStorage.getItem('cloudin-language'),deviceMode:localStorage.getItem('cloudin-device'),dashboardWidgets:localStorage.getItem('cloudin-dashboard-widgets'),lastBackupVersion:'3.0.1'};
+  const preferences={theme:localStorage.getItem('cloudin-theme'),language:localStorage.getItem('cloudin-language'),deviceMode:localStorage.getItem('cloudin-device'),dashboardWidgets:localStorage.getItem('cloudin-dashboard-widgets'),lastBackupVersion:'3.0.2'};
   data.manifestVersion=1;data.objectManifestPath='objects-manifest.json';data.preferencesPath='preferences.json';
   zip.file('preferences.json',JSON.stringify(preferences,null,2));
   zip.file('objects-manifest.json',JSON.stringify(manifest,null,2));
@@ -5892,7 +5920,7 @@ async function v22BuildBackupZip(onProgress=()=>{}){
 }
 async function v22ExportBackup(){
   if(state.v20BackupBusy)return;state.v20BackupBusy=true;
-  try{setProgressDialog('Menyiapkan backup v3.0.1','Mengumpulkan data dan file cloud...','Media dan Private Vault disalin apa adanya; isi Vault tidak didekripsi.');const result=await v22BuildBackupZip((p,d,t)=>updateProgressDialog(Math.round(p*100),'Membuat backup lengkap',`${d}/${t} objek diproses.`,false));triggerDownload(result.blob,v223BackupFileName(result.data.appVersion,result.data.createdAt,'object'));localStorage.setItem('cloudin-last-backup-version',result.data.appVersion);updateProgressDialog(100,'Backup berhasil dibuat',`${Object.values(result.data.tables).reduce((n,a)=>n+(a?.length||0),0)} record · ${result.manifest.filter(x=>!x.missing).length} objek tersalin · ${result.manifest.filter(x=>x.missing).length} objek tidak tersedia.`,true);await v20LogActivity('backup.export','backup',result.data.backupId,'Backup ZIP v3.0.1 diekspor',{bytes:result.blob.size,appVersion:result.data.appVersion});}
+  try{setProgressDialog('Menyiapkan backup v3.0.2','Mengumpulkan data dan file cloud...','Media dan Private Vault disalin apa adanya; isi Vault tidak didekripsi.');const result=await v22BuildBackupZip((p,d,t)=>updateProgressDialog(Math.round(p*100),'Membuat backup lengkap',`${d}/${t} objek diproses.`,false));triggerDownload(result.blob,v223BackupFileName(result.data.appVersion,result.data.createdAt,'object'));localStorage.setItem('cloudin-last-backup-version',result.data.appVersion);updateProgressDialog(100,'Backup berhasil dibuat',`${Object.values(result.data.tables).reduce((n,a)=>n+(a?.length||0),0)} record · ${result.manifest.filter(x=>!x.missing).length} objek tersalin · ${result.manifest.filter(x=>x.missing).length} objek tidak tersedia.`,true);await v20LogActivity('backup.export','backup',result.data.backupId,'Backup ZIP v3.0.2 diekspor',{bytes:result.blob.size,appVersion:result.data.appVersion});}
   catch(error){updateProgressDialog(100,'Backup gagal',error.message||'Terjadi kesalahan.',false,true);}
   finally{state.v20BackupBusy=false;}
 }
@@ -5932,7 +5960,7 @@ async function v22UploadCloudBackup(){
     await v22TusUpload('cloud-backups',path,result.blob,p=>updateProgressDialog(55+Math.round(p*38),'Mengunggah backup cloud',`${Math.round(p*100)}% · ${humanSize(result.blob.size)}`,false));uploadedPath=path;
     const metadata={id:result.data.backupId,owner_id:state.user.id,object_path:path,size_bytes:result.blob.size,record_count:Object.values(result.data.tables).reduce((n,a)=>n+(a?.length||0),0),created_at:result.data.createdAt,app_version:result.data.appVersion,format_version:3,schema_version:22,object_count:result.manifest.filter(x=>!x.missing).length,missing_object_count:result.manifest.filter(x=>x.missing).length,status:result.manifest.some(x=>x.missing)?'partial':'ready',metadata:{createdAt:result.data.createdAt,format:'cloudin-backup'}};
     const {error:logError}=await state.supabase.from('cloudin_backups').insert(metadata);if(logError)throw new Error(`File sudah terunggah tetapi catatan backup gagal disimpan: ${logError.message}`);
-    localStorage.setItem('cloudin-last-backup-version',result.data.appVersion);updateProgressDialog(100,'Backup cloud berhasil',`${result.data.appVersion} · ${humanSize(result.blob.size)} · ${metadata.object_count} objek.`,true);await v20LogActivity('backup.cloud','backup',path,'Backup cloud v3.0.1 dibuat',{bytes:result.blob.size,appVersion:result.data.appVersion});return true;
+    localStorage.setItem('cloudin-last-backup-version',result.data.appVersion);updateProgressDialog(100,'Backup cloud berhasil',`${result.data.appVersion} · ${humanSize(result.blob.size)} · ${metadata.object_count} objek.`,true);await v20LogActivity('backup.cloud','backup',path,'Backup cloud v3.0.2 dibuat',{bytes:result.blob.size,appVersion:result.data.appVersion});return true;
   }catch(error){if(uploadedPath){try{await state.supabase.storage.from('cloud-backups').remove([uploadedPath]);}catch{}}updateProgressDialog(100,'Backup cloud gagal',error.message||'Periksa koneksi dan migrasi v2.2.',false,true);return false;}
   finally{state.v20BackupBusy=false;}
 }
@@ -6059,7 +6087,7 @@ async function v221ReloadBackupCenter(){let history=[];if(navigator.onLine){cons
 v20OpenBackupCenter=async function(){
   state.v221BackupSelectMode=false;state.v221BackupSelected=new Set();
   try{await v221ReloadBackupCenter();}catch(error){toast(`Riwayat Backup gagal dimuat: ${error.message}`,'error');state.v221CloudBackupRows=[];}
-  setModal(`<div class="modal-head"><div><span class="eyebrow">BACKUP & RESTORE CENTER</span><h2>Pusat Backup</h2><p>Backup hanya berjalan saat kamu memulai tindakan dari menu ini.</p></div><button class="modal-close" data-action="close-modal">×</button></div><div class="modal-body v20-backup-center"><div class="v20-backup-info"><b>Backup lengkap · Cloud-in 3.0.1</b><p>Catatan, lampiran, album, foto/video, ciphertext Private Vault, pengaturan Vault terenkripsi, keuangan, aktivitas, antrean offline, dan preferensi.</p><small>Restore menggunakan merge non-destruktif. Backup cloud tidak ikut terhapus saat Hapus Semua Data.</small></div><button class="primary-button liquid" data-action="v20-backup-export">${iconMarkup('download')} Unduh Backup ZIP</button><button class="secondary-button liquid" data-action="v20-backup-cloud">${iconMarkup('cloud')} Simpan Backup ke Cloud</button><label class="secondary-button liquid v20-file-label">${iconMarkup('upload')} Pulihkan dari ZIP<input id="v20RestoreInput" type="file" accept=".zip,application/zip" hidden></label><div class="v20-cloud-backups"><div class="v221-backup-head"><h3>Backup cloud terbaru</h3><button class="secondary-button liquid" data-action="v221-backup-toggle-select">${iconMarkup('checkSquare')} ${state.v221BackupSelectMode?'Selesai':'Pilih'}</button></div><div class="v221-backup-list">${v221RenderCloudBackupRows()}</div><div id="v221BackupSelection" class="v221-backup-selection ${state.v221BackupSelectMode?'':'is-hidden'}"></div></div><p class="settings-help">Backup cloud disimpan privat. Hapus backup hanya menghapus arsip yang dipilih, bukan data aplikasi aktif.</p></div>`,'v20-backup-modal');
+  setModal(`<div class="modal-head"><div><span class="eyebrow">BACKUP & RESTORE CENTER</span><h2>Pusat Backup</h2><p>Backup hanya berjalan saat kamu memulai tindakan dari menu ini.</p></div><button class="modal-close" data-action="close-modal">×</button></div><div class="modal-body v20-backup-center"><div class="v20-backup-info"><b>Backup lengkap · Cloud-in 3.0.2</b><p>Catatan, lampiran, album, foto/video, ciphertext Private Vault, pengaturan Vault terenkripsi, keuangan, aktivitas, antrean offline, dan preferensi.</p><small>Restore menggunakan merge non-destruktif. Backup cloud tidak ikut terhapus saat Hapus Semua Data.</small></div><button class="primary-button liquid" data-action="v20-backup-export">${iconMarkup('download')} Unduh Backup ZIP</button><button class="secondary-button liquid" data-action="v20-backup-cloud">${iconMarkup('cloud')} Simpan Backup ke Cloud</button><label class="secondary-button liquid v20-file-label">${iconMarkup('upload')} Pulihkan dari ZIP<input id="v20RestoreInput" type="file" accept=".zip,application/zip" hidden></label><div class="v20-cloud-backups"><div class="v221-backup-head"><h3>Backup cloud terbaru</h3><button class="secondary-button liquid" data-action="v221-backup-toggle-select">${iconMarkup('checkSquare')} ${state.v221BackupSelectMode?'Selesai':'Pilih'}</button></div><div class="v221-backup-list">${v221RenderCloudBackupRows()}</div><div id="v221BackupSelection" class="v221-backup-selection ${state.v221BackupSelectMode?'':'is-hidden'}"></div></div><p class="settings-help">Backup cloud disimpan privat. Hapus backup hanya menghapus arsip yang dipilih, bukan data aplikasi aktif.</p></div>`,'v20-backup-modal');
   $('#v20RestoreInput')?.addEventListener('change',event=>{const file=event.target.files?.[0];if(file)void v22RestoreBackupFile(file);});
 };
 function v221BackupSelectionRefresh(){const list=$('.v221-backup-list');if(list)list.innerHTML=v221RenderCloudBackupRows();const host=$('#v221BackupSelection');if(host){const count=state.v221BackupSelected.size;host.classList.toggle('is-hidden',!state.v221BackupSelectMode);host.innerHTML=state.v221BackupSelectMode?`<span><b>${count} backup dipilih</b><small>Pilih arsip yang ingin dihapus.</small></span><button class="secondary-button liquid" data-action="v221-backup-cancel-select">Batal</button><button class="danger-button liquid" data-action="v221-backup-delete-selected" ${count?'':'disabled'}>${iconMarkup('trash')} Hapus pilihan</button>`:'';hydrateIcons(host);}}
@@ -6312,7 +6340,7 @@ renderSettings=function(){
   const offline=document.createElement('section');offline.className='settings-card glass-panel';offline.id='v22OfflineCard';offline.innerHTML=`<div class="settings-card-title">${iconMarkup('wifi')}<div><strong>Mode Offline & Smart Sync</strong><small>Antrean lokal dan status sinkronisasi</small></div></div><div class="settings-row"><span>Koneksi</span><span class="connection-state ${navigator.onLine?'good':'warning'}">${navigator.onLine?'Online':'Offline'}</span></div><div class="settings-row"><span>Antrean tertunda</span><b id="v22OfflineQueueCount">Memeriksa...</b></div><p class="settings-help">Teks catatan, lampiran, upload foto/video baru, upload Private Vault yang dienkripsi sebelum disimpan lokal, dan transaksi umum dapat masuk antrean. Saat kembali online, antrean dikirim satu per satu. Pengeditan media cloud yang sudah ada, transaksi kompleks, dan operasi remote tetap memerlukan internet.</p><button class="secondary-button liquid" data-action="v20-sync-now" ${navigator.onLine?'':'disabled'}>Sinkronkan sekarang</button><button class="secondary-button liquid" data-action="v20-sync-conflicts">Tinjau konflik catatan</button>`;
   const devices=document.createElement('section');devices.className='settings-card glass-panel';devices.id='v22DevicesSettingsCard';devices.innerHTML=`<div class="settings-card-title">${iconMarkup('monitorSmartphone')}<div><strong>Perangkat & Aktivitas</strong><small>Riwayat browser, MFA, dan aktivitas akun</small></div></div><p class="settings-help">Daftar perangkat mencatat browser yang pernah login dan waktu terakhir terlihat; ini bukan daftar sesi aktif yang dapat dicabut satu per satu. MFA TOTP tersedia melalui Supabase Auth. Logout global dapat mengakhiri seluruh sesi. Passkey dan pencabutan sesi individual belum tersedia.</p><button class="secondary-button liquid" data-action="v20-security-open">Buka Security Center</button>`;
   const restored=localStorage.getItem('cloudin-last-restored-app-version')||'Belum ada';
-  const version=document.createElement('section');version.className='settings-card glass-panel';version.id='v22VersionCard';version.innerHTML=`<div class="settings-card-title">${iconMarkup('info')}<div><strong>Versi aplikasi</strong><small>Versi saat ini dan asal pemulihan terakhir</small></div></div><div class="settings-row"><span>Versi Cloud-in saat ini</span><b>3.0.1</b></div><div class="settings-row"><span>Versi backup terakhir dipulihkan</span><b>${escapeHTML(restored)}</b></div><div class="settings-row"><span>Backup terakhir dibuat</span><b>${escapeHTML(localStorage.getItem('cloudin-last-backup-version')||'Belum ada')}</b></div>`;
+  const version=document.createElement('section');version.className='settings-card glass-panel';version.id='v22VersionCard';version.innerHTML=`<div class="settings-card-title">${iconMarkup('info')}<div><strong>Versi aplikasi</strong><small>Versi saat ini dan asal pemulihan terakhir</small></div></div><div class="settings-row"><span>Versi Cloud-in saat ini</span><b>3.0.2</b></div><div class="settings-row"><span>Versi backup terakhir dipulihkan</span><b>${escapeHTML(restored)}</b></div><div class="settings-row"><span>Backup terakhir dibuat</span><b>${escapeHTML(localStorage.getItem('cloudin-last-backup-version')||'Belum ada')}</b></div>`;
   const help=document.createElement('section');help.className='settings-card glass-panel';help.id='v22HelpCard';help.innerHTML=`<div class="settings-card-title">${iconMarkup('bookOpen')}<div><strong>Petunjuk</strong><small>Pusat panduan seluruh fitur Cloud-in</small></div></div><p class="settings-help">Cari panduan berdasarkan menu dan fungsi. Pertanyaan bisa diteruskan ke Asisten AI dengan konteks aplikasi.</p><button class="secondary-button liquid" data-action="v22-help-open">Buka Petunjuk</button>`;
   grid.append(backup,history,offline,devices,version,help);
   if(account)grid.append(account);if(danger)grid.append(danger);
@@ -7328,7 +7356,7 @@ v226LoadChartData=function(...args){
   return state.v229ChartLoadPromise;
 };
 
-/* ============================== CLOUD-IN v3.0.1 ==============================
+/* ============================== CLOUD-IN v3.0.2 ==============================
    Dashboard analytics model v3: five common-scale event-count trends. Storage
    remaining is a separate percentage indicator; it is never added to counts.
 ============================================================================= */
@@ -7697,7 +7725,7 @@ v226LoadChartData = async function () {
   data.source = failed.length ? 'supabase-confirmed-partial' : 'supabase-confirmed';
   data.sourceStatus = sourceStatus;
   data.failedSources = failed;
-  data = { ...data, schema: V300_CHART_CACHE_VERSION, ownerId, appVersion: '3.0.1', savedAt: new Date().toISOString() };
+  data = { ...data, schema: V300_CHART_CACHE_VERSION, ownerId, appVersion: '3.0.2', savedAt: new Date().toISOString() };
   state.v226ChartData = data;
   state.v226ChartLoading = false;
   state.v226ChartOffline = false;
@@ -7847,11 +7875,11 @@ restoreAllArchived = async function (...args) {
 if (navigator.onLine && state.user && state.storageStats) void v300RecordStorageSnapshot();
 
 
-/* ============================== CLOUD-IN v3.0.1 STARTUP SAFETY ==============================
+/* ============================== CLOUD-IN v3.0.2 STARTUP SAFETY ==============================
    Protect core app startup from optional chart/render failures. The dashboard content
    must never remain on the initial 'Menyiapkan dashboard...' placeholder after auth.
 ============================================================================================== */
-function v301WithDeadline(promise, timeoutMs, label) {
+function v302WithDeadline(promise, timeoutMs, label) {
   let timer = null;
   const deadline = new Promise((_, reject) => {
     timer = window.setTimeout(() => reject(new Error(`${label} melewati batas waktu ${Math.round(timeoutMs / 1000)} detik.`)), timeoutMs);
@@ -7859,25 +7887,25 @@ function v301WithDeadline(promise, timeoutMs, label) {
   return Promise.race([Promise.resolve(promise), deadline]).finally(() => { if (timer !== null) window.clearTimeout(timer); });
 }
 
-function v301EmergencyDashboardMarkup(error = null) {
+function v302EmergencyDashboardMarkup(error = null) {
   const notes = Array.isArray(state.notes) ? state.notes.filter(item => !item.deleted_at && !item.is_archived).length : 0;
   const media = Array.isArray(state.allMedia) ? state.allMedia.filter(item => !item.deleted_at && !item.is_archived && !item.is_encrypted).length : 0;
   const detail = error ? 'Sebagian komponen belum berhasil dimuat. Data akan dicoba kembali di latar belakang.' : 'Ruang kerjamu siap digunakan.';
-  return `<section class=\"dashboard-hero glass-panel\"><div class=\"dashboard-hero-copy\"><span class=\"eyebrow\"><i class=\"live-dot\"></i> CLOUD-IN WORKSPACE</span><h2>Dashboard siap digunakan.</h2><p>${escapeHTML(detail)}</p></div><div class=\"dashboard-hero-art\" aria-hidden=\"true\"><img src=\"/assets/icons/cloudin-512.png\" alt=\"\"></div></section><section class=\"dashboard-stat-grid\"><button class=\"dashboard-stat-card glass-panel liquid\" data-view=\"notes\"><small>Catatan aktif</small><strong>${notes}</strong><span class=\"dashboard-stat-foot\">Buka Catatan</span></button><button class=\"dashboard-stat-card glass-panel liquid\" data-view=\"gallery\"><small>Foto &amp; video</small><strong>${media}</strong><span class=\"dashboard-stat-foot\">Buka Galeri</span></button><button class=\"dashboard-stat-card glass-panel liquid\" data-view=\"finance\"><small>Keuangan</small><strong>Buka</strong><span class=\"dashboard-stat-foot\">Dompet dan transaksi</span></button></section><section class=\"dashboard-shortcuts\"><div class=\"dashboard-section-head\"><div><span class=\"eyebrow\">QUICK ACCESS</span><h2>Pintasan</h2></div></div><div class=\"dashboard-shortcut-grid\"><button class=\"dashboard-shortcut glass-panel liquid\" data-view=\"notes\"><b>Catatan</b><small>Ide dan hal penting</small></button><button class=\"dashboard-shortcut glass-panel liquid\" data-view=\"gallery\"><b>Foto &amp; video</b><small>Album kenangan</small></button><button class=\"dashboard-shortcut glass-panel liquid\" data-view=\"storage\"><b>Penyimpanan</b><small>Kelola ruang cloud</small></button><button class=\"dashboard-shortcut glass-panel liquid\" data-view=\"settings\"><b>Pengaturan</b><small>Preferensi aplikasi</small></button></div></section>${error ? `<p class=\"muted v301-startup-notice\" role=\"status\">Dashboard dibuka dalam mode pemulihan. Detail teknis: ${escapeHTML(String(error.message || error).slice(0, 180))}</p>` : ''}`;
+  return `<section class=\"dashboard-hero glass-panel\"><div class=\"dashboard-hero-copy\"><span class=\"eyebrow\"><i class=\"live-dot\"></i> CLOUD-IN WORKSPACE</span><h2>Dashboard siap digunakan.</h2><p>${escapeHTML(detail)}</p></div><div class=\"dashboard-hero-art\" aria-hidden=\"true\"><img src=\"/assets/icons/cloudin-512.png\" alt=\"\"></div></section><section class=\"dashboard-stat-grid\"><button class=\"dashboard-stat-card glass-panel liquid\" data-view=\"notes\"><small>Catatan aktif</small><strong>${notes}</strong><span class=\"dashboard-stat-foot\">Buka Catatan</span></button><button class=\"dashboard-stat-card glass-panel liquid\" data-view=\"gallery\"><small>Foto &amp; video</small><strong>${media}</strong><span class=\"dashboard-stat-foot\">Buka Galeri</span></button><button class=\"dashboard-stat-card glass-panel liquid\" data-view=\"finance\"><small>Keuangan</small><strong>Buka</strong><span class=\"dashboard-stat-foot\">Dompet dan transaksi</span></button></section><section class=\"dashboard-shortcuts\"><div class=\"dashboard-section-head\"><div><span class=\"eyebrow\">QUICK ACCESS</span><h2>Pintasan</h2></div></div><div class=\"dashboard-shortcut-grid\"><button class=\"dashboard-shortcut glass-panel liquid\" data-view=\"notes\"><b>Catatan</b><small>Ide dan hal penting</small></button><button class=\"dashboard-shortcut glass-panel liquid\" data-view=\"gallery\"><b>Foto &amp; video</b><small>Album kenangan</small></button><button class=\"dashboard-shortcut glass-panel liquid\" data-view=\"storage\"><b>Penyimpanan</b><small>Kelola ruang cloud</small></button><button class=\"dashboard-shortcut glass-panel liquid\" data-view=\"settings\"><b>Pengaturan</b><small>Preferensi aplikasi</small></button></div></section>${error ? `<p class=\"muted v302-startup-notice\" role=\"status\">Dashboard dibuka dalam mode pemulihan. Detail teknis: ${escapeHTML(String(error.message || error).slice(0, 180))}</p>` : ''}`;
 }
 
-function v301RenderEmergencyDashboard(error = null) {
+function v302RenderEmergencyDashboard(error = null) {
   const root = $('#dashboardContent');
   if (!root) return false;
-  root.innerHTML = v301EmergencyDashboardMarkup(error);
+  root.innerHTML = v302EmergencyDashboardMarkup(error);
   try { hydrateIcons(root); } catch {}
   return true;
 }
 
 // A broken analytics renderer is downgraded to an analytics-only notice, never a failed app render.
-const v301RenderChartBase = v226RenderDashboardChart;
+const v302RenderChartBase = v226RenderDashboardChart;
 v226RenderDashboardChart = function (...args) {
-  try { return v301RenderChartBase(...args); }
+  try { return v302RenderChartBase(...args); }
   catch (error) {
     console.error('Cloud-in Dashboard analytics renderer:', error);
     const card = $('#v226DashboardAnalytics');
@@ -7890,21 +7918,21 @@ v226RenderDashboardChart = function (...args) {
 };
 
 // Guard the whole dashboard render too. A component exception must not preserve the HTML placeholder.
-const v301RenderDashboardBase = renderDashboardV190;
+const v302RenderDashboardBase = renderDashboardV190;
 renderDashboardV190 = function (...args) {
   try {
-    const result = v301RenderDashboardBase(...args);
+    const result = v302RenderDashboardBase(...args);
     const root = $('#dashboardContent');
-    if (root && root.querySelector('.loading-state')) v301RenderEmergencyDashboard();
+    if (root && root.querySelector('.loading-state')) v302RenderEmergencyDashboard();
     return result;
   } catch (error) {
     console.error('Cloud-in Dashboard render recovered:', error);
-    v301RenderEmergencyDashboard(error);
+    v302RenderEmergencyDashboard(error);
     return false;
   }
 };
 
-function v301RecoverWorkspaceStartup(user, error) {
+function v302RecoverWorkspaceStartup(user, error) {
   if (!user?.id) { console.error('Cloud-in could not recover unauthenticated startup:', error); return false; }
   console.error('Cloud-in workspace startup recovered into Dashboard:', error);
   state.user = user;
@@ -7925,7 +7953,7 @@ function v301RecoverWorkspaceStartup(user, error) {
   } catch (uiError) { console.error('Cloud-in emergency navigation:', uiError); }
   try { v226ResetNestedNavigationState(); } catch {}
   try { v226StartFreshNavigationRoot('dashboard', true); } catch {}
-  v301RenderEmergencyDashboard(error);
+  v302RenderEmergencyDashboard(error);
   try { updateTopbarControls(); } catch {}
   state.v229WorkspaceHydration = Promise.resolve().then(() => v229HydrateWorkspace(user.id, sequence)).catch(hydrationError => {
     if (state.user?.id === user.id && state.v229HydrationSequence === sequence) {
@@ -7938,17 +7966,17 @@ function v301RecoverWorkspaceStartup(user, error) {
 
 // Dashboard placeholder watchdog. It only intervenes when the exact initial placeholder
 // is still present; it never replaces a successfully rendered page or chart loading state.
-function v301ScheduleDashboardWatchdog(userId, sequence, delay = 2400) {
-  if (state.v301DashboardWatchdog) window.clearTimeout(state.v301DashboardWatchdog);
-  state.v301DashboardWatchdog = window.setTimeout(() => {
-    state.v301DashboardWatchdog = null;
+function v302ScheduleDashboardWatchdog(userId, sequence, delay = 2400) {
+  if (state.v302DashboardWatchdog) window.clearTimeout(state.v302DashboardWatchdog);
+  state.v302DashboardWatchdog = window.setTimeout(() => {
+    state.v302DashboardWatchdog = null;
     if (state.user?.id !== userId || state.v229HydrationSequence !== sequence || state.activeView !== 'dashboard') return;
     const root = $('#dashboardContent');
     if (!root) return;
     const stillInitial = /menyiapkan dashboard/i.test(root.textContent || '') && Boolean(root.querySelector('.loading-state'));
     if (stillInitial) {
       console.error('Cloud-in Dashboard watchdog: initial dashboard placeholder did not render in time.');
-      v301RenderEmergencyDashboard(new Error('Dashboard utama dipulihkan karena renderer belum menyelesaikan tampilan awal.'));
+      v302RenderEmergencyDashboard(new Error('Dashboard utama dipulihkan karena renderer belum menyelesaikan tampilan awal.'));
     }
   }, delay);
 }
@@ -8006,9 +8034,9 @@ enterWorkspace = async function (user) {
     if (rootView === 'dashboard') {
       const dashboard = $('#dashboardContent');
       if (!dashboard || /menyiapkan dashboard/i.test(dashboard.textContent || '')) {
-        v301RenderEmergencyDashboard(new Error('Dashboard renderer belum menghasilkan konten awal.'));
+        v302RenderEmergencyDashboard(new Error('Dashboard renderer belum menghasilkan konten awal.'));
       }
-      v301ScheduleDashboardWatchdog(user.id, sequence);
+      v302ScheduleDashboardWatchdog(user.id, sequence);
     }
   } catch (renderError) {
     console.error('Cloud-in first workspace paint:', renderError);
@@ -8019,8 +8047,8 @@ enterWorkspace = async function (user) {
       $('#loginScreen')?.classList.add('is-hidden');
       $('#breadcrumbTitle').textContent = 'Dashboard';
     } catch {}
-    v301RenderEmergencyDashboard(renderError);
-    v301ScheduleDashboardWatchdog(user.id, sequence);
+    v302RenderEmergencyDashboard(renderError);
+    v302ScheduleDashboardWatchdog(user.id, sequence);
   } finally {
     state._v226NavigationReset = false;
     try { v226StoreNavigationRoot(); } catch (historyError) { console.warn('Cloud-in navigation root:', historyError); }
@@ -8047,7 +8075,7 @@ enterWorkspace = async function (user) {
     console.error('Cloud-in background workspace hydration:', error);
     if (state.activeView === 'dashboard') {
       const root = $('#dashboardContent');
-      if (root && /menyiapkan dashboard/i.test(root.textContent || '')) v301RenderEmergencyDashboard(error);
+      if (root && /menyiapkan dashboard/i.test(root.textContent || '')) v302RenderEmergencyDashboard(error);
     }
   });
   return true;
@@ -8055,16 +8083,16 @@ enterWorkspace = async function (user) {
 
 // Boot wrapper guarantees the splash is dismissed even when auth listener setup or
 // a future startup extension throws unexpectedly. The login form remains available.
-const v301BootBase = boot;
+const v302BootBase = boot;
 boot = async function (...args) {
   try {
-    return await v301BootBase(...args);
+    return await v302BootBase(...args);
   } catch (error) {
     console.error('Cloud-in boot recovered:', error);
-    if (state.user?.id) v301RecoverWorkspaceStartup(state.user, error);
+    if (state.user?.id) v302RecoverWorkspaceStartup(state.user, error);
     else {
       try { setLoginMessage('Cloud-in belum dapat menyelesaikan pemeriksaan awal. Periksa koneksi lalu coba masuk kembali.'); } catch {}
-      try { if ($('#loginButton')) $('#loginButton').disabled = !state.supabase; } catch {}
+      try { if ($('#loginButton')) $('#loginButton').disabled = false; } catch {}
     }
     return false;
   } finally {

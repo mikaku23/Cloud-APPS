@@ -1,11 +1,11 @@
 {
   "name": "cloud-in-personal-cloud",
-  "version": "3.0.1",
+  "version": "3.0.2",
   "private": true,
   "type": "module",
-  "description": "Cloud-in personal cloud app with failure-isolated Dashboard startup, optional analytics module, and resilient session hydration.",
+  "description": "Cloud-in personal cloud app with immediate login first paint, lazy shared authentication setup, and resilient dashboard analytics.",
   "scripts": {
-    "check": "node scripts/smoke-check.mjs && node scripts/dashboard-v300-check.mjs && node scripts/startup-v301-check.mjs",
+    "check": "node scripts/smoke-check.mjs && node scripts/dashboard-v300-check.mjs && node scripts/startup-v302-check.mjs",
     "check:syntax": "node --check assets/js/app.js && node --check assets/js/dashboard-chart-v300.js && node --check assets/js/config.js && node --check api/config.js && node --check api/purge-trash.js && node --check api/assistant.js"
   }
 }

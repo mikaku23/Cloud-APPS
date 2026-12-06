@@ -1,35 +1,36 @@
-# Cloud-in v3.0.1 — Test Report
+# Cloud-in v3.0.2 — Test Report
 
 ## Automated checks
 
-- `npm run check:syntax` — passed untuk aplikasi utama, modul analitik, konfigurasi, dan fungsi API.
-- `npm run check` — passed **373 pemeriksaan fitur/source**, **57 assertion analitik**, dan **29 assertion startup** (total 459 pemeriksaan/assertion).
-- Analytics suite menjalankan `v300RenderSvgPlot()` terhadap data sintetis dan memverifikasi lima grup SVG serta identitas drill-down.
-- Startup suite memverifikasi tidak ada static import modul grafik, dynamic import mempunyai fallback, pemanggilan boot berada di akhir modul, batas waktu konfigurasi/library/session, first paint tidak menunggu hidrasi cloud, watchdog placeholder, dan pemulihan renderer.
-- Helper batas waktu diuji dengan promise yang sukses dan promise yang sengaja tidak pernah selesai.
-- Empat paket yang diberikan pengguna (v2.2.7, v2.2.8, v2.2.10, v3.0.0) telah dibandingkan pada startup, auth, workspace hydration, dashboard renderer, dan cache aset.
-- ZIP final harus lulus pemeriksaan integritas dan pengujian ulang setelah diekstrak.
+- `npm run check:syntax` — passed for application code, analytics module, configuration, and API functions.
+- `npm run check` — passed **373 feature/source checks**, **57 analytics assertions**, and **53 startup assertions** (483 total assertions/checks).
+- Analytics suite executes the actual SVG renderer with synthetic data and verifies the five series and drill-down identities.
+- Startup suite executes the real startup helpers with delayed mock configuration, delayed Supabase SDK delivery, and delayed `getSession()`; it verifies that `boot()` returns immediately, login remains enabled, configuration/SDK requests overlap, and session restoration remains detached.
+- Startup suite checks that the initial HTML contains no full-screen splash node and no modulepreload of the full application bundle.
+- Service Worker install handler is executed in a VM and verifies that only core app assets are precached.
+- Helper deadline is separately tested with both resolved and permanently pending promises.
+- The supplied v2.2.7, v2.2.8, v2.2.10, and v3.0.0 ZIPs were compared around startup, authentication, workspace hydration, analytics module loading, and Service Worker cache behavior.
+- The final ZIP must pass integrity verification and a second test run after extraction.
 
-## Findings dari perbandingan versi
+## Findings from version comparison
 
-- v2.2.7 masih menggunakan startup serial: halaman baru diganti setelah pembacaan awal selesai. Ini dapat bekerja pada koneksi yang lancar, tetapi rentan terhadap query yang tidak selesai.
-- v2.2.8 menambah beberapa pekerjaan workspace ke rangkaian `await`/`Promise.all` sebelum pergantian halaman. Satu request lambat dapat menahan tampilan.
-- v2.2.10 memindahkan banyak pekerjaan ke hidrasi latar, tetapi proses first paint masih berada di dalam rantai wrapper `enterWorkspace` lama dan `switchView(rootView, true)` masih dapat memicu loader modul. Tidak ada fallback final yang menjamin placeholder diganti jika proses render melempar exception.
-- v3.0.0 menambahkan static ES-module import ke modul chart di baris pertama `app.js`. Jika file chart gagal diambil (404, stale deployment/cache, atau koneksi), browser membatalkan evaluasi seluruh `app.js`, sehingga boot/auth/navigasi tidak berjalan sama sekali.
+- v2.2.7 was the user's last reported normal baseline.
+- v2.2.8 introduced startup work that could be held by sequential awaited cloud reads before the workspace route appeared.
+- v2.2.10 detached parts of workspace hydration but still retained nested legacy startup/route wrappers.
+- v3.0.0 added a static chart-module dependency at the start of `app.js`; if that module failed to load, the complete app module could fail before boot/auth/navigation started.
+- v3.0.1 made the chart module optional but still left the login controls disabled while configuration and the Supabase SDK loaded; boot awaited those requests and persisted-session lookup before returning. This made the entry page feel blocked on slower networks even after the visual splash was dismissed.
 
-## Perubahan v3.0.1
+## v3.0.2 changes under test
 
-- Hapus ketergantungan static import grafik; chart dimuat memakai dynamic import dengan `.catch` yang mengubah kegagalan menjadi status panel analitik saja.
-- Pindahkan pemanggilan `boot()` ke akhir file setelah semua fungsi dan wrapper terdaftar.
-- Satukan pemilik `enterWorkspace`: route 10 menit diputuskan sekali, shell dan halaman dirender sinkron dari state lokal, lalu semua query cloud dimulai terpisah.
-- Render route dengan `switchView(rootView, false)` agar first paint tidak menunggu load per-modul.
-- Tambahkan watchdog untuk placeholder spesifik `Menyiapkan dashboard...`, fallback Dashboard ketika renderer gagal, batas waktu konfigurasi/Supabase client/getSession, dan `finally` untuk menutup splash.
-- Hidrasi background yang gagal dicatat ke diagnostics/console tanpa menyembunyikan Dashboard.
-
-## Analytics metric rules
-
-Ringkasan mempunyai lima event-count lines: Media, Catatan, Backup, Arsip/Sampah, dan Transaksi. Kelimanya berbagi rentang kalender dan satu pemetaan skala logaritmik; nilai kartu/tooltip tetap angka sebenarnya. Persentase sisa penyimpanan tidak dicampurkan dengan hitungan item.
+- Removed the blocking splash node from initial HTML.
+- Removed full-app modulepreload and made Google Fonts non-blocking.
+- Enabled login and forgot-password controls from initial HTML.
+- Made auth setup lazy/shared: it starts in the background, and an explicit login action can await the same promise if setup is still pending. The chart module is deferred until Dashboard is opened, and the assistant robot image is low-priority/lazy.
+- Made `boot()` return without awaiting config, SDK import, or session restoration.
+- Kept session restoration subscribed and bounded in the background.
+- Preserved the v3 dashboard, five-line event-count overview, analytics fallback, route recovery, and detached workspace hydration.
+- Kept Service Worker install limited to a compact core shell; robot/analytics assets are fetched and cached on demand.
 
 ## Test boundary
 
-Pemeriksaan ini berupa syntax, static/source assertions, fungsi analitik yang dijalankan pada data sintetis, dan simulasi helper timeout. Pengujian browser interaktif pada lingkungan ini dibatasi karena browser tidak diizinkan mengakses local web server. Pengujian langsung pada Supabase produksi, RLS, Storage, deployment Vercel, dan perangkat fisik tetap harus dilakukan setelah deploy. Jangan menganggap pemeriksaan lokal ini sebagai verifikasi akun cloud live.
+The startup runtime tests use Node VM mocks with deliberate network delays. They prove the boot function does not wait for delayed config/SDK/session operations; they are not a live test of the deployed Vercel domain, Supabase Auth/RLS/Storage, or a physical mobile PWA. Browser automation in this environment is blocked from opening the local test server, so no visual browser timing is claimed. The user should still verify first navigation and login after deployment.
