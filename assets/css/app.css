@@ -1928,3 +1928,18 @@ html[data-theme="dark"] .assistant-bot-live{background:rgba(13,31,52,.72);border
 @keyframes progress-spin{to{transform:rotate(360deg)}}
 .progress-failed .progress-icon{background:linear-gradient(135deg,#d68b6b,#c96f83)}
 @media(max-width:560px){.progress-dialog{padding:20px 17px}.progress-steps{max-height:28svh;margin-top:12px;padding:9px}.progress-step{font-size:8.5px}}
+
+/* Cloud-in v2.2.5: keep the topbar action rail pinned to the card's right edge.
+   When the rail is wider than its viewport, the same row naturally overflows and scrolls. */
+.topbar{justify-content:flex-start;gap:16px}
+.topbar-left{flex:0 0 auto;min-width:0}
+.topbar-actions-viewport{display:flex;flex:1 1 0%;width:auto;min-width:0;max-width:none;margin-left:0;justify-content:flex-end;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;scrollbar-width:none;touch-action:pan-x}
+.topbar-actions-viewport::-webkit-scrollbar{display:none;width:0;height:0}
+.topbar-actions{display:flex;flex:0 0 auto;width:max-content;min-width:100%;margin-left:auto;flex-wrap:nowrap;justify-content:flex-end;align-items:center;gap:clamp(5px,1vw,10px);white-space:nowrap}
+.topbar-actions>*{flex:0 0 auto}
+@media(max-width:700px){
+  .topbar{gap:7px}
+  .topbar-actions-viewport{flex:1 1 0%;width:auto;min-width:0;margin-left:0}
+  .topbar-actions{justify-content:flex-end;gap:5px;padding-right:2px}
+}
+@media(max-width:380px){.topbar{padding-inline:7px}}
