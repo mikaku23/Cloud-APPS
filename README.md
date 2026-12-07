@@ -1,4 +1,4 @@
-# Cloud-in v3.0.0
+# Cloud-in v3.0.1
 
 Cloud-in is a private personal cloud PWA with notes, photos/videos, encrypted Private Vault, storage tools, backup/restore, finance, offline sync, and Dashboard analytics.
 
@@ -14,4 +14,8 @@ The chart reads cloud-confirmed Supabase rows and activity logs. Offline mode us
 
 ## Upgrade
 
-No new SQL migration or environment variable is required when the v2.2.10 migrations are already installed. Replace the repository contents with this release and deploy. See `docs/UPGRADE-v3.0.0.md` for the safe GitHub procedure and verification steps.
+No new SQL migration or environment variable is required when the v2.2.10 migrations are already installed. Replace the repository contents with this release and deploy. See `docs/UPGRADE-v3.0.0.md` for the original v3.0.0 baseline procedure and `docs/UPGRADE-v3.0.1.md` for this patch.
+
+## v3.0.1 date filter
+
+Selecting the Hari period defaults to today in Asia/Jakarta. The calendar control remains available for selecting any other date, and manually chosen dates persist across refresh.

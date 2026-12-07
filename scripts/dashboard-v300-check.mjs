@@ -155,6 +155,37 @@ test('initial dashboard year selects the most active data year and ignores stora
   const picked=choose({photo:[['2024-02-01T05',3]],notes:[['2025-03-01T06',3]],income:[['2025-04-01T06',2]],backup:[['2026-12-01T06',2]],storage_pct:[['2026-12-07T06',99]]},'2026-12-07');
   assert.equal(picked,'2025');
 });
+test('today calculation uses the Asia/Jakarta calendar even when UTC is still on the previous date',()=>{
+  const getDateKey=new Function(source('dateKeyFromDate')+'\nreturn dateKeyFromDate;')();
+  assert.equal(getDateKey(new Date('2026-12-06T17:30:00.000Z')),'2026-12-07');
+});
+test('selecting Hari anchors the chart to today in Asia/Jakarta',()=>{
+  const store=new Map();const storage={getItem:key=>store.get(key)||null,setItem:(key,value)=>store.set(key,String(value))};
+  const state={v226ChartPeriod:'week',v226ChartAnchor:'2026-12-06'};
+  const setPeriod=new Function('V226_CHART_PERIODS','state','localStorage','dateKeyFromDate',source('v226SetChartPeriod')+'\nreturn v226SetChartPeriod;')(new Set(['day','week','month','year']),state,storage,()=> '2026-12-07');
+  assert.equal(setPeriod('day','2026-12-07'),true);
+  assert.equal(state.v226ChartPeriod,'day');assert.equal(state.v226ChartAnchor,'2026-12-07');
+  assert.equal(storage.getItem('cloudin-chart-range-v300'),'manual');
+  assert.equal(storage.getItem('cloudin-chart-anchor-v300'),'2026-12-07');
+});
+test('manual date selection remains available after selecting Hari and survives refresh state',()=>{
+  const store=new Map();const storage={getItem:key=>store.get(key)||null,setItem:(key,value)=>store.set(key,String(value))};
+  const state={v226ChartAnchor:'2026-12-07'};
+  const setDate=new Function('state','localStorage',source('v226SetChartDateAnchor')+'\nreturn v226SetChartDateAnchor;')(state,storage);
+  assert.equal(setDate('2026-11-30'),true);
+  assert.equal(state.v226ChartAnchor,'2026-11-30');
+  assert.equal(storage.getItem('cloudin-chart-range-v300'),'manual');
+  assert.equal(storage.getItem('cloudin-chart-anchor-v300'),'2026-11-30');
+  assert.equal(setDate('not-a-date'),false);
+  assert.equal(state.v226ChartAnchor,'2026-11-30');
+});
+test('changing to non-daily periods preserves the currently chosen anchor date',()=>{
+  const store=new Map();const storage={getItem:key=>store.get(key)||null,setItem:(key,value)=>store.set(key,String(value))};
+  const state={v226ChartPeriod:'day',v226ChartAnchor:'2026-11-30'};
+  const setPeriod=new Function('V226_CHART_PERIODS','state','localStorage','dateKeyFromDate',source('v226SetChartPeriod')+'\nreturn v226SetChartPeriod;')(new Set(['day','week','month','year']),state,storage,()=> '2026-12-07');
+  assert.equal(setPeriod('week','2026-12-07'),true);
+  assert.equal(state.v226ChartPeriod,'week');assert.equal(state.v226ChartAnchor,'2026-11-30');
+});
 test('automatic chart range yields to a user-selected manual period/date',()=>{
   const sourceAuto=source('v226ApplyAutomaticChartRange');
   const store=new Map();const storage={getItem:key=>store.get(key)||null,setItem:(key,value)=>store.set(key,String(value))};

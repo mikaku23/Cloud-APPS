@@ -1,6 +1,6 @@
 {
   "name": "cloud-in-personal-cloud",
-  "version": "3.0.0",
+  "version": "3.0.1",
   "private": true,
   "type": "module",
   "description": "Cloud-in personal cloud app with unified five-series event-count analytics, retained v2.2.10 workspace behavior.",
