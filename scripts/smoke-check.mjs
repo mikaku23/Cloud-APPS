@@ -19,7 +19,7 @@ const requiredFiles = [
   'assets/robot/neutral.webp','assets/robot/joyful.webp','assets/robot/excited.webp','assets/robot/affectionate.webp','assets/robot/curious.webp','assets/robot/thinking.webp','assets/robot/friendly.webp','assets/robot/surprised.webp','assets/robot/wink.webp','assets/robot/confused.webp','assets/robot/angry.webp','assets/robot/sad.webp','assets/robot/sleepy.webp','assets/robot/calm.webp','assets/robot/love.webp','assets/robot/celebrating.webp',
   'assets/icons/cloudin-mark.svg','assets/icons/cloudin-192.png','assets/icons/cloudin-512.png','assets/icons/cloudin-maskable-192.png','assets/icons/cloudin-maskable-512.png','assets/icons/cloudin-symbol-192.png','assets/icons/cloudin-symbol-512.png',
   'api/config.js','api/purge-trash.js','api/assistant.js','supabase/schema.sql','supabase/migrations/20261204_cloudin_finance.sql','supabase/migrations/20261204_cloudin_finance_v2.sql','supabase/migrations/20261204_cloudin_v16_private_bulk.sql',
-  'supabase/migrations/20261205_cloudin_v20.sql','supabase/migrations/20261206_cloudin_v22.sql','docs/DEPLOYMENT.md','docs/SECURITY.md','docs/USER-GUIDE.md','docs/CHANGELOG-v2.0.0.md','docs/CHANGELOG-v2.2.3.md','docs/UPGRADE-v2.2.3.md','docs/CHANGELOG-v2.2.4.md','docs/UPGRADE-v2.2.4.md','docs/CHANGELOG-v2.2.5.md','docs/UPGRADE-v2.2.5.md','docs/CHANGELOG-v2.2.6.md','docs/UPGRADE-v2.2.6.md','docs/CHANGELOG-v2.2.7.md','docs/UPGRADE-v2.2.7.md','docs/CHANGELOG-v2.2.10.md','docs/UPGRADE-v2.2.10.md'
+  'supabase/migrations/20261205_cloudin_v20.sql','supabase/migrations/20261206_cloudin_v22.sql','docs/DEPLOYMENT.md','docs/SECURITY.md','docs/USER-GUIDE.md','docs/CHANGELOG-v2.0.0.md','docs/CHANGELOG-v2.2.3.md','docs/UPGRADE-v2.2.3.md','docs/CHANGELOG-v2.2.4.md','docs/UPGRADE-v2.2.4.md','docs/CHANGELOG-v2.2.5.md','docs/UPGRADE-v2.2.5.md','docs/CHANGELOG-v2.2.6.md','docs/UPGRADE-v2.2.6.md','docs/CHANGELOG-v2.2.7.md','docs/UPGRADE-v2.2.7.md','docs/CHANGELOG-v2.2.10.md','docs/UPGRADE-v2.2.10.md','docs/CHANGELOG-v3.0.0.md','docs/UPGRADE-v3.0.0.md','scripts/dashboard-v300-check.mjs'
 ];
 for (const file of requiredFiles) check(`required file: ${file}`, exists(file));
 
@@ -75,9 +75,9 @@ check('leaving Vault scrubs decrypted metadata and temporary object URLs', js.in
 check('leaving Vault reloads normal gallery day groups', js.includes('Public gallery refresh after Vault') && /if \(leavingPrivate\) void loadPhotoDays\(\)/.test(js));
 check('bulk actions fetch large Trash datasets in stable pages', js.includes('async function fetchAllCloudRows(queryFactory, pageSize = 500, orderColumn = "id", signal = null)') && js.includes('.range(offset, offset + pageSize - 1)'));
 check('mixed cards anchor selection markers to the card', css.includes('.mixed-card { position:relative; }'));
-check('PWA shell cache is bumped for v2.2.10', read('sw.js').includes('cloudin-shell-v38'));
-check('versioned app.js URL prevents stale browser cache', html.includes('/assets/js/app.js?v=2.2.10') && read('sw.js').includes('/assets/js/app.js?v=2.2.10'));
-check('versioned stylesheet URL prevents stale mobile layout cache', html.includes('/assets/css/app.css?v=2.2.10') && read('sw.js').includes('/assets/css/app.css?v=2.2.10'));
+check('PWA shell cache is bumped for v3.0.0', read('sw.js').includes('cloudin-shell-v300'));
+check('versioned app.js URL prevents stale browser cache', html.includes('/assets/js/app.js?v=3.0.0') && read('sw.js').includes('/assets/js/app.js?v=3.0.0'));
+check('versioned stylesheet URL prevents stale mobile layout cache', html.includes('/assets/css/app.css?v=3.0.0') && read('sw.js').includes('/assets/css/app.css?v=3.0.0'));
 check('final router explicitly shows exactly one Finance or Assistant panel', js.includes('Aura Cloud mobile navigation fix: one deterministic route owner') && js.includes('const isFinance = view === "finance"') && js.includes('const isAssistant = view === "assistant"') && js.includes('panel.id !== `${view}View`'));
 check('Finance view loads Supabase data and renders after navigation', js.includes('const task = load ? loadFinanceData() : Promise.resolve()') && js.includes('renderFinance();'));
 check('Assistant view is revealed and chat scrolls to latest message', js.includes('hydrateIcons($("#assistantView"))') && js.includes('messages.scrollTop = messages.scrollHeight'));
@@ -121,7 +121,7 @@ check('modern sb_secret key is sent through apikey without Bearer JWT header', /
 check('server secrets are not embedded in browser files', !/SUPABASE_SERVICE_ROLE_KEY|CRON_SECRET/.test(html + js + read('assets/js/config.js')));
 check('light/dark contrast rules exist', css.includes('html[data-theme="light"] .sidebar') && css.includes('html[data-theme="dark"] .sidebar'));
 check('font family is standardized', css.includes('--font: "DM Sans"') && css.includes('button, input, textarea, select { font-family: var(--font)'));
-check('package version is Cloud-in 2.2.10', JSON.parse(read('package.json')).version === '2.2.10');
+check('package version is Cloud-in 3.0.0', JSON.parse(read('package.json')).version === '3.0.0');
 
 check('storage inventory reads every page of media and note attachments for complete analysis', /fetchAllCloudRows\(\(\) => state\.supabase\.from\("photos"\)/.test(js.slice(js.indexOf('async function refreshStorageStats'), js.indexOf('function renderStorage'))) && /fetchAllCloudRows\(\(\) => state\.supabase\.from\("note_attachments"\)/.test(js.slice(js.indexOf('async function refreshStorageStats'), js.indexOf('function renderStorage'))));
 
@@ -213,7 +213,7 @@ for (const [file, expected] of [['assets/icons/cloudin-192.png',192],['assets/ic
 check('PWA launch orientation is portrait-primary to prevent landscape-to-portrait startup transition', manifest.orientation === 'portrait-primary');
 check('PWA manifest provides transparent any icons and separate maskable safe-area icons', manifest.icons.length === 4 && manifest.icons.filter(icon => icon.purpose === 'any').length === 2 && manifest.icons.filter(icon => icon.purpose === 'maskable').length === 2 && manifest.icons.some(icon => icon.src.includes('cloudin-symbol-512')));
 check('transparent and maskable icon variants are precached by the Service Worker', read('sw.js').includes('/assets/icons/cloudin-symbol-192.png') && read('sw.js').includes('/assets/icons/cloudin-symbol-512.png') && read('sw.js').includes('/assets/icons/cloudin-maskable-192.png') && read('sw.js').includes('/assets/icons/cloudin-maskable-512.png'));
-check('Apple touch icon uses transparent symbol artwork', html.includes('rel="apple-touch-icon" href="/assets/icons/cloudin-symbol-192.png?v=2.2.10"'));
+check('Apple touch icon uses transparent symbol artwork', html.includes('rel="apple-touch-icon" href="/assets/icons/cloudin-symbol-192.png?v=3.0.0"'));
 check('Android standalone web-app metadata is declared', html.includes('<meta name="mobile-web-app-capable" content="yes">'));
 for (const [file, expected] of [['assets/icons/cloudin-maskable-192.png',192],['assets/icons/cloudin-maskable-512.png',512],['assets/icons/cloudin-symbol-192.png',192],['assets/icons/cloudin-symbol-512.png',512]]) {
   const png = fs.readFileSync(path.join(root,file));
@@ -274,7 +274,7 @@ check('PDF export opens a printable document without forcing noopener to return 
 
 check('v2.2 backup ZIP includes root backup.json after manifest and local object paths are finalized', (()=>{const a=js.indexOf('async function v22BuildBackupZip');const b=js.indexOf('async function v22ExportBackup',a);const block=js.slice(a,b);return block.includes("zip.file('backup.json',JSON.stringify(data));") && block.indexOf("zip.file('backup.json',JSON.stringify(data));") > block.indexOf("zip.file('objects-manifest.json',JSON.stringify(manifest,null,2));");})());
 check('cloud backup catalogue writes the actual primary key id, not nonexistent backup_id', /const metadata=\{id:result\.data\.backupId,owner_id:state\.user\.id/.test(js) && !/const metadata=\{backup_id:/.test(js));
-check('backup data records current app version, schema version, owner and object SHA-256 manifest', js.includes("appVersion:'2.2.10'") && js.includes('schemaVersion:22') && js.includes('ownerId:state.user.id') && js.includes('v22DigestBlob'));
+check('backup data records current app version, schema version, owner and object SHA-256 manifest', js.includes("appVersion:'3.0.0'") && js.includes('schemaVersion:22') && js.includes('ownerId:state.user.id') && js.includes('v22DigestBlob'));
 check('backup includes Vault settings, notes, albums, media, attachments, finance and referenced Storage objects', ['private_vault_settings','note_attachments','photos','finance_transactions','finance_categories'].every(name=>js.includes(`'${name}'`)) && js.includes('private_vault_ciphertext'));
 check('restore requires matching account, performs merge and marks duplicate media with provenance', js.includes('backup.ownerId!==state.user.id') && js.includes('ignoreDuplicates:true') && js.includes("duplicate_status:duplicateStatus") && js.includes('restore_backup_id:restoreBackupId') && js.includes('duplicate_sha256:hash'));
 check('cloud backup metadata schema is provided by additive migration v2.2', read('supabase/migrations/20261206_cloudin_v22.sql').includes('add column if not exists app_version') && read('supabase/migrations/20261206_cloudin_v22.sql').includes('add column if not exists object_count'));
@@ -290,7 +290,7 @@ check('Help appears before Account and Danger Zone in application settings', js.
 check('startup disables automatic backup and backup runs only from Backup Center', js.includes('v20MaybeAutoBackup=async function(){return false;}') && js.includes('Deliberately no v20MaybeAutoBackup()'));
 check('topbar Global Search is permanent after Online and before Select', html.indexOf('id="connectionLabel"') < html.indexOf('class="icon-button liquid v20-search-button"') && html.indexOf('class="icon-button liquid v20-search-button"') < html.indexOf('id="topbarSelectButton"'));
 check('Backup & Restore exists in More dock menu and sidebar entry configuration', js.includes("{label:'Backup & Restore',action:'v20-backup-open'") && html.includes('data-action="v20-backup-open"'));
-check('package and PWA cache identify release 2.2.10', JSON.parse(read('package.json')).version==='2.2.10' && read('sw.js').includes('cloudin-shell-v38') && manifest.name==='Cloud-in');
+check('package and PWA cache identify release 3.0.0', JSON.parse(read('package.json')).version==='3.0.0' && read('sw.js').includes('cloudin-shell-v300') && manifest.name==='Cloud-in');
 
 
 check('topbar runtime order is Online, Search, Select, Add, Theme, Install', (()=>{const top=html.slice(html.indexOf('<header class="topbar'),html.indexOf('</header>',html.indexOf('<header class="topbar')));return top.indexOf('id="connectionLabel"') < top.indexOf('v20-search-button') && top.indexOf('v20-search-button') < top.indexOf('id="topbarSelectButton"') && top.indexOf('id="topbarSelectButton"') < top.indexOf('id="topbarAddButton"') && top.indexOf('id="topbarAddButton"') < top.indexOf('data-action="toggle-theme"') && top.indexOf('data-action="toggle-theme"') < top.indexOf('class="icon-button install-button');})());
@@ -305,7 +305,7 @@ check('Restore maps albums by current ID or owner/name/media type before upsert'
 check('Browser Back navigation stores SPA snapshots and restores nested state', js.includes('v221NavSnapshot()') && js.includes('v221RestoreNavSnapshot(snapshot)') && js.includes("window.addEventListener('popstate'") && html.includes('id="cloudinHistoryBack"'));
 check('topbar Back button is routed through browser history', js.includes("action==='cloudin-history-back'") && js.includes('history.back()'));
 
-check('Backup UI and archive metadata identify the current 2.2.10 app version', js.includes("appVersion:'2.2.10'") && js.includes('Backup lengkap · Cloud-in 2.2.10') && js.includes('<b>2.2.10</b>'));
+check('Backup UI and archive metadata identify the current 3.0.0 app version', js.includes("appVersion:'3.0.0'") && js.includes('Backup lengkap · Cloud-in 3.0.0') && js.includes('<b>3.0.0</b>'));
 check('Delete All Data retains Supabase login session and backup provenance while clearing application preferences', js.includes('cloudin-last-backup-version') && js.includes('cloudin-last-restored-app-version') && js.includes("key==='aura-theme'") && js.includes('localStorage.removeItem(key)'));
 
 check('cloud backup row actions are icon-only and ordered delete, download, restore', (()=>{const a=js.indexOf('function v221RenderCloudBackupRows');const b=js.indexOf('function v221RenderBackupSelection',a);const block=js.slice(a,b);const del=block.indexOf('data-action="v221-backup-delete-one"');const download=block.indexOf('data-action="v20-backup-download"');const restore=block.indexOf('data-action="v22-backup-restore-cloud"');return del>=0&&download>del&&restore>download&&block.includes("iconMarkup('trash')")&&block.includes("iconMarkup('download')")&&block.includes("iconMarkup('refresh')")&&block.includes('class="icon-button liquid v223-backup-restore-icon"')&&block.includes('aria-label="Pulihkan backup"')&&!block.includes('<span>Pulihkan</span>');})());
@@ -316,7 +316,7 @@ check('photo bucket resolver honors explicit bucket IDs and infers current/legac
 check('backup builder, restore flow and gallery signed URLs share the same media bucket resolver', js.includes('v223PhotoBucketCandidates({...item.row,object_path:item.path,bucket_id:item.bucket})') && js.includes("bucket:v223PhotoBucket(row),path:row.object_path,row,kind:'photo'") && js.includes('v223CreateMediaSignedUrl(row, 1800)'));
 check('restore can match older backup manifests by unique object path when legacy bucket labels differ', js.includes('manifestPathMap.get(normalizedPath)?.length===1'));
 check('per-photo signed URL fallback retries individual media when a batch response fails', js.includes('v223CreateMediaSignedUrl(row, 1800)') && js.includes('v223PhotoBucketCandidates(row)') && js.includes('row.bucket_id = actualBucket'));
-check('backup ZIP filename follows version-date-object naming convention', (()=>{const source=js.match(/function v223BackupFileName\(version, createdAt, objectType = 'object'\) \{[\s\S]*?\n\}/)?.[0];if(!source)return false;const make=new Function(`${source}; return v223BackupFileName;`)();return /^backup-cloud-in-v2\.2\.10-\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}-object\.zip$/.test(make('2.2.10','2026-12-06T03:04:05+07:00','object'));})());
+check('backup ZIP filename follows version-date-object naming convention', (()=>{const source=js.match(/function v223BackupFileName\(version, createdAt, objectType = 'object'\) \{[\s\S]*?\n\}/)?.[0];if(!source)return false;const make=new Function(`${source}; return v223BackupFileName;`)();return /^backup-cloud-in-v3\.0\.0-\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}-object\.zip$/.test(make('3.0.0','2026-12-06T03:04:05+07:00','object'));})());
 check('local export and cloud backup downloads both use the readable archive filename', js.includes("v223BackupFileName(result.data.appVersion,result.data.createdAt,'object')") && js.includes("triggerDownload(data,v223BackupFileName(version,createdAt,'object'))"));
 
 
@@ -332,7 +332,7 @@ check('Local restore asks for confirmation before the progress-only locked modal
 check('Cloud restore confirms first, then presents a locked restore progress checklist', js.includes("const ok=await confirmDialog('Pulihkan backup cloud?'") && js.includes("setProgressDialog('Memulihkan backup cloud'"));
 check('Progress modal has operation-specific checklist stages with checked, active, and failed states', js.includes('CLOUDIN_PROGRESS_PROFILES') && js.includes('renderProgressSteps(success,failed)') && js.includes('progress-step is-${status}') && css.includes('.progress-step.is-done') && css.includes('.progress-step.is-error'));
 check('Confirmation modal remains normally closable via close button, cancel, backdrop, and Escape', js.includes('action === "confirm-cancel"') && js.includes('event.target.matches?.("[data-modal-backdrop]")') && js.includes('if (event.key === "Escape")') && js.includes('clearModal(true)'));
-check('App version and service-worker cache are bumped to v2.2.10 / v38', JSON.parse(read('package.json')).version==='2.2.10' && read('sw.js').includes('cloudin-shell-v38') && html.includes('app.js?v=2.2.10'));
+check('App version and service-worker cache are bumped to v3.0.0 / v300', JSON.parse(read('package.json')).version==='3.0.0' && read('sw.js').includes('cloudin-shell-v300') && html.includes('app.js?v=3.0.0'));
 
 // v2.2.5 restore hardening: old/restored paths preserve their verified bucket, and
 // a stale manifest bucket falls back to the sibling media bucket before metadata is saved.
@@ -369,7 +369,7 @@ check('v2.2.5 topbar viewport takes the remaining navbar width instead of shrink
 check('topbar actions align to the far right when they fit and retain intrinsic width when overflowing', /\.topbar-actions\{display:flex;flex:0 0 auto;width:max-content;min-width:100%;margin-left:auto;[^}]*justify-content:flex-end/.test(v225TopbarCss));
 check('mobile navbar keeps actions right-aligned instead of forcing them to the left', /@media\(max-width:700px\)\{[\s\S]*?\.topbar-actions\{justify-content:flex-end/.test(v225TopbarCss));
 check('topbar horizontal rail supports Arrow keys and Home/End keyboard scrolling', js.includes("event.key === 'ArrowRight'") && js.includes("event.key === 'ArrowLeft'") && js.includes("event.key === 'Home'") && js.includes("event.key === 'End'") && js.includes('topbarActionsViewport.scrollTo'));
-check('package, app shell assets and Service Worker identify release v2.2.10 / v38', JSON.parse(read('package.json')).version==='2.2.10' && html.includes('app.js?v=2.2.10') && read('sw.js').includes('cloudin-shell-v38'));
+check('package, app shell assets and Service Worker identify release v3.0.0 / v300', JSON.parse(read('package.json')).version==='3.0.0' && html.includes('app.js?v=3.0.0') && read('sw.js').includes('cloudin-shell-v300'));
 
 
 // v2.2.6: idle-aware route restoration and calendar-correct dashboard analytics.
@@ -384,15 +384,16 @@ check('chart render normalizes the shared selection state before updating Detail
 check('ordinary route changes still create in-session history snapshots while fresh-root setup suppresses stale pushes', js.includes('if(!snapshot||state._v226NavigationReset)return') && js.includes('if(state._v221RestoringNav||state._v226NavigationReset)return') && js.includes('state.v221NavDepth=0'));
 check('v2.2.6 activity clock observes pointer, keyboard, touch, wheel and scroll interactions', js.includes("'pointermove'") && js.includes("'wheel'") && js.includes("'scroll'") && js.includes('v226MarkActivity'));
 check('v2.2.6 dashboard replaces the legacy hero instead of stacking duplicate welcome cards', js.includes("root.querySelector('.dashboard-hero')?.remove()") && js.includes('v226RenderDashboardHero()') && js.includes('v226DashboardChartMarkup()'));
-check('v2.2.6 overview contains exactly five grouped trend series and detail modes expose the requested split lines', ['Foto · Video · Enkripsi','Catatan','Penyimpanan · Backup','Arsip · Sampah','Arus Keuangan'].every(label=>js.includes(`label:'${label}'`)) && js.includes("if(mode==='media') return [make('photo'") && js.includes("if(mode==='storage') return [make('storage'") && js.includes("if(mode==='archive-trash') return [make('archive'") && js.includes("if(mode==='finance') return [make('income'") && js.includes("if(mode==='notes') return [make('notes'"));
+check('v3.0 overview contains five aligned groups and all detail modes expose their correct line sets', ['Foto · Video · Enkripsi','Catatan','Penyimpanan · Backup','Arsip · Sampah','Transaksi'].every(label=>js.includes(`label:'${label}'`)) && ["if(mode==='media')return [make('photo'","if(mode==='notes')return [make('notes'","if(mode==='storage')return [","if(mode==='archive-trash')return [","if(mode==='finance')return ["].every(part=>js.includes(part)) && js.includes("make('archive_restore'") && js.includes("make('trash_permanent'") && js.includes("make('finance_other'") && js.includes('v300-dual-chart'));
 check('v2.2.6 calendar buckets use Asia/Jakarta date keys and Sunday-to-Saturday week boundaries', (()=>{const parts=js.match(/function v226DateKeyParts\(key\) \{[\s\S]*?\n\}/)?.[0],utc=js.match(/function v226UtcDateKey\(date\) \{[\s\S]*?\n\}/)?.[0],range=js.match(/function v226RangeBuckets\(period, anchorDate\) \{[\s\S]*?\n\}/)?.[0];if(!parts||!utc||!range)return false;const fn=new Function('V226_CHART_PERIODS','dateKeyFromDate',`${parts}\n${utc}\n${range}\nreturn v226RangeBuckets;`)(new Set(['day','week','month','year']),()=> '2026-12-09');const week=fn('week','2026-12-09');return week.buckets.length===7&&week.buckets[0].key==='2026-12-06'&&week.buckets[6].key==='2026-12-12'&&fn('day','2026-12-09').buckets.length===24&&fn('month','2026-12-09').buckets.length===31&&fn('year','2026-12-09').buckets.length===12;})());
 check('v2.2.6 selected date and previous/next controls shift by calendar period, not rolling seven-day windows', js.includes("if (period==='week') date.setUTCDate(date.getUTCDate()+7*amount)") && js.includes("else if (period==='month')") && js.includes("else if (period==='year')"));
-check('v2.2.6 overview normalizes mixed units to 0–100 while detail views preserve counts, bytes and Rupiah', js.includes('v226NormalizeTrend(group.values)') && js.includes("format:'bytes'") && js.includes("format:'money'") && js.includes("return `Rp${new Intl.NumberFormat('id-ID',{notation:'compact'") && js.includes("const yMax=mode==='overview'?100"));
-check('v2.2.6 private Vault analytics count items only and do not read private names or decrypted payload', js.includes("add('encrypted',encryptedAt,1)") && js.includes("v226LogChartStatus('media',[item.id],'encrypted')") && !/private_metadata\.(?:name|file_name|title)/.test(js.slice(js.indexOf('function v226BuildChartSeries'),js.indexOf('function v226ChartCacheKey'))));
+check('overview series have distinct dash patterns and marker shapes so zero-value lines do not visually collapse into one', js.includes('function v226ChartDashPattern') && js.includes('function v226ChartPointMarkup') && js.includes('v226ChartDashPattern(item.key)') && js.includes('v226ChartPointMarkup(item,x(index),y(raw))') && js.includes('data-v226-series='));
+check('v3.0 overview uses one shared numeric transform and count/percent units rather than per-series normalization', js.includes('v226SharedIndex(value,maxValue)') && js.includes('Math.log1p(n)/Math.log1p(max)') && !js.includes('v226NormalizeTrend(group.values)') && js.includes("format:'percent'"));
+check('v3.0 Vault analytics count encrypted items from status events without reading private names or payload', js.includes("add('encrypted',log.created_at,1)") && js.includes("v226LogChartStatus('media',[item.id],'encrypted')") && !/private_metadata\.(?:name|file_name|title)/.test(js.slice(js.indexOf('function v226BuildChartSeries'),js.indexOf('function v226ChartCacheKey'))));
 check('v2.2.6 chart snapshots read only Supabase-confirmed rows, never the local outbox or optimistic view state', js.includes("source:'supabase-confirmed'") && js.includes("if(!navigator.onLine) {") && js.includes('state.v226ChartData=v226ReadChartCache(ownerId)') && js.includes("v226FetchRows('photos'") && js.includes("v226FetchRows('notes'") && !/state\.(?:allMedia|notes|financeTransactions)\.forEach/.test(js.slice(js.indexOf('async function v226LoadChartData'),js.indexOf('function v226FormatMetric'))));
 check('v2.2.6 offline mode keeps the last cloud snapshot and refreshes again after reconnect', js.includes("window.addEventListener('offline'") && js.includes("window.addEventListener('online'") && js.includes('snapshot cloud terakhir') && js.includes('Perubahan lokal menunggu sinkronisasi'));
-check('v2.2.6 chart source includes media, notes, attachments, finance, cloud backups and only relevant activity logs', ['photos','notes','note_attachments','finance_transactions','cloudin_backups','cloudin_activity_logs'].every(table=>js.includes(table)) && js.includes("in('action',['chart.status','backup.export'])"));
-check('v2.2.6 archive/trash chart timestamps use explicit chart status logs with legacy timestamp fallback', js.includes("log.action!=='chart.status'") && js.includes("event.metadata?.status===status") && js.includes("return row.updated_at || row.created_at"));
+check('v2.2.6 chart source includes media, notes, attachments, finance, cloud backups and only relevant activity logs', ['photos','notes','note_attachments','finance_transactions','cloudin_backups','cloudin_activity_logs'].every(table=>js.includes(table)) && js.includes("v226FetchRows('cloudin_backups','id,object_path,created_at',true,signal)") && js.includes("in('action',['chart.created','chart.status','chart.permanent_delete','chart.storage.snapshot','backup.export','backup.cloud'])"));
+check('v3.0 archive/trash use lifecycle status events with a legacy row timestamp fallback', js.includes("log.action==='chart.status'") && js.includes("status==='archive'") && js.includes("status==='trash'") && js.includes('row.updated_at||row.deleted_at||row.created_at||row.taken_at'));
 check('v2.2.6 online and offline archive/trash transitions are recorded only after cloud mutations succeed', js.includes('v226RecordSyncedOutboxStatuses') && js.includes('successfulIds.has(op.id)') && js.includes('v226LogChartStatus(\'note\'') && js.includes("v226LogChartStatus('media'"));
 check('v2.2.6 note content edits refresh storage analytics after a successful cloud save', js.includes('const v226SaveEditorBase=saveEditorContent') && js.includes('if(result!==false&&navigator.onLine)v226ScheduleChartRefresh()'));
 check('v2.2.6 deleting all app data refreshes chart from remaining backup records without deleting backups', js.includes('const v226DeleteAllBase=deleteAllCloudData') && js.includes('await v226DeleteAllBase(...args)') && js.includes("localStorage.setItem('cloudin-last-view',state.activeView||'settings')") && js.includes('if(navigator.onLine)await v226LoadChartData()'));
@@ -402,96 +403,25 @@ check('v2.2.10 overview chart trend lines and legend rows both drill into their 
 check('v2.2.10 chart mode is controlled by one shared setter used by SVG, legend and Detail grafik select', js.includes('function v226SetChartMode(value)') && js.includes("if(event.target?.id==='v226ChartMode'){v226SetChartMode(event.target.value);}") && js.includes("const selectedLabel=card.querySelector('[data-v226-chart-selection]')") && js.includes('card.dataset.chartMode=mode'));
 check('v2.2.10 chart line drill-down is keyboard accessible', js.includes('role="button" tabindex="0"') && js.includes("event.key==='Enter'||event.key===' '"));
 check('v2.2.10 navigation epoch matching rejects route entries from previous sessions', (()=>{const source=js.match(/function v226NavigationEntryMatchesEpoch\(entry,epoch\)\{[\s\S]*?\n\}/)?.[0];if(!source)return false;const fn=new Function(`${source};return v226NavigationEntryMatchesEpoch;`)();return fn({cloudinRoute:true,cloudinNavEpoch:'current'},'current')&&!fn({cloudinRoute:true,cloudinNavEpoch:'old'},'current')&&!fn({cloudinRoute:true},'current');})());
-check('backup manifest, settings version and package version identify v2.2.10', JSON.parse(read('package.json')).version==='2.2.10' && js.includes("appVersion:'2.2.10'") && js.includes('Backup lengkap · Cloud-in 2.2.10') && js.includes('<b>2.2.10</b>'));
-check('v2.2.10 uses a fresh Service Worker cache and versioned app assets', read('sw.js').includes('cloudin-shell-v38') && html.includes('app.js?v=2.2.10') && html.includes('app.css?v=2.2.10'));
-check('AI assistant system context identifies the current release and Dashboard/session behavior', read('api/assistant.js').includes('Cloud-in v2.2.10') && read('api/assistant.js').includes('grafik aktivitas interaktif') && read('api/assistant.js').includes('idle lebih dari 10 menit'));
+check('backup manifest, settings version and package version identify v3.0.0', JSON.parse(read('package.json')).version==='3.0.0' && js.includes("appVersion:'3.0.0'") && js.includes('Backup lengkap · Cloud-in 3.0.0') && js.includes('<b>3.0.0</b>'));
+check('v2.2.10 uses a fresh Service Worker cache and versioned app assets', read('sw.js').includes('cloudin-shell-v300') && html.includes('app.js?v=3.0.0') && html.includes('app.css?v=3.0.0'));
+check('AI assistant system context identifies the current release and Dashboard/session behavior', read('api/assistant.js').includes('Cloud-in v3.0.0') && read('api/assistant.js').includes('grafik aktivitas interaktif') && read('api/assistant.js').includes('idle lebih dari 10 menit'));
 
 
-// Runtime analytics simulation: verifies actual series counts/units and that private payload data is not copied into the chart cache.
-{
-  const hourSource=js.match(/function v226HourKey\(value\) \{[\s\S]*?\n\}/)?.[0];
-  const buildSource=js.match(/function v226BuildChartSeries\(raw, ownerId\) \{[\s\S]*?\n\}/)?.[0];
-  const aggregateSource=js.match(/function v226AggregateEvents\(events, buckets, period\) \{[\s\S]*?\n\}/)?.[0];
-  const normalizeSource=js.match(/function v226NormalizeTrend\(values\) \{[\s\S]*?\n\}/)?.[0];
-  const makeSource=js.match(/function v226MakeChartSeries\(data,range,mode\) \{[\s\S]*?\n\}/)?.[0];
-  const datePartsSource=js.match(/function v226DateKeyParts\(key\) \{[\s\S]*?\n\}/)?.[0];
-  const utcSource=js.match(/function v226UtcDateKey\(date\) \{[\s\S]*?\n\}/)?.[0];
-  const rangeSource=js.match(/function v226RangeBuckets\(period, anchorDate\) \{[\s\S]*?\n\}/)?.[0];
-  assert.ok(hourSource&&buildSource&&aggregateSource&&normalizeSource&&makeSource&&datePartsSource&&utcSource&&rangeSource,'dashboard analytics helpers are available for runtime simulation');
-  const build=new Function('V226_SERIES_KEYS','v226HourKey','TextEncoder',`${hourSource}\n${buildSource}\nreturn v226BuildChartSeries;`)(['photo','video','encrypted','notes','storage','backup','archive','trash','income','expense'],new Function(`${hourSource};return v226HourKey;`)(),TextEncoder);
-  const dateKey='2026-12-06';
-  const stamp=(hour)=>`${dateKey}T${String(hour).padStart(2,'0')}:00:00+07:00`;
-  const raw={
-    photos:[
-      {id:'p1',media_type:'image',is_encrypted:false,created_at:stamp(1),size_bytes:100},
-      {id:'v1',media_type:'video',is_encrypted:false,created_at:stamp(2),size_bytes:200},
-      {id:'e1',media_type:'image',is_encrypted:true,created_at:stamp(3),size_bytes:300,private_metadata:'DO_NOT_COPY_PRIVATE_NAME'},
-      {id:'a1',media_type:'image',is_archived:true,created_at:stamp(1),updated_at:stamp(4),size_bytes:400},
-      {id:'t1',media_type:'image',deleted_at:stamp(4),created_at:stamp(1),size_bytes:500}
-    ],
-    notes:[
-      {id:'n1',title:'active',body_html:'hello',created_at:stamp(1),updated_at:stamp(2)},
-      {id:'n2',title:'archived',body_html:'world',is_archived:true,created_at:stamp(1),updated_at:stamp(5)},
-      {id:'n3',title:'trash',body_html:'old',deleted_at:stamp(4),created_at:stamp(1),updated_at:stamp(4)}
-    ],
-    attachments:[{id:'att1',created_at:stamp(1),size_bytes:50}],
-    backups:[{id:'b1',created_at:stamp(1),size_bytes:999}],
-    transactions:[{id:'i1',type:'income',amount:1000,transaction_at:stamp(2)},{id:'x1',type:'expense',amount:250,transaction_at:stamp(3)}],
-    logs:[
-      {action:'chart.status',entity_type:'media',entity_id:'a1',metadata:{status:'archive'},created_at:stamp(5)},
-      {action:'chart.status',entity_type:'media',entity_id:'t1',metadata:{status:'trash'},created_at:stamp(6)},
-      {action:'chart.status',entity_type:'media',entity_id:'e1',metadata:{status:'encrypted'},created_at:stamp(8)},
-      {action:'chart.status',entity_type:'note',entity_id:'n2',metadata:{status:'archive'},created_at:stamp(5)},
-      {action:'chart.status',entity_type:'note',entity_id:'n3',metadata:{status:'trash'},created_at:stamp(6)},
-      {action:'backup.export',metadata:{bytes:500},created_at:stamp(7)}
-    ]
-  };
-  const data=build(raw,'owner-test');
-  const total=key=>data.series[key].reduce((sum,item)=>sum+item[1],0);
-  assert.equal(total('photo'),1);assert.equal(total('video'),1);assert.equal(total('encrypted'),1);assert.equal(data.series.encrypted[0][0],`${dateKey}T08`,'existing media moved to Vault should use the encryption event timestamp');assert.equal(total('notes'),1);
-  assert.equal(total('archive'),2);assert.equal(total('trash'),2);assert.equal(total('backup'),1499);assert.equal(total('income'),1000);assert.equal(total('expense'),250);
-  assert.ok(!JSON.stringify(data).includes('DO_NOT_COPY_PRIVATE_NAME'),'private Vault metadata must not enter dashboard series');
-  const make=new Function('v226AggregateEvents','v226NormalizeTrend','v226FormatMetric',`${aggregateSource}\n${normalizeSource}\n${makeSource}\nreturn v226MakeChartSeries;`)(new Function(`${aggregateSource};return v226AggregateEvents;`)(),new Function(`${normalizeSource};return v226NormalizeTrend;`)(),(value,format)=>`${value}:${format}`);
-  const range=new Function('V226_CHART_PERIODS','dateKeyFromDate',`${datePartsSource}\n${utcSource}\n${rangeSource}\nreturn v226RangeBuckets;`)(new Set(['day','week','month','year']),()=> '2026-12-06')('week','2026-12-06');
-  assert.equal(make(data,range,'overview').length,5);assert.equal(make(data,range,'media').length,3);assert.equal(make(data,range,'notes').length,1);assert.equal(make(data,range,'storage').length,2);assert.equal(make(data,range,'archive-trash').length,2);assert.equal(make(data,range,'finance').length,2);
-  const cumulative= new Function('v226AggregateEvents',`${aggregateSource};return v226AggregateEvents;`)(new Function(`${aggregateSource};return v226AggregateEvents;`)());
-  const historical=Array.from({length:7},(_,index)=>({key:`2026-12-${String(6+index).padStart(2,'0')}`,label:String(6+index)}));
-  const carried=cumulative([['2026-11-25T12',3],['2026-12-07T09',2]],historical,'week');
-  assert.deepEqual(carried,[3,5,5,5,5,5,5],'older records must carry forward as the baseline into the selected week');
-  const dayBuckets=Array.from({length:24},(_,hour)=>({key:`2026-12-06T${String(hour).padStart(2,'0')}`,label:String(hour)}));
-  assert.deepEqual(cumulative([['2026-12-05T21',4],['2026-12-06T04',2]],dayBuckets,'day').slice(0,6),[4,4,4,4,6,6],'daily chart must carry older totals and then step at the matching Jakarta hour');
-  const afterDelete=build({photos:[],notes:[],attachments:[],backups:raw.backups,transactions:[],logs:[]},'owner-test');
-  const remaining=make(afterDelete,range,'overview').find(item=>item.key==='storage');
-  assert.equal(remaining.total,999,'Delete All should leave only the remaining cloud backup bytes in the combined storage/backup line');
-  checks.push('runtime simulation: five overview lines, correct grouped detail lines, Vault transition timestamps, calendar aggregation, private-data minimization, and backups remaining after Delete All');
-}
-
-{
-  const deps=js.match(/const V226_CHART_SERIES_DEPENDENCIES=\{[\s\S]*?\};/)?.[0];
-  const helper=js.match(/function v226ApplyChartSourceFallback\(data,previous,failedSources\)\{[\s\S]*?\n\}/)?.[0];
-  assert.ok(deps&&helper,'source fallback dependencies and helper are available');
-  const apply=new Function(`${deps}\n${helper}\nreturn v226ApplyChartSourceFallback;`)();
-  const current={series:{photo:[],video:[],encrypted:[],notes:[['2026-12-06T12',4]],storage:[],backup:[],archive:[],trash:[],income:[['2026-12-06T12',900]],expense:[]}};
-  const previous={series:{photo:[['2026-12-01T12',7]],video:[['2026-12-01T12',2]],encrypted:[['2026-12-01T12',1]],notes:[['2026-12-01T12',99]],storage:[['2026-12-01T12',123]],backup:[['2026-12-01T12',500]],archive:[['2026-12-01T12',3]],trash:[['2026-12-01T12',4]],income:[['2026-12-01T12',8]],expense:[['2026-12-01T12',6]]}};
-  const merged=apply(current,previous,['photos']);
-  assert.deepEqual(merged.series.photo,previous.series.photo,'media fallback should be used only for failed photo source dependencies');
-  assert.deepEqual(merged.series.notes,current.series.notes,'fresh notes data must not be replaced by stale cache');
-  assert.deepEqual(merged.series.income,current.series.income,'fresh finance data must not be replaced by stale cache');
-  assert.ok(merged.preservedSeries.includes('encrypted')&&merged.preservedSeries.includes('storage'));
-  checks.push('runtime simulation: one failed source preserves only its dependent cached series while successful sources stay fresh');
-}
+// v3.0 detailed analytics runtime checks live in scripts/dashboard-v300-check.mjs.
 
 check('v2.2.10 chart uses the five-line overview as the fresh-page default, not a remembered detail mode', js.includes("v226ChartMode: 'overview'") && !js.includes("v226ChartMode: localStorage.getItem('cloudin-chart-mode-v226')"));
-check('v2.2.10 charts use cumulative values and carry records from before the selected calendar range', js.includes('let baseline=0;') && js.includes('if(target<firstKey)baseline+=value;') && js.includes('running+=bucketValues.get(bucket.key)||0;') && js.includes('Akumulasi jumlah foto'));
+check('v3.0 chart buckets count events only and do not carry cumulative baselines', js.includes('function v226AggregateEvents(events, buckets, period)') && !js.includes('let baseline=0;') && !js.includes('running+=bucketValues.get(bucket.key)||0;'));
 check('v2.2.10 chart data sources are isolated with Promise.allSettled so one failing table cannot discard other fresh sources', js.includes('Promise.allSettled(tasks.map(([name,load])=>v229RunChartSource(name,load,12000)))') && js.includes('data.source=failed.length?\'supabase-confirmed-partial\':\'supabase-confirmed\';'));
 check('v2.2.10 chart source failures preserve only dependent series from the last cache and report source diagnostics', js.includes('function v226ApplyChartSourceFallback') && js.includes('V226_CHART_SERIES_DEPENDENCIES') && js.includes('data.failedSources=failed;') && js.includes('Sebagian sumber gagal dibaca'));
-check('v2.2.10 chart cache has a new namespace and can read v2.2.7 cache as fallback', js.includes('cloudin-dashboard-chart-v229:') && js.includes('cloudin-dashboard-chart-v228:') && js.includes('cloudin-dashboard-chart-v226:') && js.includes('value?.schema===2||value?.schema===3'));
+check('v3.0 chart cache has a clean schema and namespace so older mixed-unit series cannot leak in', js.includes('cloudin-dashboard-chart-v300:') && js.includes('value?.schema===30') && !js.includes('cloudin-dashboard-chart-v229:'));
+check('v3.0 opens an annual summary for the most active year and preserves manual date/period selections', js.includes("v226ChartPeriod: localStorage.getItem('cloudin-chart-period-v300') || 'year'") && js.includes('function v226MostActiveYear(series') && js.includes("localStorage.getItem('cloudin-chart-range-v300')==='manual'") && js.includes("localStorage.setItem('cloudin-chart-range-v300','manual')"));
 check('v2.2.10 Detail grafik selector, trend lines and trend legends share the same chart-mode setter', js.includes("if(event.target?.id==='v226ChartMode'){v226SetChartMode(event.target.value);}") && js.includes('v226SetChartMode(group.dataset.v226ChartGroup)') && js.includes('v226SetChartMode(value)'));
 check('v2.2.10 overview SVG line hit targets are enlarged for reliable touch drill-down', js.includes('stroke="transparent" stroke-width="20" pointer-events="stroke" class="v226-chart-hit-target"'));
-check('v2.2.10 displayed chart totals use the final cumulative point rather than summing every bucket', js.includes('total:values[values.length-1]||0') && js.includes('const total=group.values[group.values.length-1]||0'));
+check('v3.0 event totals sum the selected calendar buckets and storage reports the latest valid snapshot', js.includes('total:media.reduce((a,b)=>a+b,0)') && js.includes('total:get(\'notes\').reduce((a,b)=>a+b,0)') && js.includes('backupTotal:backup.reduce((a,b)=>a+b,0)') && js.includes('total:[...snapshots()].reverse().find(value=>value!==null&&value!==undefined&&Number.isFinite(Number(value)))??null'));
 
 
-check('v2.2.10 release version and Service Worker cache are consistent across package, HTML and shell', JSON.parse(read('package.json')).version==='2.2.10' && html.includes('app.js?v=2.2.10') && html.includes('app.css?v=2.2.10') && read('sw.js').includes('cloudin-shell-v38'));
+check('v3.0.0 release version and Service Worker cache are consistent across package, HTML and shell', JSON.parse(read('package.json')).version==='3.0.0' && html.includes('app.js?v=3.0.0') && html.includes('app.css?v=3.0.0') && read('sw.js').includes('cloudin-shell-v300'));
 
 check('v2.2.10 workspace shell is rendered before background hydration is launched', (()=>{const start=js.lastIndexOf('enterWorkspace=async function(user){');const end=js.indexOf('\n};',start);if(start<0||end<0)return false;const body=js.slice(start,end);return body.includes("switchView(rootView,true);")&&body.indexOf('switchView(rootView,true);')<body.indexOf('v229HydrateWorkspace(user.id,sequence)')&&!/await\s+v226EnterWorkspaceBase\(user\)/.test(body);})());
 check('v2.2.10 previous workspace data loaders are retained as bounded background jobs', ['ensureDefaultAlbums()','loadNotes()','loadAllMedia()','loadAlbums()','loadVaultSettings()','loadPhotoDays()','refreshStorageStats()','purgeExpiredTrashClient()','v20RegisterDevice()','v20SyncOfflineNotes()','v22HydratePendingMedia()'].every(call=>js.includes(call))&&js.includes('function v229RunWorkspaceTask(name, task, timeoutMs=12000)'));
@@ -499,11 +429,13 @@ check('v2.2.10 background hydration has per-job deadlines and cannot reject the 
 check('v2.2.10 background tasks are invalidated when the user logs out or the account changes', js.includes('state.v229HydrationSequence=(state.v229HydrationSequence||0)+1')&&js.includes('state.v229HydrationSequence===sequence')&&js.includes('state.v229WorkspaceHydrationPending=false'));
 check('v2.2.10 paginated cloud queries support AbortSignal cancellation', js.includes('async function fetchAllCloudRows(queryFactory, pageSize = 500, orderColumn = "id", signal = null)')&&js.includes('query.abortSignal(signal)')&&js.includes('if (signal?.aborted) throw'));
 check('v2.2.10 chart sources have independent deadlines and abort their in-flight request when stalled', js.includes('function v229RunChartSource(name, load, timeoutMs=12000)')&&js.includes('controller?.abort(error)')&&js.includes('v229RunChartSource(name,load,12000)'));
-check('v2.2.10 chart status distinguishes pending fetch from completed cloud sync', js.includes('state.v226ChartLoading=true')&&js.includes('Mengambil data grafik dari Supabase...')&&js.includes('state.v226ChartLoading=false')&&js.includes('status.classList.toggle(\'is-loading\',Boolean(state.v226ChartLoading))'));
+check('v2.2.10 chart status distinguishes pending fetch from completed cloud sync', js.includes('state.v226ChartLoading=true')&&js.includes('Mengambil aktivitas cloud...')&&js.includes('state.v226ChartLoading=false')&&js.includes('status.classList.toggle(\'is-loading\',Boolean(state.v226ChartLoading))'));
 check('v2.2.10 concurrent chart refresh triggers are coalesced', js.includes('state.v229ChartLoadPromise')&&js.includes('state.v229ChartReloadQueued')&&js.includes('const v229LoadChartDataBase=v226LoadChartData'));
 check('v2.2.10 redundant startup chart refreshes do not trigger repeated full-source retries while hydration is pending', js.includes('if(!state.v229WorkspaceHydrationPending)state.v229ChartReloadQueued=true')&&js.includes('state.v229ChartReloadQueued=false;'));
-check('v2.2.10 chart cache immediately upgrades while retaining v2.2.8 and v2.2.6 snapshots', js.includes('cloudin-dashboard-chart-v229:')&&js.includes('cloudin-dashboard-chart-v228:')&&js.includes('cloudin-dashboard-chart-v226:'));
-check('v2.2.10 package, asset URLs, assistant context, and PWA shell cache agree', JSON.parse(read('package.json')).version==='2.2.10'&&html.includes('app.js?v=2.2.10')&&html.includes('app.css?v=2.2.10')&&read('sw.js').includes('cloudin-shell-v38')&&read('sw.js').includes('app.js?v=2.2.10')&&read('api/assistant.js').includes('Cloud-in v2.2.10'));
+check('v3.0 chart cache uses an isolated schema-30 namespace and does not import older mixed-unit snapshots', js.includes('cloudin-dashboard-chart-v300:')&&js.includes('value?.schema===30')&&!js.includes('cloudin-dashboard-chart-v229:')&&!js.includes('cloudin-dashboard-chart-v228:'));
+check('offline chart uses the most-active-year default from the cached Supabase snapshot unless the range was manually selected', js.includes('if(state.v226ChartData)v226ApplyAutomaticChartRange(state.v226ChartData)') && js.includes("localStorage.getItem('cloudin-chart-range-v300')==='manual'"));
+check('backup create/export/delete actions refresh the analytics count after successful changes', js.includes("backup.export','backup',result.data.backupId,'Backup ZIP v3.0.0 diekspor',{bytes:result.blob.size,appVersion:result.data.appVersion});v226ScheduleChartRefresh()") && js.includes("backup.cloud','backup',path,'Backup cloud v3.0.0 dibuat',{bytes:result.blob.size,appVersion:result.data.appVersion});v226ScheduleChartRefresh()") && js.includes("backup.delete','backup',path,'Backup cloud dihapus');v226ScheduleChartRefresh()") && js.includes("backup.bulk_delete','backup',null,'Backup cloud massal dihapus',{count:done});v226ScheduleChartRefresh()"));
+check('v2.2.10 package, asset URLs, assistant context, and PWA shell cache agree', JSON.parse(read('package.json')).version==='3.0.0'&&html.includes('app.js?v=3.0.0')&&html.includes('app.css?v=3.0.0')&&read('sw.js').includes('cloudin-shell-v300')&&read('sw.js').includes('app.js?v=3.0.0')&&read('api/assistant.js').includes('Cloud-in v3.0.0'));
 {
   const source=js.match(/function v229RunWorkspaceTask\(name, task, timeoutMs=12000\) \{[\s\S]*?\n\}/)?.[0];
   assert.ok(source,'bounded workspace task helper exists');

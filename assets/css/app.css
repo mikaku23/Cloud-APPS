@@ -2021,3 +2021,12 @@ button.v226-chart-legend-item{cursor:pointer}
 .v226-chart-hit-target{pointer-events:stroke;cursor:pointer}
 /* v2.2.10: make chart fetch state visible without suggesting the data is already synced. */
 .v226-chart-foot [data-v226-chart-status].is-loading{color:var(--accent,#4d9fe6)}
+
+/* Cloud-in v3.0: comparable count/event trends with separate storage-percent detail. */
+.v226-chart-summary-chip>span{display:block;color:var(--muted2);font-size:8px;font-weight:750;line-height:1.35}
+.v300-dual-chart{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;min-width:0}
+.v300-chart-panel{min-width:0;padding:10px;border:1px solid var(--line);border-radius:14px;background:rgba(118,166,193,.035)}
+.v300-chart-panel>header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 4px 6px;color:var(--muted);font-size:9px}
+.v300-chart-panel>header strong{color:var(--ink);font-size:12px;font-weight:850}
+.v300-chart-panel .v226-chart-svg{min-width:520px}
+@media(max-width:720px){.v300-dual-chart{grid-template-columns:1fr}.v300-chart-panel .v226-chart-svg{min-width:580px}}

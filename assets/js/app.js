@@ -376,6 +376,7 @@ async function createNote() {
   const { data, error } = await state.supabase.from("notes").insert({ owner_id: state.user.id, title: "", body_html: "", is_draft: true }).select().single();
   if (error) return toast(`Catatan baru gagal dibuat: ${error.message}`, "error");
   state.notes.unshift(data);
+  void v226LogChartCreated('note',data.id,'note',data.created_at);
   await openEditor(data.id);
 }
 async function openEditor(id) {
@@ -1509,7 +1510,7 @@ function v223BackupFileName(version, createdAt, objectType = 'object') {
   const date = Number.isNaN(parsed.getTime()) ? new Date() : parsed;
   const pad = (value) => String(value).padStart(2, '0');
   const stamp = `${date.getFullYear()}-${pad(date.getMonth()+1)}-${pad(date.getDate())}_${pad(date.getHours())}-${pad(date.getMinutes())}-${pad(date.getSeconds())}`;
-  const safeVersion = String(version || '2.2.10').replace(/[^0-9A-Za-z.-]/g, '-') || '2.2.10';
+  const safeVersion = String(version || '3.0.0').replace(/[^0-9A-Za-z.-]/g, '-') || '3.0.0';
   const safeType = String(objectType || 'object').replace(/[^0-9A-Za-z_-]/g, '-') || 'object';
   return `backup-cloud-in-v${safeVersion}-${stamp}-${safeType}.zip`;
 }
@@ -3097,9 +3098,9 @@ async function uploadPhotosV16(files, options = {}) {
         private_metadata:metadata,media_type:mediaType,size_bytes:file.size,taken_at:storedAt.toISOString(),
         day_key:dayKey,is_encrypted:privateMode
       };
-      const {error:rowError} = await state.supabase.from("photos").insert(row);
+      const {data:createdPhoto,error:rowError} = await state.supabase.from("photos").insert(row).select('id,created_at').single();
       if (rowError) { await state.supabase.storage.from("cloud-media").remove([path]); failed += 1; console.error(rowError); }
-      else uploaded += 1;
+      else { uploaded += 1; void v226LogChartCreated('media',createdPhoto?.id,privateMode?'encrypted':mediaType==='video'?'video':'photo',createdPhoto?.created_at||storedAt.toISOString()); }
       updateProgressDialog(5 + Math.round(((uploaded + failed) / selected.length) * 90), privateMode?"Mengenkripsi media pribadi":"Mengunggah media", `${uploaded + failed} dari ${selected.length} file diproses · ${uploaded} berhasil.`);
     }
     await Promise.all([loadAllMedia(),loadAlbums()]);
@@ -5768,7 +5769,7 @@ async function v22CollectBackupData(){
     noteQueue:offlineNoteQueue.filter(x=>x.note?.owner_id===state.user.id),
     conflicts:offlineConflicts.filter(x=>x.note?.owner_id===state.user.id)
   };
-  return {format:'cloudin-backup',version:3,formatVersion:3,schemaVersion:22,backupId:crypto.randomUUID(),createdAt:v20NowIso(),ownerId:state.user.id,appVersion:'2.2.10',tables,localOffline};
+  return {format:'cloudin-backup',version:3,formatVersion:3,schemaVersion:22,backupId:crypto.randomUUID(),createdAt:v20NowIso(),ownerId:state.user.id,appVersion:'3.0.0',tables,localOffline};
 }
 async function v22BuildBackupZip(onProgress=()=>{}){
   if(!navigator.onLine)throw new Error('Backup lengkap memerlukan koneksi internet. Hubungkan perangkat terlebih dahulu.');
@@ -5801,7 +5802,7 @@ async function v22BuildBackupZip(onProgress=()=>{}){
     }else manifest.push({bucket:item.bucket,path:item.path,kind:item.kind,missing:true,error:String(lastError?.message||'Objek tidak ditemukan pada bucket media yang didukung.')});
     done++;onProgress(items.length?done/items.length:1,done,items.length);
   }
-  const preferences={theme:localStorage.getItem('cloudin-theme'),language:localStorage.getItem('cloudin-language'),deviceMode:localStorage.getItem('cloudin-device'),dashboardWidgets:localStorage.getItem('cloudin-dashboard-widgets'),lastBackupVersion:'2.2.10'};
+  const preferences={theme:localStorage.getItem('cloudin-theme'),language:localStorage.getItem('cloudin-language'),deviceMode:localStorage.getItem('cloudin-device'),dashboardWidgets:localStorage.getItem('cloudin-dashboard-widgets'),lastBackupVersion:'3.0.0'};
   data.manifestVersion=1;data.objectManifestPath='objects-manifest.json';data.preferencesPath='preferences.json';
   zip.file('preferences.json',JSON.stringify(preferences,null,2));
   zip.file('objects-manifest.json',JSON.stringify(manifest,null,2));
@@ -5814,7 +5815,7 @@ async function v22BuildBackupZip(onProgress=()=>{}){
 }
 async function v22ExportBackup(){
   if(state.v20BackupBusy)return;state.v20BackupBusy=true;
-  try{setProgressDialog('Menyiapkan backup v2.2.10','Mengumpulkan data dan file cloud...','Media dan Private Vault disalin apa adanya; isi Vault tidak didekripsi.');const result=await v22BuildBackupZip((p,d,t)=>updateProgressDialog(Math.round(p*100),'Membuat backup lengkap',`${d}/${t} objek diproses.`,false));triggerDownload(result.blob,v223BackupFileName(result.data.appVersion,result.data.createdAt,'object'));localStorage.setItem('cloudin-last-backup-version',result.data.appVersion);updateProgressDialog(100,'Backup berhasil dibuat',`${Object.values(result.data.tables).reduce((n,a)=>n+(a?.length||0),0)} record · ${result.manifest.filter(x=>!x.missing).length} objek tersalin · ${result.manifest.filter(x=>x.missing).length} objek tidak tersedia.`,true);await v20LogActivity('backup.export','backup',result.data.backupId,'Backup ZIP v2.2.10 diekspor',{bytes:result.blob.size,appVersion:result.data.appVersion});}
+  try{setProgressDialog('Menyiapkan backup v3.0.0','Mengumpulkan data dan file cloud...','Media dan Private Vault disalin apa adanya; isi Vault tidak didekripsi.');const result=await v22BuildBackupZip((p,d,t)=>updateProgressDialog(Math.round(p*100),'Membuat backup lengkap',`${d}/${t} objek diproses.`,false));triggerDownload(result.blob,v223BackupFileName(result.data.appVersion,result.data.createdAt,'object'));localStorage.setItem('cloudin-last-backup-version',result.data.appVersion);updateProgressDialog(100,'Backup berhasil dibuat',`${Object.values(result.data.tables).reduce((n,a)=>n+(a?.length||0),0)} record · ${result.manifest.filter(x=>!x.missing).length} objek tersalin · ${result.manifest.filter(x=>x.missing).length} objek tidak tersedia.`,true);await v20LogActivity('backup.export','backup',result.data.backupId,'Backup ZIP v3.0.0 diekspor',{bytes:result.blob.size,appVersion:result.data.appVersion});v226ScheduleChartRefresh();}
   catch(error){updateProgressDialog(100,'Backup gagal',error.message||'Terjadi kesalahan.',false,true);}
   finally{state.v20BackupBusy=false;}
 }
@@ -5854,7 +5855,7 @@ async function v22UploadCloudBackup(){
     await v22TusUpload('cloud-backups',path,result.blob,p=>updateProgressDialog(55+Math.round(p*38),'Mengunggah backup cloud',`${Math.round(p*100)}% · ${humanSize(result.blob.size)}`,false));uploadedPath=path;
     const metadata={id:result.data.backupId,owner_id:state.user.id,object_path:path,size_bytes:result.blob.size,record_count:Object.values(result.data.tables).reduce((n,a)=>n+(a?.length||0),0),created_at:result.data.createdAt,app_version:result.data.appVersion,format_version:3,schema_version:22,object_count:result.manifest.filter(x=>!x.missing).length,missing_object_count:result.manifest.filter(x=>x.missing).length,status:result.manifest.some(x=>x.missing)?'partial':'ready',metadata:{createdAt:result.data.createdAt,format:'cloudin-backup'}};
     const {error:logError}=await state.supabase.from('cloudin_backups').insert(metadata);if(logError)throw new Error(`File sudah terunggah tetapi catatan backup gagal disimpan: ${logError.message}`);
-    localStorage.setItem('cloudin-last-backup-version',result.data.appVersion);updateProgressDialog(100,'Backup cloud berhasil',`${result.data.appVersion} · ${humanSize(result.blob.size)} · ${metadata.object_count} objek.`,true);await v20LogActivity('backup.cloud','backup',path,'Backup cloud v2.2.10 dibuat',{bytes:result.blob.size,appVersion:result.data.appVersion});return true;
+    localStorage.setItem('cloudin-last-backup-version',result.data.appVersion);updateProgressDialog(100,'Backup cloud berhasil',`${result.data.appVersion} · ${humanSize(result.blob.size)} · ${metadata.object_count} objek.`,true);await v20LogActivity('backup.cloud','backup',path,'Backup cloud v3.0.0 dibuat',{bytes:result.blob.size,appVersion:result.data.appVersion});v226ScheduleChartRefresh();return true;
   }catch(error){if(uploadedPath){try{await state.supabase.storage.from('cloud-backups').remove([uploadedPath]);}catch{}}updateProgressDialog(100,'Backup cloud gagal',error.message||'Periksa koneksi dan migrasi v2.2.',false,true);return false;}
   finally{state.v20BackupBusy=false;}
 }
@@ -5981,7 +5982,7 @@ async function v221ReloadBackupCenter(){let history=[];if(navigator.onLine){cons
 v20OpenBackupCenter=async function(){
   state.v221BackupSelectMode=false;state.v221BackupSelected=new Set();
   try{await v221ReloadBackupCenter();}catch(error){toast(`Riwayat Backup gagal dimuat: ${error.message}`,'error');state.v221CloudBackupRows=[];}
-  setModal(`<div class="modal-head"><div><span class="eyebrow">BACKUP & RESTORE CENTER</span><h2>Pusat Backup</h2><p>Backup hanya berjalan saat kamu memulai tindakan dari menu ini.</p></div><button class="modal-close" data-action="close-modal">×</button></div><div class="modal-body v20-backup-center"><div class="v20-backup-info"><b>Backup lengkap · Cloud-in 2.2.10</b><p>Catatan, lampiran, album, foto/video, ciphertext Private Vault, pengaturan Vault terenkripsi, keuangan, aktivitas, antrean offline, dan preferensi.</p><small>Restore menggunakan merge non-destruktif. Backup cloud tidak ikut terhapus saat Hapus Semua Data.</small></div><button class="primary-button liquid" data-action="v20-backup-export">${iconMarkup('download')} Unduh Backup ZIP</button><button class="secondary-button liquid" data-action="v20-backup-cloud">${iconMarkup('cloud')} Simpan Backup ke Cloud</button><label class="secondary-button liquid v20-file-label">${iconMarkup('upload')} Pulihkan dari ZIP<input id="v20RestoreInput" type="file" accept=".zip,application/zip" hidden></label><div class="v20-cloud-backups"><div class="v221-backup-head"><h3>Backup cloud terbaru</h3><button class="secondary-button liquid" data-action="v221-backup-toggle-select">${iconMarkup('checkSquare')} ${state.v221BackupSelectMode?'Selesai':'Pilih'}</button></div><div class="v221-backup-list">${v221RenderCloudBackupRows()}</div><div id="v221BackupSelection" class="v221-backup-selection ${state.v221BackupSelectMode?'':'is-hidden'}"></div></div><p class="settings-help">Backup cloud disimpan privat. Hapus backup hanya menghapus arsip yang dipilih, bukan data aplikasi aktif.</p></div>`,'v20-backup-modal');
+  setModal(`<div class="modal-head"><div><span class="eyebrow">BACKUP & RESTORE CENTER</span><h2>Pusat Backup</h2><p>Backup hanya berjalan saat kamu memulai tindakan dari menu ini.</p></div><button class="modal-close" data-action="close-modal">×</button></div><div class="modal-body v20-backup-center"><div class="v20-backup-info"><b>Backup lengkap · Cloud-in 3.0.0</b><p>Catatan, lampiran, album, foto/video, ciphertext Private Vault, pengaturan Vault terenkripsi, keuangan, aktivitas, antrean offline, dan preferensi.</p><small>Restore menggunakan merge non-destruktif. Backup cloud tidak ikut terhapus saat Hapus Semua Data.</small></div><button class="primary-button liquid" data-action="v20-backup-export">${iconMarkup('download')} Unduh Backup ZIP</button><button class="secondary-button liquid" data-action="v20-backup-cloud">${iconMarkup('cloud')} Simpan Backup ke Cloud</button><label class="secondary-button liquid v20-file-label">${iconMarkup('upload')} Pulihkan dari ZIP<input id="v20RestoreInput" type="file" accept=".zip,application/zip" hidden></label><div class="v20-cloud-backups"><div class="v221-backup-head"><h3>Backup cloud terbaru</h3><button class="secondary-button liquid" data-action="v221-backup-toggle-select">${iconMarkup('checkSquare')} ${state.v221BackupSelectMode?'Selesai':'Pilih'}</button></div><div class="v221-backup-list">${v221RenderCloudBackupRows()}</div><div id="v221BackupSelection" class="v221-backup-selection ${state.v221BackupSelectMode?'':'is-hidden'}"></div></div><p class="settings-help">Backup cloud disimpan privat. Hapus backup hanya menghapus arsip yang dipilih, bukan data aplikasi aktif.</p></div>`,'v20-backup-modal');
   $('#v20RestoreInput')?.addEventListener('change',event=>{const file=event.target.files?.[0];if(file)void v22RestoreBackupFile(file);});
 };
 function v221BackupSelectionRefresh(){const list=$('.v221-backup-list');if(list)list.innerHTML=v221RenderCloudBackupRows();const host=$('#v221BackupSelection');if(host){const count=state.v221BackupSelected.size;host.classList.toggle('is-hidden',!state.v221BackupSelectMode);host.innerHTML=state.v221BackupSelectMode?`<span><b>${count} backup dipilih</b><small>Pilih arsip yang ingin dihapus.</small></span><button class="secondary-button liquid" data-action="v221-backup-cancel-select">Batal</button><button class="danger-button liquid" data-action="v221-backup-delete-selected" ${count?'':'disabled'}>${iconMarkup('trash')} Hapus pilihan</button>`:'';hydrateIcons(host);}}
@@ -5989,9 +5990,9 @@ async function v221DeleteCloudBackup(path){
   const row=(state.v221CloudBackupRows||[]).find(x=>x.object_path===path);if(!row)return toast('Backup tidak ditemukan pada daftar akun ini.','error');
   const ok=await confirmDialog('Hapus backup cloud?','File backup ini dan catatan riwayatnya akan dihapus. Data aplikasi aktif tidak berubah.','Hapus backup');if(!ok)return;
   setProgressDialog('Menghapus backup cloud','Memeriksa arsip...','Backup lain dan data aplikasi tetap aman.');setProgressStage(0,'Memastikan arsip yang dipilih milik akun ini...',5);
-  try{setProgressStage(1,'Menghapus file ZIP backup dari Storage privat...',35);const {error:storageError}=await state.supabase.storage.from('cloud-backups').remove([path]);if(storageError)throw storageError;setProgressStage(2,'File ZIP terhapus. Menghapus catatan riwayat backup...',68);const {error:rowError}=await state.supabase.from('cloudin_backups').delete().eq('owner_id',state.user.id).eq('object_path',path);if(rowError)throw rowError;setProgressStage(3,'Memuat ulang daftar Pusat Backup...',88);state.v221BackupSelected.delete(path);await v221ReloadBackupCenter();updateProgressDialog(100,'Backup berhasil dihapus','Arsip cloud terpilih telah dihapus.',true);await v20LogActivity('backup.delete','backup',path,'Backup cloud dihapus');v221BackupSelectionRefresh();}catch(error){updateProgressDialog(100,'Penghapusan backup gagal',error.message||'Tidak dapat menghapus backup.',false,true);}
+  try{setProgressStage(1,'Menghapus file ZIP backup dari Storage privat...',35);const {error:storageError}=await state.supabase.storage.from('cloud-backups').remove([path]);if(storageError)throw storageError;setProgressStage(2,'File ZIP terhapus. Menghapus catatan riwayat backup...',68);const {error:rowError}=await state.supabase.from('cloudin_backups').delete().eq('owner_id',state.user.id).eq('object_path',path);if(rowError)throw rowError;setProgressStage(3,'Memuat ulang daftar Pusat Backup...',88);state.v221BackupSelected.delete(path);await v221ReloadBackupCenter();updateProgressDialog(100,'Backup berhasil dihapus','Arsip cloud terpilih telah dihapus.',true);await v20LogActivity('backup.delete','backup',path,'Backup cloud dihapus');v226ScheduleChartRefresh();v221BackupSelectionRefresh();}catch(error){updateProgressDialog(100,'Penghapusan backup gagal',error.message||'Tidak dapat menghapus backup.',false,true);}
 }
-async function v221DeleteSelectedCloudBackups(){const paths=[...state.v221BackupSelected];if(!paths.length)return;const ok=await confirmDialog('Hapus backup terpilih?',`${paths.length} arsip backup cloud akan dihapus permanen. Data aktif Cloud-in tidak terpengaruh.`,'Hapus backup');if(!ok)return;setProgressDialog('Menghapus backup terpilih','Memproses arsip cloud...','Penghapusan tidak dapat ditutup sampai selesai.');try{let done=0;for(const path of paths){const {error:storageError}=await state.supabase.storage.from('cloud-backups').remove([path]);if(storageError)throw storageError;const {error:rowError}=await state.supabase.from('cloudin_backups').delete().eq('owner_id',state.user.id).eq('object_path',path);if(rowError)throw rowError;done++;updateProgressDialog(done/paths.length*100,'Menghapus backup',`${done}/${paths.length} backup dihapus.`,false);}state.v221BackupSelected.clear();state.v221BackupSelectMode=false;await v221ReloadBackupCenter();updateProgressDialog(100,'Backup berhasil dihapus',`${done} arsip backup cloud dihapus. Data aplikasi aktif tetap aman.`,true);await v20LogActivity('backup.bulk_delete','backup',null,'Backup cloud massal dihapus',{count:done});v221BackupSelectionRefresh();}catch(error){updateProgressDialog(100,'Penghapusan backup gagal',error.message||'Sebagian backup mungkin sudah terhapus. Buka ulang daftar untuk memeriksa.',false,true);}}
+async function v221DeleteSelectedCloudBackups(){const paths=[...state.v221BackupSelected];if(!paths.length)return;const ok=await confirmDialog('Hapus backup terpilih?',`${paths.length} arsip backup cloud akan dihapus permanen. Data aktif Cloud-in tidak terpengaruh.`,'Hapus backup');if(!ok)return;setProgressDialog('Menghapus backup terpilih','Memproses arsip cloud...','Penghapusan tidak dapat ditutup sampai selesai.');try{let done=0;for(const path of paths){const {error:storageError}=await state.supabase.storage.from('cloud-backups').remove([path]);if(storageError)throw storageError;const {error:rowError}=await state.supabase.from('cloudin_backups').delete().eq('owner_id',state.user.id).eq('object_path',path);if(rowError)throw rowError;done++;updateProgressDialog(done/paths.length*100,'Menghapus backup',`${done}/${paths.length} backup dihapus.`,false);}state.v221BackupSelected.clear();state.v221BackupSelectMode=false;await v221ReloadBackupCenter();updateProgressDialog(100,'Backup berhasil dihapus',`${done} arsip backup cloud dihapus. Data aplikasi aktif tetap aman.`,true);await v20LogActivity('backup.bulk_delete','backup',null,'Backup cloud massal dihapus',{count:done});v226ScheduleChartRefresh();v221BackupSelectionRefresh();}catch(error){updateProgressDialog(100,'Penghapusan backup gagal',error.message||'Sebagian backup mungkin sudah terhapus. Buka ulang daftar untuk memeriksa.',false,true);}}
 
 async function v22RestoreCloudBackup(path){if(!navigator.onLine)return toast('Pulihkan backup cloud memerlukan internet.','warning');const row=(state.v221CloudBackupRows||[]).find(item=>item.object_path===path);if(!row)return toast('Backup tidak ditemukan atau bukan milik akun ini.','error');const ok=await confirmDialog('Pulihkan backup cloud?',`Backup ${formatDate(row.created_at,{hour:'2-digit',minute:'2-digit'})} versi ${row.app_version||'lama'} akan digabung ke data aktif. Data aktif tidak dihapus.`, 'Pulihkan backup');if(!ok)return;setProgressDialog('Memulihkan backup cloud','Mengambil ZIP privat...','Mengunduh arsip sebelum membaca dan memeriksa manifest.');try{const {data,error}=await state.supabase.storage.from('cloud-backups').download(path);if(error)throw error;if(!data)throw new Error('File backup kosong atau tidak tersedia.');updateProgressDialog(4,'Memulihkan backup cloud',`ZIP berhasil diterima · ${humanSize(data.size)}. Menyiapkan pemeriksaan isi...`,false);await v22RestoreBackupFile(new File([data],path.split('/').pop()||'cloud-in-backup.zip',{type:'application/zip'}),{confirmed:true});}catch(error){updateProgressDialog(100,'Unduh backup gagal',error.message||'Backup cloud tidak dapat diunduh.',false,true);}}
 
@@ -6234,7 +6235,7 @@ renderSettings=function(){
   const offline=document.createElement('section');offline.className='settings-card glass-panel';offline.id='v22OfflineCard';offline.innerHTML=`<div class="settings-card-title">${iconMarkup('wifi')}<div><strong>Mode Offline & Smart Sync</strong><small>Antrean lokal dan status sinkronisasi</small></div></div><div class="settings-row"><span>Koneksi</span><span class="connection-state ${navigator.onLine?'good':'warning'}">${navigator.onLine?'Online':'Offline'}</span></div><div class="settings-row"><span>Antrean tertunda</span><b id="v22OfflineQueueCount">Memeriksa...</b></div><p class="settings-help">Teks catatan, lampiran, upload foto/video baru, upload Private Vault yang dienkripsi sebelum disimpan lokal, dan transaksi umum dapat masuk antrean. Saat kembali online, antrean dikirim satu per satu. Pengeditan media cloud yang sudah ada, transaksi kompleks, dan operasi remote tetap memerlukan internet.</p><button class="secondary-button liquid" data-action="v20-sync-now" ${navigator.onLine?'':'disabled'}>Sinkronkan sekarang</button><button class="secondary-button liquid" data-action="v20-sync-conflicts">Tinjau konflik catatan</button>`;
   const devices=document.createElement('section');devices.className='settings-card glass-panel';devices.id='v22DevicesSettingsCard';devices.innerHTML=`<div class="settings-card-title">${iconMarkup('monitorSmartphone')}<div><strong>Perangkat & Aktivitas</strong><small>Riwayat browser, MFA, dan aktivitas akun</small></div></div><p class="settings-help">Daftar perangkat mencatat browser yang pernah login dan waktu terakhir terlihat; ini bukan daftar sesi aktif yang dapat dicabut satu per satu. MFA TOTP tersedia melalui Supabase Auth. Logout global dapat mengakhiri seluruh sesi. Passkey dan pencabutan sesi individual belum tersedia.</p><button class="secondary-button liquid" data-action="v20-security-open">Buka Security Center</button>`;
   const restored=localStorage.getItem('cloudin-last-restored-app-version')||'Belum ada';
-  const version=document.createElement('section');version.className='settings-card glass-panel';version.id='v22VersionCard';version.innerHTML=`<div class="settings-card-title">${iconMarkup('info')}<div><strong>Versi aplikasi</strong><small>Versi saat ini dan asal pemulihan terakhir</small></div></div><div class="settings-row"><span>Versi Cloud-in saat ini</span><b>2.2.10</b></div><div class="settings-row"><span>Versi backup terakhir dipulihkan</span><b>${escapeHTML(restored)}</b></div><div class="settings-row"><span>Backup terakhir dibuat</span><b>${escapeHTML(localStorage.getItem('cloudin-last-backup-version')||'Belum ada')}</b></div>`;
+  const version=document.createElement('section');version.className='settings-card glass-panel';version.id='v22VersionCard';version.innerHTML=`<div class="settings-card-title">${iconMarkup('info')}<div><strong>Versi aplikasi</strong><small>Versi saat ini dan asal pemulihan terakhir</small></div></div><div class="settings-row"><span>Versi Cloud-in saat ini</span><b>3.0.0</b></div><div class="settings-row"><span>Versi backup terakhir dipulihkan</span><b>${escapeHTML(restored)}</b></div><div class="settings-row"><span>Backup terakhir dibuat</span><b>${escapeHTML(localStorage.getItem('cloudin-last-backup-version')||'Belum ada')}</b></div>`;
   const help=document.createElement('section');help.className='settings-card glass-panel';help.id='v22HelpCard';help.innerHTML=`<div class="settings-card-title">${iconMarkup('bookOpen')}<div><strong>Petunjuk</strong><small>Pusat panduan seluruh fitur Cloud-in</small></div></div><p class="settings-help">Cari panduan berdasarkan menu dan fungsi. Pertanyaan bisa diteruskan ke Asisten AI dengan konteks aplikasi.</p><button class="secondary-button liquid" data-action="v22-help-open">Buka Petunjuk</button>`;
   grid.append(backup,history,offline,devices,version,help);
   if(account)grid.append(account);if(danger)grid.append(danger);
@@ -6297,15 +6298,15 @@ topbarActionsViewport?.addEventListener('keydown', event => {
   topbarActionsViewport.scrollTo({left:next,behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
 });
 
-/* ============================== CLOUD-IN v2.2.10 ==============================
+/* ============================== CLOUD-IN v3.0.0 ==============================
    Idle-aware route restoration and synchronized Dashboard trend analytics.
    Charts read only cloud-confirmed rows; offline edits are excluded until sync.
 ============================================================================= */
 Object.assign(state, {
   v226ChartData: null,
   v226ChartMode: 'overview',
-  v226ChartPeriod: localStorage.getItem('cloudin-chart-period-v226') || 'week',
-  v226ChartAnchor: dateKeyFromDate(new Date()),
+  v226ChartPeriod: localStorage.getItem('cloudin-chart-period-v300') || 'year',
+  v226ChartAnchor: localStorage.getItem('cloudin-chart-anchor-v300') || dateKeyFromDate(new Date()),
   v226ChartFetchSeq: 0,
   v226ChartRefreshing: false,
   v226ChartOffline: !navigator.onLine,
@@ -6320,7 +6321,7 @@ try{history.replaceState({...history.state,cloudinNavEpoch:state.v226NavigationE
 const V226_IDLE_LIMIT_MS = 10 * 60 * 1000;
 const V226_CHART_MODES = new Set(['overview','media','notes','storage','archive-trash','finance']);
 const V226_CHART_PERIODS = new Set(['day','week','month','year']);
-const V226_SERIES_KEYS = ['photo','video','encrypted','notes','storage','backup','archive','trash','income','expense'];
+const V226_SERIES_KEYS = ['photo','video','encrypted','notes','backup','backup_export','archive','archive_restore','trash','trash_restore','trash_permanent','income','expense','finance_other','storage_pct'];
 
 function v226ShouldRestorePreviousView(lastSeenAt, nowAt, forceDashboard = false) {
   const last = Number(lastSeenAt);
@@ -6429,29 +6430,62 @@ function v226ShiftDateKey(anchorDate, period, amount) {
 }
 function v226AggregateEvents(events, buckets, period) {
   if(!Array.isArray(buckets)||!buckets.length)return [];
-  const bucketValues=new Map(buckets.map(bucket=>[bucket.key,0]));
-  const firstKey=buckets[0].key,lastKey=buckets[buckets.length-1].key;
-  let baseline=0;
+  const values=new Map(buckets.map(bucket=>[bucket.key,0]));
   for(const event of (Array.isArray(events)?events:[])) {
     const key=Array.isArray(event)?String(event[0]||''):String(event?.key||'');
-    const value=Number(Array.isArray(event)?event[1]:event?.value);
-    if(!key||!Number.isFinite(value)||value===0)continue;
+    const amount=Number(Array.isArray(event)?event[1]:event?.value);
+    if(!key||!Number.isFinite(amount)||amount===0)continue;
     const day=key.slice(0,10);
     const target=period==='day'?key.slice(0,13):period==='year'?day.slice(0,7):day;
-    if(!target)continue;
-    if(target<firstKey)baseline+=value;
-    else if(target<=lastKey&&bucketValues.has(target))bucketValues.set(target,(bucketValues.get(target)||0)+value);
+    if(values.has(target))values.set(target,values.get(target)+amount);
   }
-  let running=baseline;
+  return buckets.map(bucket=>values.get(bucket.key)||0);
+}
+function v226AggregateSnapshots(snapshots,buckets,period) {
+  const sorted=(Array.isArray(snapshots)?snapshots:[]).map(item=>({key:String(Array.isArray(item)?item[0]:item?.key||''),value:Number(Array.isArray(item)?item[1]:item?.value)})).filter(item=>item.key&&Number.isFinite(item.value)).sort((a,b)=>a.key.localeCompare(b.key));
+  let cursor=0,last=null;
   return buckets.map(bucket=>{
-    running+=bucketValues.get(bucket.key)||0;
-    return Math.max(0,running);
+    let cutoff='';
+    if(period==='day')cutoff=bucket.key;
+    else if(period==='year'){
+      const [year,month]=bucket.key.split('-').map(Number);
+      const lastDay=new Date(Date.UTC(year,month,0)).getUTCDate();
+      cutoff=`${bucket.key}-${String(lastDay).padStart(2,'0')}T23`;
+    }else cutoff=`${bucket.key}T23`;
+    while(cursor<sorted.length&&sorted[cursor].key<=cutoff){last=sorted[cursor].value;cursor++;}
+    return last;
   });
 }
-function v226NormalizeTrend(values) {
-  const max = Math.max(0,...values.map(value=>Number(value)||0));
-  if (!max) return values.map(()=>0);
-  return values.map(value=>Math.max(0,(Number(value)||0)/max*100));
+function v226SharedIndex(value,maxValue) {
+  const n=Math.max(0,Number(value)||0),max=Math.max(0,Number(maxValue)||0);
+  if(max<=0)return 0;
+  return Math.log1p(n)/Math.log1p(max);
+}
+function v226SharedIndexTick(ratio,maxValue) {
+  const max=Math.max(0,Number(maxValue)||0);
+  return Math.round(Math.expm1(Math.max(0,Math.min(1,Number(ratio)||0))*Math.log1p(max)));
+}
+function v226MostActiveYear(series,fallbackDate=dateKeyFromDate(new Date())) {
+  const counts=new Map();
+  for(const [key,events] of Object.entries(series||{})){
+    if(key==='storage_pct'||!Array.isArray(events))continue;
+    for(const event of events){
+      const dateKey=String(Array.isArray(event)?event[0]:event?.key||'');
+      const value=Number(Array.isArray(event)?event[1]:event?.value);
+      const year=dateKey.slice(0,4);
+      if(/^\d{4}$/.test(year)&&Number.isFinite(value)&&value>0)counts.set(year,(counts.get(year)||0)+value);
+    }
+  }
+  return [...counts.entries()].sort((a,b)=>b[1]-a[1]||b[0].localeCompare(a[0]))[0]?.[0]||String(fallbackDate).slice(0,4);
+}
+function v226ApplyAutomaticChartRange(data){
+  if(localStorage.getItem('cloudin-chart-range-v300')==='manual')return false;
+  const year=v226MostActiveYear(data?.series||{});
+  state.v226ChartPeriod='year';state.v226ChartAnchor=`${year}-01-01`;
+  localStorage.setItem('cloudin-chart-period-v300','year');
+  localStorage.setItem('cloudin-chart-anchor-v300',state.v226ChartAnchor);
+  localStorage.setItem('cloudin-chart-range-v300','auto');
+  return true;
 }
 function v226HourKey(value) {
   if (!value) return '';
@@ -6461,64 +6495,97 @@ function v226HourKey(value) {
   return `${p.year}-${p.month}-${p.day}T${p.hour}`;
 }
 function v226BuildChartSeries(raw, ownerId) {
-  const maps = Object.fromEntries(V226_SERIES_KEYS.map(key=>[key,new Map()]));
-  const add = (name, timestamp, amount=1) => {
-    const key=v226HourKey(timestamp), value=Number(amount);
-    if(!key || !Number.isFinite(value) || value===0 || !maps[name]) return;
+  const maps=Object.fromEntries(V226_SERIES_KEYS.map(key=>[key,new Map()]));
+  const add=(name,timestamp,amount=1)=>{
+    const key=v226HourKey(timestamp),value=Number(amount);
+    if(!key||!Number.isFinite(value)||value===0||!maps[name])return;
     maps[name].set(key,(maps[name].get(key)||0)+value);
   };
-  const latestStatus = new Map();
-  for(const log of raw.logs||[]) {
-    if(log.action!=='chart.status' || !log.entity_type || !log.entity_id) continue;
-    const key=`${log.entity_type}:${log.entity_id}`;
-    const previous=latestStatus.get(key);
-    if(!previous || String(log.created_at)>String(previous.created_at)) latestStatus.set(key,log);
-  }
-  const statusAt = (type,row,status) => {
-    const event=latestStatus.get(`${type}:${row.id}`);
-    if(event && event.metadata?.status===status) return event.created_at;
-    if(status==='trash') return row.deleted_at || row.created_at;
-    return row.updated_at || row.created_at;
+  const addSnapshot=(timestamp,value)=>{
+    const key=v226HourKey(timestamp),pct=Number(value);
+    if(!key||!Number.isFinite(pct)||pct<0||pct>100)return;
+    maps.storage_pct.set(key,pct);
   };
-  for(const row of raw.photos||[]) {
-    const status=row.deleted_at?'trash':row.is_archived?'archive':'active';
-    if(row.is_encrypted) {
-      const encryptedEvent=latestStatus.get(`media:${row.id}`);
-      const encryptedAt=encryptedEvent?.metadata?.status==='encrypted'?encryptedEvent.created_at:(row.created_at||row.taken_at);
-      add('encrypted',encryptedAt,1);
-    } else if(status==='active') {
-      const type=String(row.media_type||row.mime_type||'image').toLowerCase().includes('video')?'video':'photo';
-      add(type,row.created_at||row.taken_at,1);
-    } else add(status==='trash'?'trash':'archive',statusAt('media',row,status),1);
-    add('storage',row.created_at||row.taken_at,Number(row.size_bytes||0));
+  const logs=[...(raw.logs||[])].filter(log=>log&&log.created_at).sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at)));
+  const latestStatus=new Map(),entitiesWithStatus=new Set(),createdEntities=new Set();
+  const previousStatus=new Map(),loggedCloudBackupPaths=new Set();
+
+  for(const log of logs){
+    if(log.action==='chart.created'&&log.entity_type&&log.entity_id){
+      const id=`${log.entity_type}:${log.entity_id}`;
+      createdEntities.add(id);
+      const kind=String(log.metadata?.kind||'');
+      const eventTime=log.metadata?.createdAt||log.created_at;
+      if(kind==='photo'||kind==='video'||kind==='encrypted'||kind==='note')add(kind==='note'?'notes':kind,eventTime,1);
+    }
+    if(log.action==='chart.status'&&log.entity_type&&log.entity_id){
+      const id=`${log.entity_type}:${log.entity_id}`;
+      const status=String(log.metadata?.status||'');
+      const previous=String(log.metadata?.previousStatus||previousStatus.get(id)||'');
+      entitiesWithStatus.add(id);
+      if(status==='archive')add('archive',log.created_at,1);
+      else if(status==='trash')add('trash',log.created_at,1);
+      else if(status==='active'&&previous==='archive')add('archive_restore',log.created_at,1);
+      else if(status==='active'&&previous==='trash')add('trash_restore',log.created_at,1);
+      else if(status==='encrypted')add('encrypted',log.created_at,1);
+      if(status)previousStatus.set(id,status);
+      latestStatus.set(id,log);
+    }
+    if(log.action==='chart.permanent_delete'){
+      const kind=String(log.metadata?.kind||'');
+      const target=kind==='media'?'trash_permanent':kind==='note'?'trash_permanent':'';
+      if(target)add(target,log.created_at,1);
+    }
+    if(log.action==='chart.storage.snapshot')addSnapshot(log.created_at,log.metadata?.remainingPct);
+    if(log.action==='backup.export')add('backup_export',log.created_at,1);
+    if(log.action==='backup.cloud'&&log.entity_id){loggedCloudBackupPaths.add(String(log.entity_id));add('backup',log.created_at,1);}
   }
-  for(const row of raw.notes||[]) {
+
+  // Legacy media still in the cloud are counted from their row timestamps.
+  // A transferred public item keeps its original media count and gains one Vault event.
+  for(const row of raw.photos||[]){
+    const id=`media:${row.id}`;
+    const encryptedLog=latestStatus.get(id)?.metadata?.status==='encrypted';
+    const encrypted=Boolean(row.is_encrypted);
+    const type=String(row.media_type||row.mime_type||'image').toLowerCase().includes('video')?'video':'photo';
+    if(!createdEntities.has(id)){
+      if(encrypted){
+        if(encryptedLog)add(type,row.created_at||row.taken_at,1);
+        else add('encrypted',row.created_at||row.taken_at,1);
+      }else add(type,row.created_at||row.taken_at,1);
+    }
     const status=row.deleted_at?'trash':row.is_archived?'archive':'active';
-    if(status==='active') add('notes',row.created_at,1);
-    else add(status==='trash'?'trash':'archive',statusAt('note',row,status),1);
-    const bytes=new TextEncoder().encode(`${row.title||''}${row.body_html||''}`).length;
-    add('storage',row.updated_at||row.created_at,bytes);
+    if(status!=='active'&&!entitiesWithStatus.has(id))add(status,row.updated_at||row.deleted_at||row.created_at||row.taken_at,1);
   }
-  for(const row of raw.attachments||[]) add('storage',row.created_at,Number(row.size_bytes||0));
-  for(const row of raw.backups||[]) add('backup',row.created_at,Number(row.size_bytes||0));
-  for(const row of raw.logs||[]) if(row.action==='backup.export') add('backup',row.created_at,Number(row.metadata?.bytes||0));
-  for(const row of raw.transactions||[]) {
+
+  // Notes are counted by creation time, independent of their current folder/status.
+  for(const row of raw.notes||[]){
+    const id=`note:${row.id}`;
+    if(!createdEntities.has(id))add('notes',row.created_at,1);
+    const status=row.deleted_at?'trash':row.is_archived?'archive':'active';
+    if(status!=='active'&&!entitiesWithStatus.has(id))add(status,row.updated_at||row.deleted_at||row.created_at,1);
+  }
+
+  // Cloud backup rows are authoritative. Local ZIP exports are separate events;
+  // cloud backup activity logs are deliberately not counted again.
+  for(const row of raw.backups||[])if(!row.object_path||!loggedCloudBackupPaths.has(String(row.object_path)))add('backup',row.created_at,1);
+
+  // Finance is a transaction-count metric, never a currency amount metric.
+  for(const row of raw.transactions||[]){
     const type=String(row.type||'').toLowerCase();
-    if(type==='income') add('income',row.transaction_at||row.created_at,Number(row.amount||0));
-    else if(type==='expense') add('expense',row.transaction_at||row.created_at,Number(row.amount||0));
+    const key=type==='income'?'income':type==='expense'?'expense':'finance_other';
+    add(key,row.transaction_at||row.created_at,1);
   }
+
   const series={};
-  for(const key of V226_SERIES_KEYS) series[key]=[...maps[key].entries()].sort((a,b)=>a[0].localeCompare(b[0]));
-  return {schema:3,ownerId,savedAt:new Date().toISOString(),source:'supabase-confirmed',series};
+  for(const key of V226_SERIES_KEYS)series[key]=[...maps[key].entries()].sort((a,b)=>a[0].localeCompare(b[0]));
+  return {schema:30,ownerId,savedAt:new Date().toISOString(),source:'supabase-confirmed',series};
 }
-function v226ChartCacheKey(ownerId) { return `cloudin-dashboard-chart-v229:${ownerId}`; }
+function v226ChartCacheKey(ownerId) { return `cloudin-dashboard-chart-v300:${ownerId}`; }
 function v226ReadChartCache(ownerId) {
   try {
-    const current=localStorage.getItem(v226ChartCacheKey(ownerId));
-    const previousV228=current?null:localStorage.getItem(`cloudin-dashboard-chart-v228:${ownerId}`);
-    const previousV226=current||previousV228?null:localStorage.getItem(`cloudin-dashboard-chart-v226:${ownerId}`);
-    const value=JSON.parse(current||previousV228||previousV226||'null');
-    return (value?.schema===2||value?.schema===3) && value?.ownerId===ownerId && value?.series ? {...value,schema:3} : null;
+    const value=JSON.parse(localStorage.getItem(v226ChartCacheKey(ownerId))||'null');
+    return value?.schema===30 && value?.ownerId===ownerId && value?.series ? value : null;
   } catch { return null; }
 }
 async function v226FetchRows(table, columns, optional=false, signal=null) {
@@ -6529,34 +6596,31 @@ async function v226FetchRows(table, columns, optional=false, signal=null) {
   }
 }
 async function v226FetchChartLogs(ownerId, signal=null) {
-  try { return await fetchAllCloudRows(()=>state.supabase.from('cloudin_activity_logs').select('id,action,entity_type,entity_id,metadata,created_at').eq('owner_id',ownerId).in('action',['chart.status','backup.export']),500,'id',signal); }
+  try { return await fetchAllCloudRows(()=>state.supabase.from('cloudin_activity_logs').select('id,action,entity_type,entity_id,metadata,created_at').eq('owner_id',ownerId).in('action',['chart.created','chart.status','chart.permanent_delete','chart.storage.snapshot','backup.export','backup.cloud']),500,'id',signal); }
   catch(error) { if(/does not exist|schema cache|could not find the table/i.test(String(error?.message||''))) return []; throw error; }
 }
 const V226_CHART_SOURCE_META={
-  photos:{label:'Foto & video',series:['photo','video','encrypted','storage','archive','trash']},
-  notes:{label:'Catatan',series:['notes','storage','archive','trash']},
-  attachments:{label:'Lampiran',series:['storage']},
+  photos:{label:'Foto & video',series:['photo','video','encrypted','archive','trash']},
+  notes:{label:'Catatan',series:['notes','archive','trash']},
   backups:{label:'Backup cloud',series:['backup']},
-  transactions:{label:'Keuangan',series:['income','expense']},
-  logs:{label:'Riwayat status',series:['encrypted','archive','trash','backup']}
+  transactions:{label:'Riwayat transaksi',series:['income','expense','finance_other']},
+  logs:{label:'Riwayat aktivitas & snapshot storage',series:['backup','encrypted','archive','archive_restore','trash','trash_restore','trash_permanent','storage_pct','backup_export']}
 };
 const V226_CHART_SERIES_DEPENDENCIES={
   photo:['photos'],video:['photos'],encrypted:['photos','logs'],notes:['notes'],
-  storage:['photos','notes','attachments'],backup:['backups','logs'],
-  archive:['photos','notes','logs'],trash:['photos','notes','logs'],
-  income:['transactions'],expense:['transactions']
+  backup:['backups','logs'],backup_export:['logs'],archive:['logs','photos','notes'],archive_restore:['logs'],
+  trash:['logs','photos','notes'],trash_restore:['logs'],trash_permanent:['logs'],
+  income:['transactions'],expense:['transactions'],finance_other:['transactions'],storage_pct:['logs']
 };
 function v226ApplyChartSourceFallback(data,previous,failedSources){
-  const failed=new Set(Array.isArray(failedSources)?failedSources:[]);
-  const preserved=[];
+  const failed=new Set(Array.isArray(failedSources)?failedSources:[]),preserved=[];
   for(const [seriesKey,dependencies] of Object.entries(V226_CHART_SERIES_DEPENDENCIES)){
-    if(dependencies.some(name=>failed.has(name)) && Array.isArray(previous?.series?.[seriesKey])){
-      data.series[seriesKey]=previous.series[seriesKey];
-      preserved.push(seriesKey);
+    const sourceUnavailable=seriesKey==='backup'?failed.has('backups')&&failed.has('logs'):dependencies.some(name=>failed.has(name));
+    if(sourceUnavailable&&Array.isArray(previous?.series?.[seriesKey])){
+      data.series[seriesKey]=previous.series[seriesKey];preserved.push(seriesKey);
     }
   }
-  data.preservedSeries=preserved;
-  return data;
+  data.preservedSeries=preserved;return data;
 }
 async function v226LoadChartData() {
   if(!state.user || !state.supabase) return;
@@ -6565,6 +6629,7 @@ async function v226LoadChartData() {
   if(!navigator.onLine) {
     state.v226ChartLoading=false;
     state.v226ChartData=v226ReadChartCache(ownerId);
+    if(state.v226ChartData)v226ApplyAutomaticChartRange(state.v226ChartData);
     state.v226ChartOffline=true;
     state.v226ChartConnectionIssue=false;
     if(state.activeView==='dashboard') v226RenderDashboardChart();
@@ -6573,18 +6638,17 @@ async function v226LoadChartData() {
   state.v226ChartLoading=true;
   if(state.activeView==='dashboard')v226RenderDashboardChart();
   const tasks=[
-    ['photos',signal=>v226FetchRows('photos','id,media_type,mime_type,is_encrypted,is_archived,deleted_at,size_bytes,created_at,taken_at',false,signal)],
-    ['notes',signal=>v226FetchRows('notes','id,title,body_html,is_archived,deleted_at,created_at,updated_at',false,signal)],
-    ['attachments',signal=>v226FetchRows('note_attachments','id,size_bytes,created_at',true,signal)],
-    ['backups',signal=>v226FetchRows('cloudin_backups','id,size_bytes,created_at',true,signal)],
-    ['transactions',signal=>v226FetchRows('finance_transactions','id,type,amount,transaction_at,created_at',true,signal)],
+    ['photos',signal=>v226FetchRows('photos','id,media_type,mime_type,is_encrypted,is_archived,deleted_at,created_at,taken_at',false,signal)],
+    ['notes',signal=>v226FetchRows('notes','id,is_archived,deleted_at,created_at,updated_at',false,signal)],
+    ['backups',signal=>v226FetchRows('cloudin_backups','id,object_path,created_at',true,signal)],
+    ['transactions',signal=>v226FetchRows('finance_transactions','id,type,transaction_at,created_at',true,signal)],
     ['logs',signal=>v226FetchChartLogs(ownerId,signal)]
   ];
   const settled=await Promise.allSettled(tasks.map(([name,load])=>v229RunChartSource(name,load,12000)));
   if(sequence!==state.v226ChartFetchSeq || state.user?.id!==ownerId)return;
   state.v226ChartLoading=false;
   const previous=v226ReadChartCache(ownerId);
-  const raw={photos:[],notes:[],attachments:[],backups:[],transactions:[],logs:[]};
+  const raw={photos:[],notes:[],backups:[],transactions:[],logs:[]};
   const sourceStatus={};
   const failed=[];
   settled.forEach((result,index)=>{
@@ -6601,7 +6665,8 @@ async function v226LoadChartData() {
   });
   const data=v226BuildChartSeries(raw,ownerId);
   v226ApplyChartSourceFallback(data,previous,failed);
-  data.schema=3;
+  v226ApplyAutomaticChartRange(data);
+  data.schema=30;
   data.source=failed.length?'supabase-confirmed-partial':'supabase-confirmed';
   data.sourceStatus=sourceStatus;
   data.failedSources=failed;
@@ -6624,48 +6689,88 @@ function v226FormatMetric(value, format, compact=false) {
 function v226MakeChartSeries(data,range,mode) {
   const source=data?.series||{};
   const get=key=>v226AggregateEvents(source[key],range.buckets,range.period);
+  const snapshots=()=>v226AggregateSnapshots(source.storage_pct,range.buckets,range.period);
   const sum=(...keys)=>range.buckets.map((_,index)=>keys.reduce((total,key)=>total+(get(key)[index]||0),0));
-  const make=(key,label,format,color)=>{const values=get(key);return {key,label,format,color,values,total:values[values.length-1]||0};};
-  if(mode==='overview') {
-    const groups=[
-      {key:'media',label:'Foto · Video · Enkripsi',format:'count',color:'#54a9ed',values:sum('photo','video','encrypted')},
-      {key:'notes',label:'Catatan',format:'count',color:'#aa8bf2',values:get('notes')},
-      {key:'storage',label:'Penyimpanan · Backup',format:'bytes',color:'#34c9b2',values:sum('storage','backup')},
-      {key:'archive-trash',label:'Arsip · Sampah',format:'count',color:'#e7a858',values:sum('archive','trash')},
-      {key:'finance',label:'Arus Keuangan',format:'money',color:'#ec82b3',values:sum('income','expense')}
+  const make=(key,label,color)=>{const values=get(key);return {key,label,format:'count',color,values,total:values.reduce((a,b)=>a+b,0)};};
+  if(mode==='overview'){
+    const media=sum('photo','video','encrypted');
+    const backup=get('backup');
+    const storage=snapshots();
+    const currentStorage=[...storage].reverse().find(value=>value!==null&&value!==undefined&&Number.isFinite(Number(value)));
+    const archiveTrash=sum('archive','archive_restore','trash','trash_restore','trash_permanent');
+    const finance=sum('income','expense','finance_other');
+    return [
+      {key:'media',label:'Foto · Video · Enkripsi',format:'count',color:'#54a9ed',values:media,total:media.reduce((a,b)=>a+b,0)},
+      {key:'notes',label:'Catatan',format:'count',color:'#aa8bf2',values:get('notes'),total:get('notes').reduce((a,b)=>a+b,0)},
+      {key:'storage',label:'Penyimpanan · Backup',format:'percent',color:'#34c9b2',values:storage,total:currentStorage!==null&&currentStorage!==undefined&&Number.isFinite(Number(currentStorage))?Number(currentStorage):null,backupTotal:backup.reduce((a,b)=>a+b,0)+get('backup_export').reduce((a,b)=>a+b,0)},
+      {key:'archive-trash',label:'Arsip · Sampah',format:'count',color:'#e7a858',values:archiveTrash,total:archiveTrash.reduce((a,b)=>a+b,0)},
+      {key:'finance',label:'Transaksi',format:'count',color:'#ec82b3',values:finance,total:finance.reduce((a,b)=>a+b,0)}
     ];
-    return groups.map(group=>{const total=group.values[group.values.length-1]||0;return {...group,total,values:v226NormalizeTrend(group.values),displayTotal:v226FormatMetric(total,group.format,true),axisFormat:'index'};});
   }
-  if(mode==='media') return [make('photo','Foto','count','#55a9ed'),make('video','Video','count','#a58af0'),make('encrypted','Enkripsi','count','#49cbb8')];
-  if(mode==='notes') return [make('notes','Catatan','count','#aa8bf2')];
-  if(mode==='storage') return [make('storage','Penyimpanan','bytes','#35c8b3'),make('backup','Backup','bytes','#e6a85b')];
-  if(mode==='archive-trash') return [make('archive','Arsip','count','#e7a858'),make('trash','Sampah','count','#ed7c94')];
-  if(mode==='finance') return [make('income','Uang masuk','money','#39c9ae'),make('expense','Uang keluar','money','#ed8295')];
+  if(mode==='media')return [make('photo','Foto','#55a9ed'),make('video','Video','#a58af0'),make('encrypted','Enkripsi','#49cbb8')];
+  if(mode==='notes')return [make('notes','Catatan','#aa8bf2')];
+  if(mode==='storage')return [
+    {key:'storage_pct',label:'Sisa penyimpanan',format:'percent',color:'#35c8b3',values:snapshots(),total:[...snapshots()].reverse().find(value=>value!==null&&value!==undefined&&Number.isFinite(Number(value)))??null},
+    {...make('backup','Backup baru','#e6a85b'),values:range.buckets.map((_,index)=>(get('backup')[index]||0)+(get('backup_export')[index]||0)),total:get('backup').reduce((a,b)=>a+b,0)+get('backup_export').reduce((a,b)=>a+b,0)}
+  ];
+  if(mode==='archive-trash')return [
+    make('archive','Masuk arsip','#e7a858'),make('archive_restore','Dipulihkan dari arsip','#76b7e8'),
+    make('trash','Masuk sampah','#ed7c94'),make('trash_restore','Dipulihkan dari sampah','#8ecb91'),
+    make('trash_permanent','Dihapus permanen','#bb8bdc')
+  ];
+  if(mode==='finance')return [make('income','Transaksi masuk','#39c9ae'),make('expense','Transaksi keluar','#ed8295'),make('finance_other','Transfer / penyesuaian','#8c9df0')];
   return v226MakeChartSeries(data,range,'overview');
 }
+function v226ChartDashPattern(key){
+  const patterns={media:'none',notes:'9 5',storage:'2 4', 'archive-trash':'11 4 2 4',finance:'5 3 1 3',photo:'none',video:'8 4',encrypted:'2 4',backup:'6 3',backup_export:'2 2',archive:'10 3',archive_restore:'3 3',trash:'7 2 1 2',trash_restore:'4 3',trash_permanent:'1 3',income:'none',expense:'8 4',finance_other:'2 4'};
+  return patterns[key]||'none';
+}
+function v226ChartPointMarkup(item,cx,cy){
+  const color=item.color,r=4;
+  const common=`fill="none" stroke="${color}" stroke-width="2"`;
+  if(['notes','video','backup','expense'].includes(item.key))return `<rect x="${(cx-r).toFixed(2)}" y="${(cy-r).toFixed(2)}" width="${r*2}" height="${r*2}" rx="1.2" ${common}/>`;
+  if(['storage','encrypted','archive_restore','trash_restore','finance_other'].includes(item.key))return `<polygon points="${cx.toFixed(2)},${(cy-r-1).toFixed(2)} ${(cx+r+1).toFixed(2)},${cy.toFixed(2)} ${cx.toFixed(2)},${(cy+r+1).toFixed(2)} ${(cx-r-1).toFixed(2)},${cy.toFixed(2)}" ${common}/>`;
+  if(['archive-trash','trash','trash_permanent'].includes(item.key))return `<polygon points="${cx.toFixed(2)},${(cy-r-1).toFixed(2)} ${(cx+r+1).toFixed(2)},${(cy+r).toFixed(2)} ${(cx-r-1).toFixed(2)},${(cy+r).toFixed(2)}" ${common}/>`;
+  if(item.key==='finance')return `<path d="M ${(cx-r).toFixed(2)} ${cy.toFixed(2)} H ${(cx+r).toFixed(2)} M ${cx.toFixed(2)} ${(cy-r).toFixed(2)} V ${(cy+r).toFixed(2)}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linecap="round"/>`;
+  return `<circle cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" r="${r}" ${common}/>`;
+}
 function v226RenderSvgChart(series,buckets,mode) {
-  const width=960,height=300,left=58,right=18,top=22,bottom=48;
+  const width=960,height=300,left=62,right=18,top=22,bottom=48;
   const plotWidth=width-left-right,plotHeight=height-top-bottom;
-  const maxValue=Math.max(0,...series.flatMap(item=>item.values.map(value=>Number(value)||0)));
-  const yMax=mode==='overview'?100:(maxValue>0?maxValue:1);
-  const steps=4;
+  const all=series.flatMap(item=>item.values.map(value=>Number.isFinite(Number(value))?Number(value):0));
+  const maxValue=Math.max(0,...all),overview=mode==='overview';
+  const transformedMax=overview?Math.max(1,maxValue):Math.max(1,maxValue);
+  const project=value=>overview?v226SharedIndex(value,maxValue):Math.max(0,Number(value)||0)/transformedMax;
   const x=index=>left+(buckets.length<=1?plotWidth/2:index/(buckets.length-1)*plotWidth);
-  const y=value=>top+plotHeight-(Math.max(0,Number(value)||0)/yMax)*plotHeight;
+  const y=value=>top+plotHeight-project(value)*plotHeight;
   let grid='';
-  for(let tick=0;tick<=steps;tick++) {
-    const ratio=tick/steps,yy=top+plotHeight-ratio*plotHeight;
-    const label=mode==='overview'?String(Math.round(ratio*100)):v226FormatMetric(yMax*ratio,series[0]?.format||'count',true);
-    grid+=`<line x1="${left}" y1="${yy.toFixed(2)}" x2="${(width-right)}" y2="${yy.toFixed(2)}" class="v226-chart-gridline"/><text x="${left-12}" y="${(yy+4).toFixed(2)}" text-anchor="end" class="v226-chart-y-label">${escapeHTML(label)}</text>`;
+  for(let tick=0;tick<=4;tick++){
+    const ratio=tick/4,yy=top+plotHeight-ratio*plotHeight;
+    const raw=overview?v226SharedIndexTick(ratio,maxValue):ratio*transformedMax;
+    const label=series[0]?.format==='percent'?`${Math.round(raw)}%`:new Intl.NumberFormat('id-ID',{maximumFractionDigits:0,notation:raw>=1000?'compact':'standard'}).format(raw);
+    grid+=`<line x1="${left}" y1="${yy.toFixed(2)}" x2="${width-right}" y2="${yy.toFixed(2)}" class="v226-chart-gridline"/><text x="${left-12}" y="${(yy+4).toFixed(2)}" text-anchor="end" class="v226-chart-y-label">${escapeHTML(label)}</text>`;
   }
-  const positions=(buckets.length===7 || buckets.length===12) ? buckets.map((_,index)=>index) : [...new Set([0,Math.round((buckets.length-1)*.25),Math.round((buckets.length-1)*.5),Math.round((buckets.length-1)*.75),buckets.length-1])];
-  let xLabels='';
-  for(const index of positions) xLabels+=`<text x="${x(index).toFixed(2)}" y="${height-16}" text-anchor="middle" class="v226-chart-x-label">${escapeHTML(buckets[index]?.label||'')}</text>`;
+  const positions=(buckets.length===7||buckets.length===12)?buckets.map((_,index)=>index):[...new Set([0,Math.round((buckets.length-1)*.25),Math.round((buckets.length-1)*.5),Math.round((buckets.length-1)*.75),buckets.length-1])];
+  let xLabels='';for(const index of positions)xLabels+=`<text x="${x(index).toFixed(2)}" y="${height-16}" text-anchor="middle" class="v226-chart-x-label">${escapeHTML(buckets[index]?.label||'')}</text>`;
   let lines='';
-  for(const item of series) {
-    const points=item.values.map((value,index)=>`${index===0?'M':'L'} ${x(index).toFixed(2)} ${y(value).toFixed(2)}`).join(' ');
-    const circles=item.values.map((value,index)=>{const tip=mode==='overview'?`Indeks ${Math.round(Number(value)||0)} / 100`:v226FormatMetric(value,item.format,true);return `<circle cx="${x(index).toFixed(2)}" cy="${y(value).toFixed(2)}" r="3.6" fill="${item.color}" class="v226-chart-point"><title>${escapeHTML(item.label)} · ${escapeHTML(buckets[index]?.label||'')}: ${escapeHTML(tip)}</title></circle>`;}).join('');
+  // Draw lower-volume series first so active series and coincident points remain visible.
+  const drawOrder=[...series].sort((a,b)=>a.values.reduce((n,v)=>n+(Number(v)||0),0)-b.values.reduce((n,v)=>n+(Number(v)||0),0));
+  for(const item of drawOrder){
+    let path='';let previous=null;
+    for(let index=0;index<item.values.length;index++){
+      const value=item.values[index];
+      if(value===null||value===undefined||!Number.isFinite(Number(value))){previous=null;continue;}
+      path+=`${previous===null?'M':'L'} ${x(index).toFixed(2)} ${y(value).toFixed(2)} `;previous=index;
+    }
+    if(!path)continue;
+    const points=item.values.map((value,index)=>{
+      if(value===null||value===undefined||!Number.isFinite(Number(value)))return '';
+      const raw=Number(value),tip=item.format==='percent'?`${raw.toFixed(1)}% sisa`:`${v226FormatMetric(raw,'count')} data`;
+      return `<g class="v226-chart-point">${v226ChartPointMarkup(item,x(index),y(raw))}<title>${escapeHTML(item.label)} · ${escapeHTML(buckets[index]?.label||'')}: ${escapeHTML(tip)}</title></g>`;
+    }).join('');
     const drill=mode==='overview'?`data-v226-chart-group="${escapeHTML(item.key)}" role="button" tabindex="0" aria-label="Buka detail ${escapeHTML(item.label)}"`:'';
-    lines+=`<g class="v226-chart-series-group ${mode==='overview'?'is-drillable':''}" ${drill}><path d="${points}" fill="none" stroke="transparent" stroke-width="20" pointer-events="stroke" class="v226-chart-hit-target"/> <path d="${points}" fill="none" stroke="${item.color}" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" class="v226-chart-line"/>${circles}</g>`;
+    const dash=v226ChartDashPattern(item.key);
+    lines+=`<g class="v226-chart-series-group ${mode==='overview'?'is-drillable':''}" data-v226-series="${escapeHTML(item.key)}" ${drill}><path d="${path}" fill="none" stroke="transparent" stroke-width="20" pointer-events="stroke" class="v226-chart-hit-target"/><path d="${path}" fill="none" stroke="${item.color}" stroke-width="3.2" stroke-dasharray="${dash==='none'?'':dash}" stroke-linecap="round" stroke-linejoin="round" class="v226-chart-line"/>${points}</g>`;
   }
   return `<svg class="v226-chart-svg" viewBox="0 0 ${width} ${height}" role="group" aria-label="Grafik tren Cloud-in">${grid}${lines}${xLabels}</svg>`;
 }
@@ -6679,70 +6784,52 @@ function v226SetChartMode(value){
   return mode;
 }
 function v226RenderDashboardChart() {
-  const card=$('#v226DashboardAnalytics');
-  if(!card)return;
-  const data=state.v226ChartData;
-  const mode=v226NormalizeChartMode(state.v226ChartMode);
+  const card=$('#v226DashboardAnalytics');if(!card)return;
+  const data=state.v226ChartData,mode=v226NormalizeChartMode(state.v226ChartMode);
   state.v226ChartMode=mode;
-  const period=V226_CHART_PERIODS.has(state.v226ChartPeriod)?state.v226ChartPeriod:'week';
-  state.v226ChartPeriod=period;
+  const period=V226_CHART_PERIODS.has(state.v226ChartPeriod)?state.v226ChartPeriod:'week';state.v226ChartPeriod=period;
   const range=v226RangeBuckets(period,state.v226ChartAnchor||dateKeyFromDate(new Date()));
   const selector=$('#v226ChartMode');if(selector)selector.value=mode;
   card.dataset.chartMode=mode;
   const dateInput=$('#v226ChartDate');if(dateInput)dateInput.value=range.anchorKey;
   card.querySelectorAll('[data-v226-period]').forEach(button=>button.classList.toggle('is-active',button.dataset.v226Period===period));
-  const titleMap={overview:'Ringkasan aktivitas',media:'Foto, video & enkripsi',notes:'Jejak catatan',storage:'Penyimpanan & backup','archive-trash':'Arsip & sampah',finance:'Arus keuangan'};
-  const subtitleMap={overview:'Lima kelompok dibandingkan dengan indeks tren 0–100. Setiap titik menunjukkan akumulasi data hingga waktu tersebut. Pilih garis atau legenda untuk membuka rinciannya.',media:'Akumulasi jumlah foto, video, dan item Private Vault hingga setiap periode. Vault dihitung sebagai jumlah saja; isi dan nama privat tidak dibaca.',notes:'Akumulasi jumlah catatan yang masih tersimpan berdasarkan waktu pembuatannya.',storage:'Akumulasi perkiraan byte media, catatan, lampiran, serta arsip backup yang masih tersedia.', 'archive-trash':'Jumlah catatan dan media yang saat ini berada dalam Arsip atau Sampah. Perubahan baru memakai catatan status; data lama memakai waktu pembaruan terakhir.',finance:'Akumulasi nilai uang masuk dan uang keluar berdasarkan tanggal transaksi.'};
+  const titleMap={overview:'Ringkasan aktivitas',media:'Foto, video & enkripsi',notes:'Aktivitas catatan',storage:'Penyimpanan & backup','archive-trash':'Arsip & sampah',finance:'Riwayat transaksi'};
+  const subtitleMap={overview:'Lima garis memakai rentang tanggal dan skala angka yang sama. Hitungan menunjukkan kejadian pada setiap periode; sisa penyimpanan ditampilkan sebagai persen.',media:'Jumlah foto, video, dan item yang masuk ke Enkripsi pada setiap periode. Isi dan nama Vault tidak dibaca.',notes:'Jumlah catatan yang dibuat pada setiap periode, bukan isi catatan.',storage:'Sisa kapasitas (%) dan jumlah backup ditampilkan terpisah agar satuan tidak tercampur.', 'archive-trash':'Jumlah item yang masuk arsip/sampah, dipulihkan, dan dihapus permanen pada setiap periode.',finance:'Jumlah transaksi masuk, keluar, transfer, dan penyesuaian. Nominal uang tidak digunakan dalam grafik.'};
   const heading=card.querySelector('[data-v226-chart-title]');if(heading)heading.textContent=titleMap[mode];
   const sub=card.querySelector('[data-v226-chart-subtitle]');if(sub)sub.textContent=subtitleMap[mode];
-  const selectedLabel=card.querySelector('[data-v226-chart-selection]');if(selectedLabel)selectedLabel.textContent=({overview:'Ringkasan · 5 garis',media:'Foto · Video · Enkripsi',notes:'Catatan',storage:'Penyimpanan · Backup','archive-trash':'Arsip · Sampah',finance:'Keuangan'})[mode];
+  const selectedLabel=card.querySelector('[data-v226-chart-selection]');if(selectedLabel)selectedLabel.textContent=({overview:'Ringkasan · 5 garis',media:'Foto · Video · Enkripsi',notes:'Catatan',storage:'Penyimpanan · Backup','archive-trash':'Arsip · Sampah',finance:'Transaksi'})[mode];
   const periodLabel=card.querySelector('[data-v226-chart-range]');if(periodLabel)periodLabel.textContent=range.title;
   const status=card.querySelector('[data-v226-chart-status]');
-  if(status) {
+  if(status){
     const stamp=data?.savedAt?formatDate(data.savedAt,{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}):'';
-    if(state.v226ChartLoading){
-      status.textContent=data?.savedAt?`Memperbarui data cloud · menampilkan snapshot ${stamp}.`:'Mengambil data grafik dari Supabase...';
-      status.title='Dashboard tetap dapat digunakan saat sumber data sedang dibaca.';
-    }else if(state.v226ChartOffline){
-      status.textContent=`Offline · snapshot cloud terakhir${stamp?` ${stamp}`:''}. Perubahan lokal menunggu sinkronisasi.`;
-    }else if(data?.failedSources?.length){
-      const failed=data.failedSources.map(name=>V226_CHART_SOURCE_META[name]?.label||name).join(', ');
-      const preserved=data.preservedSeries?.length?` Seri terkait memakai snapshot terakhir.`:'';
-      status.textContent=`Sebagian sumber gagal dibaca: ${failed}.${preserved}${stamp?` Snapshot ${stamp}.`:''}`;
-      status.title=data.failedSources.map(name=>`${V226_CHART_SOURCE_META[name]?.label||name}: ${data.sourceStatus?.[name]?.error||'Gagal dibaca'}`).join('\n');
-    }else if(!data){
-      status.textContent='Belum ada snapshot grafik cloud.';
-      status.title='Data grafik akan ditampilkan setelah sumber cloud berhasil dibaca.';
-    }else{
-      const sourceLabels=Object.entries(data?.sourceStatus||{}).filter(([,item])=>item?.ok).map(([,item])=>`${item.label} ${item.count}`).join(' · ');
-      status.textContent=`Data Supabase tersinkron${stamp?` · ${stamp}`:''}${sourceLabels?` · ${sourceLabels}`:''}`;
-      status.title='Jumlah baris cloud yang berhasil dibaca untuk tiap sumber grafik.';
-    }
-    status.classList.toggle('is-offline',Boolean(state.v226ChartOffline||data?.failedSources?.length));
-    status.classList.toggle('is-loading',Boolean(state.v226ChartLoading));
+    if(state.v226ChartLoading){status.textContent=data?.savedAt?`Memperbarui cloud · snapshot ${stamp}.`:'Mengambil aktivitas cloud...';status.title='Dashboard dapat digunakan selama data diperbarui.';}
+    else if(state.v226ChartOffline)status.textContent=`Offline · snapshot cloud terakhir${stamp?` ${stamp}`:''}. Perubahan lokal menunggu sinkronisasi.`;
+    else if(data?.failedSources?.length){const failed=data.failedSources.map(name=>V226_CHART_SOURCE_META[name]?.label||name).join(', ');status.textContent=`Sebagian sumber gagal dibaca: ${failed}.${data.preservedSeries?.length?' Menggunakan snapshot terakhir untuk seri terkait.':''}`;status.title=data.failedSources.map(name=>`${V226_CHART_SOURCE_META[name]?.label||name}: ${data.sourceStatus?.[name]?.error||'Gagal dibaca'}`).join('\n');}
+    else if(!data)status.textContent='Belum ada snapshot grafik cloud.';
+    else{const sourceLabels=Object.entries(data.sourceStatus||{}).filter(([,item])=>item?.ok).map(([,item])=>`${item.label} ${item.count}`).join(' · ');status.textContent=`Data cloud tersinkron${stamp?` · ${stamp}`:''}${sourceLabels?` · ${sourceLabels}`:''}`;status.title='Jumlah baris cloud yang berhasil dibaca dari setiap sumber.';}
+    status.classList.toggle('is-offline',Boolean(state.v226ChartOffline||data?.failedSources?.length));status.classList.toggle('is-loading',Boolean(state.v226ChartLoading));
   }
-  const chartHost=card.querySelector('[data-v226-chart-canvas]');
-  const legendHost=card.querySelector('[data-v226-chart-legend]');
-  const summaryHost=card.querySelector('[data-v226-chart-summary]');
-  if(!data?.series) {
-    if(chartHost)chartHost.innerHTML=`<div class="v226-chart-empty"><span>${iconMarkup('chart')}</span><b>${state.v226ChartOffline?'Belum ada snapshot grafik di perangkat ini':state.v226ChartLoading?'Membaca aktivitas cloud...':'Belum ada data grafik'}</b><small>${state.v226ChartOffline?'Hubungkan ke internet dan buka Dashboard untuk mengambil data cloud pertama kali.':state.v226ChartLoading?'Ringkasan Dashboard tetap bisa digunakan. Grafik muncul setelah pembacaan selesai.':'Aktivitas akan muncul setelah data tersinkron ke cloud.'}</small></div>`;
-    if(legendHost)legendHost.innerHTML='';if(summaryHost)summaryHost.innerHTML='';
-    return;
+  const chartHost=card.querySelector('[data-v226-chart-canvas]'),legendHost=card.querySelector('[data-v226-chart-legend]'),summaryHost=card.querySelector('[data-v226-chart-summary]');
+  if(!data?.series){
+    if(chartHost)chartHost.innerHTML=`<div class="v226-chart-empty"><span>${iconMarkup('chart')}</span><b>${state.v226ChartOffline?'Belum ada snapshot grafik di perangkat ini':state.v226ChartLoading?'Membaca aktivitas cloud...':'Belum ada data grafik'}</b><small>${state.v226ChartOffline?'Hubungkan ke internet dan buka Dashboard untuk mengambil snapshot cloud pertama.':state.v226ChartLoading?'Grafik akan tampil setelah pembacaan sumber selesai.':'Aktivitas akan muncul setelah data tersinkron.'}</small></div>`;
+    if(legendHost)legendHost.innerHTML='';if(summaryHost)summaryHost.innerHTML='';return;
   }
   const series=v226MakeChartSeries(data,range,mode);
-  if(chartHost)chartHost.innerHTML=v226RenderSvgChart(series,range.buckets,mode);
+  if(chartHost){
+    if(mode==='storage'){
+      const [storageSeries,backupSeries]=series;
+      chartHost.innerHTML=`<div class="v300-dual-chart"><section class="v300-chart-panel"><header><b>Sisa penyimpanan</b><strong>${storageSeries.total===null?'—':`${storageSeries.total.toFixed(1)}%`}</strong></header>${v226RenderSvgChart([storageSeries],range.buckets,'storage-detail')}</section><section class="v300-chart-panel"><header><b>Backup baru</b><strong>${backupSeries.total} data</strong></header>${v226RenderSvgChart([backupSeries],range.buckets,'detail')}</section></div>`;
+    }else chartHost.innerHTML=v226RenderSvgChart(series,range.buckets,mode);
+  }
   if(legendHost)legendHost.innerHTML=series.map(item=>{
-    const total=item.total??item.values.reduce((a,b)=>a+b,0);
-    const format=item.axisFormat==='index'?'index':item.format;
-    const formatted=format==='index'?'Indeks tren':v226FormatMetric(total,format,true);
-    return `<button type="button" class="v226-chart-legend-item ${mode==='overview'?'is-clickable':''}" ${mode==='overview'?`data-v226-chart-group="${escapeHTML(item.key)}"`:''}><i style="--v226-chart-color:${item.color}"></i><span>${escapeHTML(item.label)}</span><b>${escapeHTML(formatted)}</b>${mode==='overview'?`<span class="v226-legend-arrow">›</span>`:''}</button>`;
+    const value=item.format==='percent'?(item.total===null?'Belum ada snapshot':`${item.total.toFixed(1)}%`):`${item.total} data`;
+    return `<button type="button" class="v226-chart-legend-item ${mode==='overview'?'is-clickable':''}" ${mode==='overview'?`data-v226-chart-group="${escapeHTML(item.key)}"`:''}><i style="--v226-chart-color:${item.color}"></i><span>${escapeHTML(item.label)}</span><b>${escapeHTML(value)}</b>${mode==='overview'?'<span class="v226-legend-arrow">›</span>':''}</button>`;
   }).join('');
-  const totals=series.map(item=>{
-    const raw=mode==='overview'?item.total:item.total;
-    const format=item.format||'count';
-    return `<div class="v226-chart-summary-chip"><small>${escapeHTML(item.label)}</small><b>${escapeHTML(v226FormatMetric(raw,format,true))}</b></div>`;
+  if(summaryHost)summaryHost.innerHTML=series.map(item=>{
+    const value=item.format==='percent'?(item.total===null?'—':`${item.total.toFixed(1)}%`):`${item.total} data`;
+    const extra=item.key==='storage'?`<span>${item.backupTotal} backup</span>`:'';
+    return `<div class="v226-chart-summary-chip"><small>${escapeHTML(item.label)}</small><b>${escapeHTML(value)}</b>${extra}</div>`;
   }).join('');
-  if(summaryHost)summaryHost.innerHTML=totals;
 }
 function v226DashboardChartMarkup() {
   const modes=[['overview','Ringkasan · 5 garis'],['media','Foto · Video · Enkripsi'],['notes','Catatan'],['storage','Penyimpanan · Backup'],['archive-trash','Arsip · Sampah'],['finance','Keuangan']];
@@ -6752,7 +6839,7 @@ function v226DashboardChartMarkup() {
     <div class="v226-chart-summary" data-v226-chart-summary></div>
     <div class="v226-chart-canvas" data-v226-chart-canvas><div class="v226-chart-empty"><span>${iconMarkup('chart')}</span><b>Menyiapkan grafik...</b><small>Mengambil data cloud yang sudah tersinkron.</small></div></div>
     <div class="v226-chart-legend" data-v226-chart-legend></div>
-    <div class="v226-chart-foot"><span data-v226-chart-status>Memuat status sinkronisasi...</span><span>Asia/Jakarta · Kalender Minggu–Sabtu · Grafik gabungan memakai indeks tren 0–100</span></div>
+    <div class="v226-chart-foot"><span data-v226-chart-status>Memuat status sinkronisasi...</span><span>Asia/Jakarta · Minggu–Sabtu · Lima garis memakai skala angka bersama (logaritmik)</span></div>
   </section>`;
 }
 function v226RenderDashboardHero() {
@@ -6859,15 +6946,41 @@ renderDashboardV190=function() {
 };
 
 /* Status transitions are recorded as metadata only. Private Vault payloads/names never enter chart logs. */
-async function v226LogChartStatus(entityType,ids,status) {
+async function v226LogChartStatus(entityType,ids,status,previousStatus=null) {
   if(!state.user || !state.supabase || !navigator.onLine || !ids?.length)return;
-  const rows=[...new Set(ids.filter(Boolean))].map(id=>({owner_id:state.user.id,action:'chart.status',entity_type:entityType,entity_id:String(id),summary:`Status ${entityType} diperbarui`,metadata:{status,chartVersion:1}}));
+  const rows=[...new Set(ids.filter(Boolean))].map(id=>({owner_id:state.user.id,action:'chart.status',entity_type:entityType,entity_id:String(id),summary:`Status ${entityType} diperbarui`,metadata:{status,previousStatus:previousStatus||undefined,chartVersion:30}}));
   for(let offset=0;offset<rows.length;offset+=100) {
     const {error}=await state.supabase.from('cloudin_activity_logs').insert(rows.slice(offset,offset+100));
     if(error){console.warn('Dashboard status history:',error.message);return;}
   }
   v226ScheduleChartRefresh();
 }
+
+async function v226LogChartCreated(entityType,id,kind,createdAt=null){
+  if(!state.user||!state.supabase||!navigator.onLine||!id)return;
+  try{const {error}=await state.supabase.from('cloudin_activity_logs').insert({owner_id:state.user.id,action:'chart.created',entity_type:entityType,entity_id:String(id),summary:'Item dibuat',metadata:{kind,chartVersion:30,createdAt:createdAt||new Date().toISOString()}});if(error)console.warn('Dashboard creation history:',error.message);else v226ScheduleChartRefresh();}catch(error){console.warn('Dashboard creation history:',error);}
+}
+async function v226LogChartPermanentDelete(kind,ids){
+  if(!state.user||!state.supabase||!navigator.onLine||!ids?.length)return;
+  const rows=[...new Set(ids.filter(Boolean))].map(id=>({owner_id:state.user.id,action:'chart.permanent_delete',entity_type:kind==='media'?'media':'note',entity_id:String(id),summary:'Item dihapus permanen',metadata:{kind,chartVersion:30}}));
+  for(let offset=0;offset<rows.length;offset+=100){try{const {error}=await state.supabase.from('cloudin_activity_logs').insert(rows.slice(offset,offset+100));if(error){console.warn('Dashboard permanent-delete history:',error.message);return;}}catch(error){console.warn('Dashboard permanent-delete history:',error);return;}}
+  v226ScheduleChartRefresh();
+}
+async function v226RecordStorageSnapshot(){
+  if(!state.user||!state.supabase||!navigator.onLine||!state.storageStats)return;
+  const quota=Number(state.storageQuotaBytes),used=Number(state.storageStats.used);
+  if(!Number.isFinite(quota)||quota<=0||!Number.isFinite(used)||used<0)return;
+  const remainingPct=Math.max(0,Math.min(100,Number((100-used/quota*100).toFixed(2))));
+  const signature=`${remainingPct.toFixed(2)}:${quota}`;
+  const cacheKey=`cloudin-chart-storage-snapshot-v300:${state.user.id}`;
+  if(localStorage.getItem(cacheKey)===signature)return;
+  try{
+    const {error}=await state.supabase.from('cloudin_activity_logs').insert({owner_id:state.user.id,action:'chart.storage.snapshot',entity_type:'storage',entity_id:null,summary:'Snapshot sisa kapasitas penyimpanan',metadata:{remainingPct,chartVersion:30}});
+    if(error){console.warn('Dashboard storage snapshot:',error.message);return;}
+    localStorage.setItem(cacheKey,signature);v226ScheduleChartRefresh();
+  }catch(error){console.warn('Dashboard storage snapshot:',error);}
+}
+
 const v226TransferMediaToVaultBase=transferMediaToVault;
 transferMediaToVault=async function(item,...args) {
   const result=await v226TransferMediaToVaultBase(item,...args);
@@ -6932,24 +7045,58 @@ async function v226RecordSyncedOutboxStatuses(snapshot,successfulIds){
   }
   for(const event of events) await v226LogChartStatus('media',event.ids,event.status);
 }
+
+const v226RestoreAllArchivedBase=restoreAllArchived;
+restoreAllArchived=async function(...args){
+  const noteIds=(state.notes||[]).filter(row=>row.is_archived&&!row.deleted_at).map(row=>row.id);
+  const mediaIds=(state.allMedia||[]).filter(row=>row.is_archived&&!row.deleted_at&&!row.is_encrypted).map(row=>row.id);
+  await v226RestoreAllArchivedBase(...args);
+  const notesNow=new Map((state.notes||[]).map(row=>[row.id,row]));
+  const mediaNow=new Map((state.allMedia||[]).map(row=>[row.id,row]));
+  const restoredNotes=noteIds.filter(id=>{const row=notesNow.get(id);return row&&!row.is_archived&&!row.deleted_at;});
+  const restoredMedia=mediaIds.filter(id=>{const row=mediaNow.get(id);return row&&!row.is_archived&&!row.deleted_at;});
+  await Promise.all([v226LogChartStatus('note',restoredNotes,'active','archive'),v226LogChartStatus('media',restoredMedia,'active','archive')]);
+};
+const v226EmptyTrashBase=emptyTrashPermanently;
+emptyTrashPermanently=async function(...args){
+  const noteIds=(state.notes||[]).filter(row=>row.deleted_at).map(row=>row.id);
+  const mediaIds=(state.allMedia||[]).filter(row=>row.deleted_at&&!row.is_encrypted).map(row=>row.id);
+  await v226EmptyTrashBase(...args);
+  const noteSet=new Set((state.notes||[]).map(row=>row.id));
+  const mediaSet=new Set((state.allMedia||[]).map(row=>row.id));
+  await Promise.all([v226LogChartPermanentDelete('note',noteIds.filter(id=>!noteSet.has(id))),v226LogChartPermanentDelete('media',mediaIds.filter(id=>!mediaSet.has(id)))]);
+};
+const v226ContextActionBase=handleCloudInAction;
+handleCloudInAction=async function(action,id,element,event){
+  let deleteKind=null,deleteIds=[];
+  if(action==='context-note-permanent'){deleteKind='note';deleteIds=[id];}
+  else if(action==='context-media-permanent'){deleteKind='media';deleteIds=[id];}
+  else if(action==='context-album-permanent'){deleteKind='media';deleteIds=(state.allMedia||[]).filter(row=>row.album_id===id).map(row=>row.id);}
+  await v226ContextActionBase(action,id,element,event);
+  if(deleteKind){
+    const still=deleteKind==='note'?new Set((state.notes||[]).map(row=>row.id)):new Set((state.allMedia||[]).map(row=>row.id));
+    await v226LogChartPermanentDelete(deleteKind,deleteIds.filter(rowId=>!still.has(rowId)));
+  }
+};
+
 const v226SaveEditorBase=saveEditorContent;
 saveEditorContent=async function(...args){const result=await v226SaveEditorBase(...args);if(result!==false&&navigator.onLine)v226ScheduleChartRefresh();return result;};
 const v226ArchiveNoteBase=archiveCurrentNote;
-archiveCurrentNote=async function(...args){const id=state.editor?.id;await v226ArchiveNoteBase(...args);const row=state.notes.find(item=>item.id===id);if(row?.is_archived&&!row.deleted_at)await v226LogChartStatus('note',[id],'archive');};
+archiveCurrentNote=async function(...args){const id=state.editor?.id;const previous=state.editor?.deleted_at?'trash':state.editor?.is_archived?'archive':'active';await v226ArchiveNoteBase(...args);const row=state.notes.find(item=>item.id===id);if(row?.is_archived&&!row.deleted_at)await v226LogChartStatus('note',[id],'archive',previous);};
 const v226UnarchiveNoteBase=unarchiveCurrentNote;
-unarchiveCurrentNote=async function(...args){const id=state.editor?.id;await v226UnarchiveNoteBase(...args);const row=state.notes.find(item=>item.id===id);if(row&&!row.is_archived&&!row.deleted_at)await v226LogChartStatus('note',[id],'active');};
+unarchiveCurrentNote=async function(...args){const id=state.editor?.id;await v226UnarchiveNoteBase(...args);const row=state.notes.find(item=>item.id===id);if(row&&!row.is_archived&&!row.deleted_at)await v226LogChartStatus('note',[id],'active','archive');};
 const v226TrashNoteBase=trashCurrentNote;
-trashCurrentNote=async function(...args){const id=state.editor?.id,wasTrash=Boolean(state.editor?.deleted_at);await v226TrashNoteBase(...args);const row=state.notes.find(item=>item.id===id);if(!wasTrash&&row?.deleted_at)await v226LogChartStatus('note',[id],'trash');};
+trashCurrentNote=async function(...args){const id=state.editor?.id,previous=state.editor?.deleted_at?'trash':state.editor?.is_archived?'archive':'active';await v226TrashNoteBase(...args);const row=state.notes.find(item=>item.id===id);if(row?.deleted_at)await v226LogChartStatus('note',[id],'trash',previous);else if(previous==='trash'&&!row)await v226LogChartPermanentDelete('note',[id]);};
 const v226RestoreNoteBase=restoreCurrentNote;
-restoreCurrentNote=async function(...args){const id=state.editor?.id;await v226RestoreNoteBase(...args);const row=state.notes.find(item=>item.id===id);if(row&&!row.deleted_at&&!row.is_archived)await v226LogChartStatus('note',[id],'active');};
+restoreCurrentNote=async function(...args){const id=state.editor?.id;const previous=state.editor?.deleted_at?'trash':state.editor?.is_archived?'archive':'active';await v226RestoreNoteBase(...args);const row=state.notes.find(item=>item.id===id);if(row&&!row.deleted_at&&!row.is_archived&&['trash','archive'].includes(previous))await v226LogChartStatus('note',[id],'active',previous);};
 const v226ArchiveMediaBase=archiveMedia;
-archiveMedia=async function(id,...args){await v226ArchiveMediaBase(id,...args);const row=state.allMedia?.find(item=>item.id===id);if(row?.is_archived&&!row.deleted_at)await v226LogChartStatus('media',[id],'archive');};
+archiveMedia=async function(id,...args){const before=state.allMedia?.find(item=>item.id===id);const previous=before?.deleted_at?'trash':before?.is_archived?'archive':'active';await v226ArchiveMediaBase(id,...args);const row=state.allMedia?.find(item=>item.id===id);if(row?.is_archived&&!row.deleted_at)await v226LogChartStatus('media',[id],'archive',previous);};
 const v226TrashMediaBase=trashMedia;
-trashMedia=async function(id,...args){await v226TrashMediaBase(id,...args);const row=state.allMedia?.find(item=>item.id===id);if(row?.deleted_at)await v226LogChartStatus('media',[id],'trash');};
+trashMedia=async function(id,...args){const before=state.allMedia?.find(item=>item.id===id);const previous=before?.deleted_at?'trash':before?.is_archived?'archive':'active';await v226TrashMediaBase(id,...args);const row=state.allMedia?.find(item=>item.id===id);if(row?.deleted_at)await v226LogChartStatus('media',[id],'trash',previous);};
 const v226RestoreMediaBase=restoreMedia;
-restoreMedia=async function(id,...args){await v226RestoreMediaBase(id,...args);const row=state.allMedia?.find(item=>item.id===id);if(row&&!row.deleted_at&&!row.is_archived)await v226LogChartStatus('media',[id],'active');};
+restoreMedia=async function(id,...args){const before=state.allMedia?.find(item=>item.id===id);const previous=before?.deleted_at?'trash':before?.is_archived?'archive':'active';await v226RestoreMediaBase(id,...args);const row=state.allMedia?.find(item=>item.id===id);if(row&&!row.deleted_at&&!row.is_archived&&['trash','archive'].includes(previous))await v226LogChartStatus('media',[id],'active',previous);};
 const v226UpdateAlbumStateBase=updateAlbumState;
-updateAlbumState=async function(id,changes,message){const mediaIds=(state.allMedia||[]).filter(item=>item.album_id===id).map(item=>item.id);await v226UpdateAlbumStateBase(id,changes,message);let status=null;if(changes?.deleted_at)status='trash';else if(changes?.deleted_at===null)status='active';else if(changes?.is_archived===true)status='archive';else if(changes?.is_archived===false)status='active';if(status)await v226LogChartStatus('media',mediaIds,status);};
+updateAlbumState=async function(id,changes,message){const before=(state.allMedia||[]).filter(item=>item.album_id===id).map(item=>({id:item.id,previous:item.deleted_at?'trash':item.is_archived?'archive':'active'}));await v226UpdateAlbumStateBase(id,changes,message);let status=null;if(changes?.deleted_at)status='trash';else if(changes?.deleted_at===null)status='active';else if(changes?.is_archived===true)status='archive';else if(changes?.is_archived===false)status='active';if(status){for(const previous of ['active','archive','trash']){const ids=before.filter(row=>row.previous===previous).map(row=>row.id);if(ids.length)await v226LogChartStatus('media',ids,status,previous);}}};
 const v226ArchiveDayBase=archiveDay;
 archiveDay=async function(dayKey,...args){const ids=(state.allMedia||[]).filter(item=>item.day_key===dayKey&&!item.deleted_at&&(!state.currentAlbum?.id||item.album_id===state.currentAlbum.id)&&(!state.dayPinnedOnly||item.is_pinned)).map(item=>item.id);await v226ArchiveDayBase(dayKey,...args);const changed=(state.allMedia||[]).filter(item=>ids.includes(item.id)&&item.is_archived&&!item.deleted_at).map(item=>item.id);await v226LogChartStatus('media',changed,'archive');};
 const v226TrashDayBase=trashDay;
@@ -6957,17 +7104,17 @@ trashDay=async function(dayKey,...args){const ids=(state.allMedia||[]).filter(it
 const v226BulkActionBase=applyBulkAction;
 applyBulkAction=async function(action,...args){
   const selected=[...(state.bulkSelection?.values?.()||[])];
-  const mediaIds=new Set(),noteIds=new Set();
+  const mediaIds=new Set(),noteIds=new Set(),previousByKind={note:new Map(),media:new Map()};
   for(const item of selected){
-    if(item.kind==='note')noteIds.add(item.id);
-    else if(item.kind==='media')mediaIds.add(item.id);
+    if(item.kind==='note'){noteIds.add(item.id);const row=state.notes.find(row=>row.id===item.id);previousByKind.note.set(item.id,row?.deleted_at?'trash':row?.is_archived?'archive':'active');}
+    else if(item.kind==='media'){mediaIds.add(item.id);const row=state.allMedia.find(row=>row.id===item.id);previousByKind.media.set(item.id,row?.deleted_at?'trash':row?.is_archived?'archive':'active');}
     else if(item.kind==='day')for(const row of state.allMedia||[])if(row.day_key===item.id&&!row.is_encrypted)mediaIds.add(row.id);
     else if(item.kind==='album')for(const row of state.allMedia||[])if(row.album_id===item.id&&!row.is_encrypted)mediaIds.add(row.id);
   }
   await v226BulkActionBase(action,...args);
   if(state.bulkMode===false && !state.bulkSelection?.size && ['archive','trash','restore'].includes(action)) {
     const status=action==='archive'?'archive':action==='trash'?'trash':'active';
-    await Promise.all([v226LogChartStatus('note',[...noteIds],status),v226LogChartStatus('media',[...mediaIds],status)]);
+    for(const kind of ['note','media']){const map=previousByKind[kind];for(const previous of ['active','archive','trash']){const ids=[...(kind==='note'?noteIds:mediaIds)].filter(id=>map.get(id)===previous);if(ids.length)await v226LogChartStatus(kind,ids,status,previous);}}
   }
 };
 const v226SearchBulkBase=v22SearchBulk;
@@ -7043,15 +7190,15 @@ deleteAllCloudData=async function(...args){
 /* Chart controls: all use the same Asia/Jakarta calendar range and do not touch local pending queues. */
 document.addEventListener('click',event=>{
   const period=event.target.closest('[data-v226-period]');
-  if(period){event.preventDefault();event.stopImmediatePropagation();const value=period.dataset.v226Period;if(V226_CHART_PERIODS.has(value)){state.v226ChartPeriod=value;localStorage.setItem('cloudin-chart-period-v226',value);v226RenderDashboardChart();}return;}
+  if(period){event.preventDefault();event.stopImmediatePropagation();const value=period.dataset.v226Period;if(V226_CHART_PERIODS.has(value)){state.v226ChartPeriod=value;localStorage.setItem('cloudin-chart-range-v300','manual');localStorage.setItem('cloudin-chart-period-v300',value);localStorage.setItem('cloudin-chart-anchor-v300',state.v226ChartAnchor);v226RenderDashboardChart();}return;}
   const group=event.target.closest('[data-v226-chart-group]');
   if(group){event.preventDefault();event.stopImmediatePropagation();v226SetChartMode(group.dataset.v226ChartGroup);return;}
   const shift=event.target.closest('[data-v226-chart-shift]');
-  if(shift){event.preventDefault();event.stopImmediatePropagation();state.v226ChartAnchor=v226ShiftDateKey(state.v226ChartAnchor,state.v226ChartPeriod,Number(shift.dataset.v226ChartShift)||0);v226RenderDashboardChart();return;}
+  if(shift){event.preventDefault();event.stopImmediatePropagation();state.v226ChartAnchor=v226ShiftDateKey(state.v226ChartAnchor,state.v226ChartPeriod,Number(shift.dataset.v226ChartShift)||0);localStorage.setItem('cloudin-chart-range-v300','manual');localStorage.setItem('cloudin-chart-anchor-v300',state.v226ChartAnchor);v226RenderDashboardChart();return;}
 },true);
 document.addEventListener('change',event=>{
   if(event.target?.id==='v226ChartMode'){v226SetChartMode(event.target.value);}
-  if(event.target?.id==='v226ChartDate' && /^\d{4}-\d{2}-\d{2}$/.test(event.target.value)){state.v226ChartAnchor=event.target.value;v226RenderDashboardChart();}
+  if(event.target?.id==='v226ChartDate' && /^\d{4}-\d{2}-\d{2}$/.test(event.target.value)){state.v226ChartAnchor=event.target.value;localStorage.setItem('cloudin-chart-range-v300','manual');localStorage.setItem('cloudin-chart-anchor-v300',state.v226ChartAnchor);v226RenderDashboardChart();}
 },true);
 document.addEventListener('keydown',event=>{
   const group=event.target.closest?.('[data-v226-chart-group]');
@@ -7060,7 +7207,7 @@ document.addEventListener('keydown',event=>{
 
 /* Refresh when modules are reloaded on Dashboard, and after a browser reconnect. */
 for(const [name,base] of [['loadNotes',loadNotes],['loadAllMedia',loadAllMedia],['refreshStorageStats',refreshStorageStats],['loadFinanceData',loadFinanceData]]) {
-  const wrapped=async function(...args){const result=await base(...args);v226ScheduleChartRefresh();return result;};
+  const wrapped=async function(...args){const result=await base(...args);if(name==='refreshStorageStats')void v226RecordStorageSnapshot();v226ScheduleChartRefresh();return result;};
   if(name==='loadNotes')loadNotes=wrapped;
   else if(name==='loadAllMedia')loadAllMedia=wrapped;
   else if(name==='refreshStorageStats')refreshStorageStats=wrapped;
@@ -7069,7 +7216,7 @@ for(const [name,base] of [['loadNotes',loadNotes],['loadAllMedia',loadAllMedia],
 window.addEventListener('offline',()=>{if(!state.user)return;state.v226ChartData=v226ReadChartCache(state.user.id);state.v226ChartOffline=true;state.v226ChartConnectionIssue=false;if(state.activeView==='dashboard')v226RenderDashboardChart();});
 window.addEventListener('online',()=>{if(state.user){state.v226ChartConnectionIssue=false;window.setTimeout(()=>void v226LoadChartData(),1200);}});
 
-/* ============================== CLOUD-IN v2.2.10 ==============================
+/* ============================== CLOUD-IN v3.0.0 ==============================
    The workspace shell and selected route must render immediately. Cloud hydration
    runs as bounded background work so one slow Supabase request cannot hold the app.
 ============================================================================= */
