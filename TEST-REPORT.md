@@ -1,36 +1,7 @@
-# Cloud-in v3.0.2 — Test Report
+# Cloud-in v2.2.10 — Test Report
 
-## Automated checks
+Release verification includes JavaScript syntax checks, 384+ automated source/runtime assertions, package/asset/Service Worker version alignment, backup compatibility, navigation/session behavior, Dashboard-first startup, bounded background hydration, per-source chart deadlines, AbortSignal propagation for paginated reads, chart request coalescing, analytics aggregation, cache compatibility, and ZIP integrity.
 
-- `npm run check:syntax` — passed for application code, analytics module, configuration, and API functions.
-- `npm run check` — passed **373 feature/source checks**, **57 analytics assertions**, and **53 startup assertions** (483 total assertions/checks).
-- Analytics suite executes the actual SVG renderer with synthetic data and verifies the five series and drill-down identities.
-- Startup suite executes the real startup helpers with delayed mock configuration, delayed Supabase SDK delivery, and delayed `getSession()`; it verifies that `boot()` returns immediately, login remains enabled, configuration/SDK requests overlap, and session restoration remains detached.
-- Startup suite checks that the initial HTML contains no full-screen splash node and no modulepreload of the full application bundle.
-- Service Worker install handler is executed in a VM and verifies that only core app assets are precached.
-- Helper deadline is separately tested with both resolved and permanently pending promises.
-- The supplied v2.2.7, v2.2.8, v2.2.10, and v3.0.0 ZIPs were compared around startup, authentication, workspace hydration, analytics module loading, and Service Worker cache behavior.
-- The final ZIP must pass integrity verification and a second test run after extraction.
+A Chromium browser smoke test used a simulated Supabase client in three modes: never-resolving requests, immediate request errors, and successful empty responses. The app shell and Dashboard appeared in about 0.4–0.6 seconds in that harness; the dashboard loading placeholder disappeared, and no uncaught browser page errors occurred. For stalled requests, the chart marked the six data sources as timed out after 12 seconds without blocking the Dashboard.
 
-## Findings from version comparison
-
-- v2.2.7 was the user's last reported normal baseline.
-- v2.2.8 introduced startup work that could be held by sequential awaited cloud reads before the workspace route appeared.
-- v2.2.10 detached parts of workspace hydration but still retained nested legacy startup/route wrappers.
-- v3.0.0 added a static chart-module dependency at the start of `app.js`; if that module failed to load, the complete app module could fail before boot/auth/navigation started.
-- v3.0.1 made the chart module optional but still left the login controls disabled while configuration and the Supabase SDK loaded; boot awaited those requests and persisted-session lookup before returning. This made the entry page feel blocked on slower networks even after the visual splash was dismissed.
-
-## v3.0.2 changes under test
-
-- Removed the blocking splash node from initial HTML.
-- Removed full-app modulepreload and made Google Fonts non-blocking.
-- Enabled login and forgot-password controls from initial HTML.
-- Made auth setup lazy/shared: it starts in the background, and an explicit login action can await the same promise if setup is still pending. The chart module is deferred until Dashboard is opened, and the assistant robot image is low-priority/lazy.
-- Made `boot()` return without awaiting config, SDK import, or session restoration.
-- Kept session restoration subscribed and bounded in the background.
-- Preserved the v3 dashboard, five-line event-count overview, analytics fallback, route recovery, and detached workspace hydration.
-- Kept Service Worker install limited to a compact core shell; robot/analytics assets are fetched and cached on demand.
-
-## Test boundary
-
-The startup runtime tests use Node VM mocks with deliberate network delays. They prove the boot function does not wait for delayed config/SDK/session operations; they are not a live test of the deployed Vercel domain, Supabase Auth/RLS/Storage, or a physical mobile PWA. Browser automation in this environment is blocked from opening the local test server, so no visual browser timing is claimed. The user should still verify first navigation and login after deployment.
+The browser test uses a simulated backend, not the owner's live Supabase project. It does not verify live RLS policies, real media access, Vercel environment variables, or a physical mobile PWA. Those production checks remain necessary after deployment.

@@ -1,19 +1,9 @@
-# Cloud-in v3.0.2
+# Cloud-in v2.2.10
 
-Cloud-in adalah aplikasi cloud pribadi dengan Catatan, Foto/Video, Private Vault, Backup & Restore, Penyimpanan, Keuangan, dan Dashboard aktivitas.
+Cloud-in is a private personal cloud PWA with notes, photos/videos, encrypted Private Vault, storage tools, backup/restore, finance, offline sync, and Dashboard analytics.
 
-## Upgrade v3.0.2
+## Upgrade v2.2.10
 
-Gunakan ZIP lengkap, ganti seluruh isi repository dengan folder `aura-cloud`, lalu push ke GitHub agar Vercel melakukan deployment. Jangan menggabungkan sebagian file karena versi ini memperbarui alur startup, Service Worker, dan modul analitik.
+This release fixes slow/stalled Dashboard startup by showing the signed-in workspace before non-critical cloud hydration finishes. Data modules continue loading in the background with individual deadlines. Chart data sources are isolated, time-bounded, and report pending/partial/failure states accurately.
 
-Petunjuk deploy dan pemeriksaan setelah deployment ada di `docs/UPGRADE-v3.0.2.md`.
-
-## Dashboard v3.0
-
-Ringkasan menampilkan lima garis hitungan: Media (foto/video/enkripsi), Catatan, Backup, Arsip/Sampah, dan Transaksi. Semua garis memakai bucket kalender serta skala logaritmik bersama; angka pada kartu dan tooltip tetap angka aktual. Sisa kapasitas penyimpanan ditampilkan sebagai persentase terpisah.
-
-## Startup v3.0.2
-
-Halaman login dirender langsung dari HTML dan tidak ditutupi splash screen. Inisialisasi konfigurasi Supabase dan library autentikasi berjalan di latar belakang; form login menunggu inisialisasi hanya setelah pengguna menekan Masuk. Pemulihan sesi juga berjalan di latar belakang. Modul grafik tetap opsional agar kegagalan aset analitik tidak menghentikan login atau navigasi.
-
-Tidak ada SQL migration atau environment variable baru untuk v3.0.2 apabila migrasi dasar Cloud-in v2.0 dan v2.2 sudah diterapkan.
+Replace repository files with this folder, push to GitHub, and redeploy on Vercel. See `docs/UPGRADE-v2.2.10.md` for post-deploy checks.

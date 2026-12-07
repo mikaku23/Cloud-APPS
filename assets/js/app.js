@@ -1,22 +1,3 @@
-// Dashboard analytics are an optional module. A chart asset/network failure must never
-// prevent the core application, authentication, or navigation code from executing.
-let V300_CHART_COLORS = Object.freeze({
-  media:'#55b8f2', notes:'#ad91fb', backup:'#f2b45d', lifecycle:'#55d6bb', finance:'#f18db7',
-  photo:'#55b8f2', video:'#ad91fb', encrypted:'#55d6bb', archive:'#f2b45d', restored:'#7da8f7',
-  trash:'#f18d9c', purged:'#e5a7ef', storage:'#55d6bb', income:'#55d6bb', expense:'#f18d9c', transfer:'#ad91fb'
-});
-let v300BuildChartData = null;
-let v300ApplySourceFallback = null;
-let v300AggregateEvents = null;
-let v300AggregateStorage = null;
-let v300BuildSeries = null;
-let v300NiceAxisMax = null;
-let v300SelectRepresentativeYear = null;
-let v300ProjectCount = null;
-let v300CountTicks = null;
-let v300ChartModuleReady = false;
-let v300ChartModuleError = null;
-let v300ChartModulePromise = null;
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 const state = {
@@ -54,45 +35,6 @@ const state = {
   storageAiTrashProcessing: false,
   storageAiTrashConfirmError: ""
 };
-
-
-// Chart helpers are loaded only after the authenticated user opens Dashboard.
-// This keeps analytics off the critical path for the initial URL and login screen.
-function v300LoadChartModule() {
-  if (v300ChartModulePromise) return v300ChartModulePromise;
-  v300ChartModulePromise = import('./dashboard-chart-v300.js?v=3.0.2').then(module => {
-    V300_CHART_COLORS = module.V300_CHART_COLORS;
-    v300BuildChartData = module.v300BuildChartData;
-    v300ApplySourceFallback = module.v300ApplySourceFallback;
-    v300AggregateEvents = module.v300AggregateEvents;
-    v300AggregateStorage = module.v300AggregateStorage;
-    v300BuildSeries = module.v300BuildSeries;
-    v300NiceAxisMax = module.v300NiceAxisMax;
-    v300SelectRepresentativeYear = module.v300SelectRepresentativeYear;
-    v300ProjectCount = module.v300ProjectCount;
-    v300CountTicks = module.v300CountTicks;
-    v300ChartModuleReady = true;
-    v300ChartModuleError = null;
-    state.v300ChartModuleStatus = 'ready';
-    if (state.activeView === 'dashboard') {
-      try { if (typeof v226RenderDashboardChart === 'function') v226RenderDashboardChart(); }
-      catch (error) { console.error('Cloud-in chart renderer:', error); }
-      if (state.user && navigator.onLine && typeof v226LoadChartData === 'function') {
-        void v226LoadChartData().catch(error => console.warn('Dashboard chart refresh:', error));
-      }
-    }
-    return module;
-  }).catch(error => {
-    v300ChartModuleReady = false;
-    v300ChartModuleError = error;
-    state.v300ChartModuleStatus = 'unavailable';
-    state.v300ChartModuleError = String(error?.message || error || 'Modul grafik tidak dapat dimuat');
-    console.error('Cloud-in analytics module unavailable; core app remains available:', error);
-    try { if (typeof v226RenderDashboardChart === 'function') v226RenderDashboardChart(); } catch {}
-    return null;
-  });
-  return v300ChartModulePromise;
-}
 
 const viewTitles = {
   dashboard: ["Dashboard", "YOUR PERSONAL SPACE", "Dashboard", "Semua yang penting dalam satu tempat."],
@@ -225,7 +167,57 @@ function emptyState(icon, title, description, action = "") {
   return `<div class="empty-state"><div class="empty-illustration">${icon}</div><h3>${escapeHTML(title)}</h3><p>${escapeHTML(description)}</p>${action}</div>`;
 }
 
-let boot;
+async function boot() {
+  setTheme(localStorage.getItem("aura-theme") || "light");
+  bindPWA();
+  setConnection(navigator.onLine);
+  window.addEventListener("online", () => setConnection(true));
+  window.addEventListener("offline", () => setConnection(false));
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("/sw.js").catch(() => {});
+  }
+  let config;
+  try { config = await window.CLOUDIN_CONFIG.load(); }
+  catch (error) {
+    console.error("Cloud-in config:", error);
+    setLoginMessage("Konfigurasi cloud tidak dapat dimuat. Periksa koneksi dan environment variables Supabase.");
+    $("#loginButton").disabled = true;
+    hideSplash();
+    return;
+  }
+  if (!config.url || !config.anonKey) {
+    setLoginMessage("Konfigurasi Supabase belum tersedia. Ikuti langkah setup di README terlebih dahulu.");
+    $("#loginButton").disabled = true;
+    return;
+  }
+  let createClient;
+  try {
+    ({ createClient } = await import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm"));
+  } catch (error) {
+    console.error("Supabase client library failed to load:", error);
+    setLoginMessage("Library autentikasi tidak dapat dimuat. Periksa koneksi internet lalu muat ulang halaman.");
+    $("#loginButton").disabled = true;
+    return;
+  }
+  state.supabase = createClient(config.url, config.anonKey, {
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
+  });
+  const { data, error } = await state.supabase.auth.getSession();
+  if (error) console.warn("Session check:", error.message);
+  if (data?.session?.user) await enterWorkspace(data.session.user);
+  state.supabase.auth.onAuthStateChange((event, session) => {
+    if (event === "PASSWORD_RECOVERY") {
+      queueMicrotask(() => showPasswordRecovery());
+      return;
+    }
+    if (session?.user && !state.user && $("#appShell").classList.contains("is-hidden")) {
+      queueMicrotask(() => enterWorkspace(session.user));
+    } else if (!session && state.user) {
+      state.user = null;
+      showLogin();
+    }
+  });
+}
 
 function showLogin() {
   $("#appShell").classList.add("is-hidden");
@@ -252,24 +244,20 @@ async function login(event) {
   const email = $("#loginEmail").value.trim();
   const password = $("#loginPassword").value;
   const button = $("#loginButton");
-  const label = button?.querySelector("span:first-child");
-  if (!email || !password) return setLoginMessage("Masukkan email dan password terlebih dahulu.");
-  if (button) button.disabled = true;
-  if (label) label.textContent = state.supabase ? "Memeriksa akun..." : "Menyiapkan koneksi...";
-  setLoginMessage(state.supabase ? "Memeriksa akun Admin..." : "Menghubungkan ke layanan autentikasi...", "success");
+  if (!state.supabase) return setLoginMessage("Supabase belum dikonfigurasi.");
+  button.disabled = true;
+  button.querySelector("span:first-child").textContent = "Memeriksa akun...";
+  setLoginMessage("");
   try {
-    if (!state.supabase) await v302EnsureAuthClient();
-    if (!state.supabase) throw new Error("Koneksi autentikasi belum tersedia. Periksa koneksi internet lalu coba kembali.");
-    if (label) label.textContent = "Memeriksa akun...";
     const { data, error } = await state.supabase.auth.signInWithPassword({ email, password });
     if (error) throw error;
     if (!data.user) throw new Error("Akun tidak ditemukan.");
-    if (state.user?.id !== data.user.id) await enterWorkspace(data.user);
+    await enterWorkspace(data.user);
   } catch (error) {
     setLoginMessage(error.message || "Login gagal. Periksa email dan password.");
   } finally {
-    if (button) button.disabled = false;
-    if (label) label.textContent = "Masuk ke Cloud-in";
+    button.disabled = false;
+    button.querySelector("span:first-child").textContent = "Masuk ke Cloud-in";
   }
 }
 async function logout() {
@@ -283,19 +271,9 @@ async function logout() {
 async function forgotPassword() {
   const email = $("#loginEmail").value.trim();
   if (!email) return setLoginMessage("Masukkan email Admin terlebih dahulu.");
-  const button = $("#forgotPasswordButton");
-  if (button) button.disabled = true;
-  try {
-    if (!state.supabase) await v302EnsureAuthClient();
-    if (!state.supabase) throw new Error("Koneksi autentikasi belum tersedia. Coba kembali setelah koneksi siap.");
-    const { error } = await state.supabase.auth.resetPasswordForEmail(email, { redirectTo: `${location.origin}/` });
-    if (error) throw error;
-    setLoginMessage("Tautan reset password telah dikirim jika email tersebut terdaftar.", "success");
-  } catch (error) {
-    setLoginMessage(error.message || "Permintaan reset password gagal.");
-  } finally {
-    if (button) button.disabled = false;
-  }
+  const { error } = await state.supabase.auth.resetPasswordForEmail(email, { redirectTo: `${location.origin}/` });
+  if (error) return setLoginMessage(error.message);
+  setLoginMessage("Tautan reset password telah dikirim jika email tersebut terdaftar.", "success");
 }
 
 async function showPasswordRecovery() {
@@ -398,7 +376,6 @@ async function createNote() {
   const { data, error } = await state.supabase.from("notes").insert({ owner_id: state.user.id, title: "", body_html: "", is_draft: true }).select().single();
   if (error) return toast(`Catatan baru gagal dibuat: ${error.message}`, "error");
   state.notes.unshift(data);
-  await v300LogCreatedItems([{ type: "note", id: data.id, kind: "note", occurredAt: data.created_at }]).catch(error => console.warn("Dashboard note event:", error));
   await openEditor(data.id);
 }
 async function openEditor(id) {
@@ -1236,102 +1213,6 @@ setTheme = function(theme) {
 }
 toggleTheme = function() { setTheme(state.localTheme === "dark" ? "light" : "dark"); }
 
-let v302AuthInitialization = null;
-let v302AuthStateBound = false;
-
-function v302SetLoginAvailability(available, message = '') {
-  const loginButton = $("#loginButton");
-  const forgotButton = $("#forgotPasswordButton");
-  if (loginButton) {
-    loginButton.disabled = false;
-    const label = loginButton.querySelector("span:first-child");
-    if (label) label.textContent = "Masuk ke Cloud-in";
-  }
-  if (forgotButton) forgotButton.disabled = false;
-  if (message) setLoginMessage(message, available ? "success" : "error");
-}
-
-async function v302CreateAuthClient() {
-  // Configuration and SDK are requested concurrently; the public screen never awaits them.
-  const configTask = v302WithDeadline(
-    Promise.resolve().then(() => window.CLOUDIN_CONFIG.load()).then(config => {
-      if (!config?.url || !config?.anonKey) {
-        throw new Error("Konfigurasi Supabase belum tersedia. Periksa SUPABASE_URL dan SUPABASE_PUBLISHABLE_KEY di Vercel.");
-      }
-      return config;
-    }),
-    8000,
-    "Pemuatan konfigurasi cloud"
-  );
-  const sdkTask = v302WithDeadline(
-    import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm"),
-    10000,
-    "Pemuatan library autentikasi"
-  );
-  const [config, sdk] = await Promise.all([configTask, sdkTask]);
-  if (typeof sdk?.createClient !== "function") {
-    throw new Error("Library autentikasi belum dapat dimuat. Periksa koneksi internet lalu coba kembali.");
-  }
-
-  const client = sdk.createClient(config.url, config.anonKey, {
-    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
-  });
-  state.supabase = client;
-
-  // Subscribe before reading the persisted session so the two paths cannot miss a login.
-  if (!v302AuthStateBound) {
-    v302AuthStateBound = true;
-    let sessionEntryStarted = false;
-    const enterDetectedSession = user => {
-      if (!user?.id || sessionEntryStarted || state.user?.id === user.id) return;
-      sessionEntryStarted = true;
-      queueMicrotask(() => {
-        void enterWorkspace(user).catch(error => v302RecoverWorkspaceStartup(user, error));
-      });
-    };
-    try {
-      client.auth.onAuthStateChange((event, session) => {
-        if (event === "PASSWORD_RECOVERY") { queueMicrotask(() => showPasswordRecovery()); return; }
-        if (session?.user && !state.user && $("#appShell")?.classList.contains("is-hidden")) enterDetectedSession(session.user);
-        else if (!session && state.user) {
-          state.user = null; state.privateKey = null; state.privateUnlocked = false;
-          showLogin();
-        }
-      });
-    } catch (error) {
-      v302AuthStateBound = false;
-      console.warn("Cloud-in auth-state listener:", error);
-    }
-
-    // Session restoration is deliberately detached. It can never hold up login rendering.
-    void v302WithDeadline(client.auth.getSession(), 3500, "Pemeriksaan sesi akun")
-      .then(result => {
-        const user = result?.data?.session?.user;
-        if (result?.error) console.warn("Session check:", result.error.message);
-        if (user && state.user?.id !== user.id) enterDetectedSession(user);
-      })
-      .catch(error => {
-        console.warn("Cloud-in session restoration continues in background:", error);
-        if (!state.user) setLoginMessage("Silakan masuk. Pemulihan sesi sebelumnya belum selesai.", "success");
-      });
-  }
-
-  v302SetLoginAvailability(true, "Koneksi siap. Silakan masuk ke Cloud-in.");
-  return client;
-}
-
-function v302EnsureAuthClient() {
-  if (state.supabase) return Promise.resolve(state.supabase);
-  if (!v302AuthInitialization) {
-    v302AuthInitialization = v302CreateAuthClient().catch(error => {
-      v302AuthInitialization = null;
-      v302SetLoginAvailability(false, error?.message || "Koneksi autentikasi belum tersedia.");
-      throw error;
-    });
-  }
-  return v302AuthInitialization;
-}
-
 boot = async function() {
   hydrateIcons();
   setTheme(localStorage.getItem("cloudin-theme") || localStorage.getItem("aura-theme") || "light");
@@ -1339,27 +1220,46 @@ boot = async function() {
   setConnection(navigator.onLine);
   window.addEventListener("online", () => setConnection(true));
   window.addEventListener("offline", () => setConnection(false));
-
-  // No splash screen and no auth/network dependency are required to display this page.
-  v302SetLoginAvailability(true, "Halaman siap. Koneksi cloud disiapkan di latar belakang.");
-
-  // Service Worker installation/update runs independently from the visible application.
-  if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" })
-      .then(registration => registration.update().catch(() => {}))
-      .catch(error => console.warn("Cloud-in Service Worker update:", error));
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+  let config;
+  try { config = await window.CLOUDIN_CONFIG.load(); }
+  catch (error) {
+    console.error("Cloud-in config:", error);
+    setLoginMessage("Konfigurasi cloud tidak dapat dimuat. Periksa koneksi dan environment variables Supabase.");
+    $("#loginButton").disabled = true;
+    hideSplash();
+    return;
   }
-
-  // Begin restoring a saved session and preparing auth, but never await either here.
-  void v302EnsureAuthClient().catch(error => {
-    console.error("Cloud-in background auth preparation:", error);
+  if (!config.url || !config.anonKey) {
+    setLoginMessage("Konfigurasi Supabase belum tersedia. Ikuti langkah setup di README terlebih dahulu.");
+    $("#loginButton").disabled = true;
+    hideSplash();
+    return;
+  }
+  try {
+    const { createClient } = await import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm");
+    state.supabase = createClient(config.url, config.anonKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
+  } catch (error) {
+    console.error(error);
+    setLoginMessage("Library autentikasi tidak dapat dimuat. Periksa koneksi internet lalu muat ulang.");
+    $("#loginButton").disabled = true;
+    hideSplash();
+    return;
+  }
+  const { data, error } = await state.supabase.auth.getSession();
+  if (error) console.warn("Session check:", error.message);
+  if (data?.session?.user) await enterWorkspace(data.session.user);
+  state.supabase.auth.onAuthStateChange((event, session) => {
+    if (event === "PASSWORD_RECOVERY") { queueMicrotask(() => showPasswordRecovery()); return; }
+    if (session?.user && !state.user && $("#appShell").classList.contains("is-hidden")) queueMicrotask(() => enterWorkspace(session.user));
+    else if (!session && state.user) { state.user = null; state.privateKey = null; state.privateUnlocked = false; showLogin(); }
   });
-  return true;
-};
+  hideSplash();
+}
 function hideSplash() {
-  // Kept for older recovery wrappers; v3.0.2 no longer renders a blocking splash overlay.
   const splash = $("#appSplash");
-  if (splash) splash.remove();
+  if (!splash) return;
+  window.setTimeout(() => { splash.classList.add("is-gone"); window.setTimeout(() => splash.remove(), 520); }, 420);
 }
 
 enterWorkspace = async function(user) {
@@ -1609,7 +1509,7 @@ function v223BackupFileName(version, createdAt, objectType = 'object') {
   const date = Number.isNaN(parsed.getTime()) ? new Date() : parsed;
   const pad = (value) => String(value).padStart(2, '0');
   const stamp = `${date.getFullYear()}-${pad(date.getMonth()+1)}-${pad(date.getDate())}_${pad(date.getHours())}-${pad(date.getMinutes())}-${pad(date.getSeconds())}`;
-  const safeVersion = String(version || '3.0.2').replace(/[^0-9A-Za-z.-]/g, '-') || '3.0.2';
+  const safeVersion = String(version || '2.2.10').replace(/[^0-9A-Za-z.-]/g, '-') || '2.2.10';
   const safeType = String(objectType || 'object').replace(/[^0-9A-Za-z_-]/g, '-') || 'object';
   return `backup-cloud-in-v${safeVersion}-${stamp}-${safeType}.zip`;
 }
@@ -3165,7 +3065,6 @@ async function uploadPhotosV16(files, options = {}) {
   }
   state.uploadBusy = true;
   let uploaded = 0, failed = 0;
-  const chartCreatedItems = [];
   const queue = [...selected];
   setProgressDialog(privateMode ? "Mengenkripsi media pribadi" : "Mengunggah media", `Menyiapkan ${selected.length} file...`, privateMode ? "File dan metadata akan dienkripsi sebelum disimpan." : "File masuk ke album Foto atau Video tanpa enkripsi Vault.");
   try {
@@ -3193,20 +3092,16 @@ async function uploadPhotosV16(files, options = {}) {
       });
       if (uploadError) { failed += 1; console.error(uploadError); continue; }
       const row = {
-        id:objectId,owner_id:state.user.id,album_id:album?.id || null,object_path:path,bucket_id:"cloud-media",
+        owner_id:state.user.id,album_id:album?.id || null,object_path:path,bucket_id:"cloud-media",
         file_name:privateMode?"File pribadi":file.name,mime_type:privateMode?"application/octet-stream":file.type,
         private_metadata:metadata,media_type:mediaType,size_bytes:file.size,taken_at:storedAt.toISOString(),
         day_key:dayKey,is_encrypted:privateMode
       };
       const {error:rowError} = await state.supabase.from("photos").insert(row);
       if (rowError) { await state.supabase.storage.from("cloud-media").remove([path]); failed += 1; console.error(rowError); }
-      else {
-        uploaded += 1;
-        chartCreatedItems.push({ type: "media", id: objectId, kind: privateMode ? "encrypted" : mediaType === "video" ? "video" : "photo", occurredAt: new Date().toISOString() });
-      }
+      else uploaded += 1;
       updateProgressDialog(5 + Math.round(((uploaded + failed) / selected.length) * 90), privateMode?"Mengenkripsi media pribadi":"Mengunggah media", `${uploaded + failed} dari ${selected.length} file diproses · ${uploaded} berhasil.`);
     }
-    if (chartCreatedItems.length) await v300LogCreatedItems(chartCreatedItems).catch(error => console.warn("Dashboard media event:", error));
     await Promise.all([loadAllMedia(),loadAlbums()]);
     await loadPhotoDays();
     updateProgressDialog(100,failed?"Unggah selesai dengan catatan":"Unggah berhasil",`${uploaded} berhasil${failed?` · ${failed} gagal`:""}.`,!failed,Boolean(failed));
@@ -3819,6 +3714,7 @@ const renderGalleryFinalBase = renderGallery;
 renderGallery = function() { renderGalleryFinalBase(); if(state.activeView==="gallery"){decorateBulkCards($("#galleryContainer"));addGalleryAlbumBackControl();} updateEntityBulkBar(); updateTopbarControls(); };
 
 
+boot();
 
 
 /* ------------------------------ Finance + Cloud-in AI ------------------------------ */
@@ -4881,8 +4777,6 @@ switchView = function(view, load = true) {
     $$(".dock-btn[data-menu='menu']").forEach((button) => button.classList.remove("is-active"));
     $("#breadcrumbTitle").textContent = "Dashboard";
     renderDashboardV190();
-    // Analytics is intentionally deferred until this route is actually requested.
-    void v300LoadChartModule();
   } else if (isFinance) {
     if (enteringFinance) {
       state.financePage = "dashboard";
@@ -5874,7 +5768,7 @@ async function v22CollectBackupData(){
     noteQueue:offlineNoteQueue.filter(x=>x.note?.owner_id===state.user.id),
     conflicts:offlineConflicts.filter(x=>x.note?.owner_id===state.user.id)
   };
-  return {format:'cloudin-backup',version:3,formatVersion:3,schemaVersion:22,backupId:crypto.randomUUID(),createdAt:v20NowIso(),ownerId:state.user.id,appVersion:'3.0.2',tables,localOffline};
+  return {format:'cloudin-backup',version:3,formatVersion:3,schemaVersion:22,backupId:crypto.randomUUID(),createdAt:v20NowIso(),ownerId:state.user.id,appVersion:'2.2.10',tables,localOffline};
 }
 async function v22BuildBackupZip(onProgress=()=>{}){
   if(!navigator.onLine)throw new Error('Backup lengkap memerlukan koneksi internet. Hubungkan perangkat terlebih dahulu.');
@@ -5907,7 +5801,7 @@ async function v22BuildBackupZip(onProgress=()=>{}){
     }else manifest.push({bucket:item.bucket,path:item.path,kind:item.kind,missing:true,error:String(lastError?.message||'Objek tidak ditemukan pada bucket media yang didukung.')});
     done++;onProgress(items.length?done/items.length:1,done,items.length);
   }
-  const preferences={theme:localStorage.getItem('cloudin-theme'),language:localStorage.getItem('cloudin-language'),deviceMode:localStorage.getItem('cloudin-device'),dashboardWidgets:localStorage.getItem('cloudin-dashboard-widgets'),lastBackupVersion:'3.0.2'};
+  const preferences={theme:localStorage.getItem('cloudin-theme'),language:localStorage.getItem('cloudin-language'),deviceMode:localStorage.getItem('cloudin-device'),dashboardWidgets:localStorage.getItem('cloudin-dashboard-widgets'),lastBackupVersion:'2.2.10'};
   data.manifestVersion=1;data.objectManifestPath='objects-manifest.json';data.preferencesPath='preferences.json';
   zip.file('preferences.json',JSON.stringify(preferences,null,2));
   zip.file('objects-manifest.json',JSON.stringify(manifest,null,2));
@@ -5920,7 +5814,7 @@ async function v22BuildBackupZip(onProgress=()=>{}){
 }
 async function v22ExportBackup(){
   if(state.v20BackupBusy)return;state.v20BackupBusy=true;
-  try{setProgressDialog('Menyiapkan backup v3.0.2','Mengumpulkan data dan file cloud...','Media dan Private Vault disalin apa adanya; isi Vault tidak didekripsi.');const result=await v22BuildBackupZip((p,d,t)=>updateProgressDialog(Math.round(p*100),'Membuat backup lengkap',`${d}/${t} objek diproses.`,false));triggerDownload(result.blob,v223BackupFileName(result.data.appVersion,result.data.createdAt,'object'));localStorage.setItem('cloudin-last-backup-version',result.data.appVersion);updateProgressDialog(100,'Backup berhasil dibuat',`${Object.values(result.data.tables).reduce((n,a)=>n+(a?.length||0),0)} record · ${result.manifest.filter(x=>!x.missing).length} objek tersalin · ${result.manifest.filter(x=>x.missing).length} objek tidak tersedia.`,true);await v20LogActivity('backup.export','backup',result.data.backupId,'Backup ZIP v3.0.2 diekspor',{bytes:result.blob.size,appVersion:result.data.appVersion});}
+  try{setProgressDialog('Menyiapkan backup v2.2.10','Mengumpulkan data dan file cloud...','Media dan Private Vault disalin apa adanya; isi Vault tidak didekripsi.');const result=await v22BuildBackupZip((p,d,t)=>updateProgressDialog(Math.round(p*100),'Membuat backup lengkap',`${d}/${t} objek diproses.`,false));triggerDownload(result.blob,v223BackupFileName(result.data.appVersion,result.data.createdAt,'object'));localStorage.setItem('cloudin-last-backup-version',result.data.appVersion);updateProgressDialog(100,'Backup berhasil dibuat',`${Object.values(result.data.tables).reduce((n,a)=>n+(a?.length||0),0)} record · ${result.manifest.filter(x=>!x.missing).length} objek tersalin · ${result.manifest.filter(x=>x.missing).length} objek tidak tersedia.`,true);await v20LogActivity('backup.export','backup',result.data.backupId,'Backup ZIP v2.2.10 diekspor',{bytes:result.blob.size,appVersion:result.data.appVersion});}
   catch(error){updateProgressDialog(100,'Backup gagal',error.message||'Terjadi kesalahan.',false,true);}
   finally{state.v20BackupBusy=false;}
 }
@@ -5960,7 +5854,7 @@ async function v22UploadCloudBackup(){
     await v22TusUpload('cloud-backups',path,result.blob,p=>updateProgressDialog(55+Math.round(p*38),'Mengunggah backup cloud',`${Math.round(p*100)}% · ${humanSize(result.blob.size)}`,false));uploadedPath=path;
     const metadata={id:result.data.backupId,owner_id:state.user.id,object_path:path,size_bytes:result.blob.size,record_count:Object.values(result.data.tables).reduce((n,a)=>n+(a?.length||0),0),created_at:result.data.createdAt,app_version:result.data.appVersion,format_version:3,schema_version:22,object_count:result.manifest.filter(x=>!x.missing).length,missing_object_count:result.manifest.filter(x=>x.missing).length,status:result.manifest.some(x=>x.missing)?'partial':'ready',metadata:{createdAt:result.data.createdAt,format:'cloudin-backup'}};
     const {error:logError}=await state.supabase.from('cloudin_backups').insert(metadata);if(logError)throw new Error(`File sudah terunggah tetapi catatan backup gagal disimpan: ${logError.message}`);
-    localStorage.setItem('cloudin-last-backup-version',result.data.appVersion);updateProgressDialog(100,'Backup cloud berhasil',`${result.data.appVersion} · ${humanSize(result.blob.size)} · ${metadata.object_count} objek.`,true);await v20LogActivity('backup.cloud','backup',path,'Backup cloud v3.0.2 dibuat',{bytes:result.blob.size,appVersion:result.data.appVersion});return true;
+    localStorage.setItem('cloudin-last-backup-version',result.data.appVersion);updateProgressDialog(100,'Backup cloud berhasil',`${result.data.appVersion} · ${humanSize(result.blob.size)} · ${metadata.object_count} objek.`,true);await v20LogActivity('backup.cloud','backup',path,'Backup cloud v2.2.10 dibuat',{bytes:result.blob.size,appVersion:result.data.appVersion});return true;
   }catch(error){if(uploadedPath){try{await state.supabase.storage.from('cloud-backups').remove([uploadedPath]);}catch{}}updateProgressDialog(100,'Backup cloud gagal',error.message||'Periksa koneksi dan migrasi v2.2.',false,true);return false;}
   finally{state.v20BackupBusy=false;}
 }
@@ -6087,7 +5981,7 @@ async function v221ReloadBackupCenter(){let history=[];if(navigator.onLine){cons
 v20OpenBackupCenter=async function(){
   state.v221BackupSelectMode=false;state.v221BackupSelected=new Set();
   try{await v221ReloadBackupCenter();}catch(error){toast(`Riwayat Backup gagal dimuat: ${error.message}`,'error');state.v221CloudBackupRows=[];}
-  setModal(`<div class="modal-head"><div><span class="eyebrow">BACKUP & RESTORE CENTER</span><h2>Pusat Backup</h2><p>Backup hanya berjalan saat kamu memulai tindakan dari menu ini.</p></div><button class="modal-close" data-action="close-modal">×</button></div><div class="modal-body v20-backup-center"><div class="v20-backup-info"><b>Backup lengkap · Cloud-in 3.0.2</b><p>Catatan, lampiran, album, foto/video, ciphertext Private Vault, pengaturan Vault terenkripsi, keuangan, aktivitas, antrean offline, dan preferensi.</p><small>Restore menggunakan merge non-destruktif. Backup cloud tidak ikut terhapus saat Hapus Semua Data.</small></div><button class="primary-button liquid" data-action="v20-backup-export">${iconMarkup('download')} Unduh Backup ZIP</button><button class="secondary-button liquid" data-action="v20-backup-cloud">${iconMarkup('cloud')} Simpan Backup ke Cloud</button><label class="secondary-button liquid v20-file-label">${iconMarkup('upload')} Pulihkan dari ZIP<input id="v20RestoreInput" type="file" accept=".zip,application/zip" hidden></label><div class="v20-cloud-backups"><div class="v221-backup-head"><h3>Backup cloud terbaru</h3><button class="secondary-button liquid" data-action="v221-backup-toggle-select">${iconMarkup('checkSquare')} ${state.v221BackupSelectMode?'Selesai':'Pilih'}</button></div><div class="v221-backup-list">${v221RenderCloudBackupRows()}</div><div id="v221BackupSelection" class="v221-backup-selection ${state.v221BackupSelectMode?'':'is-hidden'}"></div></div><p class="settings-help">Backup cloud disimpan privat. Hapus backup hanya menghapus arsip yang dipilih, bukan data aplikasi aktif.</p></div>`,'v20-backup-modal');
+  setModal(`<div class="modal-head"><div><span class="eyebrow">BACKUP & RESTORE CENTER</span><h2>Pusat Backup</h2><p>Backup hanya berjalan saat kamu memulai tindakan dari menu ini.</p></div><button class="modal-close" data-action="close-modal">×</button></div><div class="modal-body v20-backup-center"><div class="v20-backup-info"><b>Backup lengkap · Cloud-in 2.2.10</b><p>Catatan, lampiran, album, foto/video, ciphertext Private Vault, pengaturan Vault terenkripsi, keuangan, aktivitas, antrean offline, dan preferensi.</p><small>Restore menggunakan merge non-destruktif. Backup cloud tidak ikut terhapus saat Hapus Semua Data.</small></div><button class="primary-button liquid" data-action="v20-backup-export">${iconMarkup('download')} Unduh Backup ZIP</button><button class="secondary-button liquid" data-action="v20-backup-cloud">${iconMarkup('cloud')} Simpan Backup ke Cloud</button><label class="secondary-button liquid v20-file-label">${iconMarkup('upload')} Pulihkan dari ZIP<input id="v20RestoreInput" type="file" accept=".zip,application/zip" hidden></label><div class="v20-cloud-backups"><div class="v221-backup-head"><h3>Backup cloud terbaru</h3><button class="secondary-button liquid" data-action="v221-backup-toggle-select">${iconMarkup('checkSquare')} ${state.v221BackupSelectMode?'Selesai':'Pilih'}</button></div><div class="v221-backup-list">${v221RenderCloudBackupRows()}</div><div id="v221BackupSelection" class="v221-backup-selection ${state.v221BackupSelectMode?'':'is-hidden'}"></div></div><p class="settings-help">Backup cloud disimpan privat. Hapus backup hanya menghapus arsip yang dipilih, bukan data aplikasi aktif.</p></div>`,'v20-backup-modal');
   $('#v20RestoreInput')?.addEventListener('change',event=>{const file=event.target.files?.[0];if(file)void v22RestoreBackupFile(file);});
 };
 function v221BackupSelectionRefresh(){const list=$('.v221-backup-list');if(list)list.innerHTML=v221RenderCloudBackupRows();const host=$('#v221BackupSelection');if(host){const count=state.v221BackupSelected.size;host.classList.toggle('is-hidden',!state.v221BackupSelectMode);host.innerHTML=state.v221BackupSelectMode?`<span><b>${count} backup dipilih</b><small>Pilih arsip yang ingin dihapus.</small></span><button class="secondary-button liquid" data-action="v221-backup-cancel-select">Batal</button><button class="danger-button liquid" data-action="v221-backup-delete-selected" ${count?'':'disabled'}>${iconMarkup('trash')} Hapus pilihan</button>`:'';hydrateIcons(host);}}
@@ -6340,7 +6234,7 @@ renderSettings=function(){
   const offline=document.createElement('section');offline.className='settings-card glass-panel';offline.id='v22OfflineCard';offline.innerHTML=`<div class="settings-card-title">${iconMarkup('wifi')}<div><strong>Mode Offline & Smart Sync</strong><small>Antrean lokal dan status sinkronisasi</small></div></div><div class="settings-row"><span>Koneksi</span><span class="connection-state ${navigator.onLine?'good':'warning'}">${navigator.onLine?'Online':'Offline'}</span></div><div class="settings-row"><span>Antrean tertunda</span><b id="v22OfflineQueueCount">Memeriksa...</b></div><p class="settings-help">Teks catatan, lampiran, upload foto/video baru, upload Private Vault yang dienkripsi sebelum disimpan lokal, dan transaksi umum dapat masuk antrean. Saat kembali online, antrean dikirim satu per satu. Pengeditan media cloud yang sudah ada, transaksi kompleks, dan operasi remote tetap memerlukan internet.</p><button class="secondary-button liquid" data-action="v20-sync-now" ${navigator.onLine?'':'disabled'}>Sinkronkan sekarang</button><button class="secondary-button liquid" data-action="v20-sync-conflicts">Tinjau konflik catatan</button>`;
   const devices=document.createElement('section');devices.className='settings-card glass-panel';devices.id='v22DevicesSettingsCard';devices.innerHTML=`<div class="settings-card-title">${iconMarkup('monitorSmartphone')}<div><strong>Perangkat & Aktivitas</strong><small>Riwayat browser, MFA, dan aktivitas akun</small></div></div><p class="settings-help">Daftar perangkat mencatat browser yang pernah login dan waktu terakhir terlihat; ini bukan daftar sesi aktif yang dapat dicabut satu per satu. MFA TOTP tersedia melalui Supabase Auth. Logout global dapat mengakhiri seluruh sesi. Passkey dan pencabutan sesi individual belum tersedia.</p><button class="secondary-button liquid" data-action="v20-security-open">Buka Security Center</button>`;
   const restored=localStorage.getItem('cloudin-last-restored-app-version')||'Belum ada';
-  const version=document.createElement('section');version.className='settings-card glass-panel';version.id='v22VersionCard';version.innerHTML=`<div class="settings-card-title">${iconMarkup('info')}<div><strong>Versi aplikasi</strong><small>Versi saat ini dan asal pemulihan terakhir</small></div></div><div class="settings-row"><span>Versi Cloud-in saat ini</span><b>3.0.2</b></div><div class="settings-row"><span>Versi backup terakhir dipulihkan</span><b>${escapeHTML(restored)}</b></div><div class="settings-row"><span>Backup terakhir dibuat</span><b>${escapeHTML(localStorage.getItem('cloudin-last-backup-version')||'Belum ada')}</b></div>`;
+  const version=document.createElement('section');version.className='settings-card glass-panel';version.id='v22VersionCard';version.innerHTML=`<div class="settings-card-title">${iconMarkup('info')}<div><strong>Versi aplikasi</strong><small>Versi saat ini dan asal pemulihan terakhir</small></div></div><div class="settings-row"><span>Versi Cloud-in saat ini</span><b>2.2.10</b></div><div class="settings-row"><span>Versi backup terakhir dipulihkan</span><b>${escapeHTML(restored)}</b></div><div class="settings-row"><span>Backup terakhir dibuat</span><b>${escapeHTML(localStorage.getItem('cloudin-last-backup-version')||'Belum ada')}</b></div>`;
   const help=document.createElement('section');help.className='settings-card glass-panel';help.id='v22HelpCard';help.innerHTML=`<div class="settings-card-title">${iconMarkup('bookOpen')}<div><strong>Petunjuk</strong><small>Pusat panduan seluruh fitur Cloud-in</small></div></div><p class="settings-help">Cari panduan berdasarkan menu dan fungsi. Pertanyaan bisa diteruskan ke Asisten AI dengan konteks aplikasi.</p><button class="secondary-button liquid" data-action="v22-help-open">Buka Petunjuk</button>`;
   grid.append(backup,history,offline,devices,version,help);
   if(account)grid.append(account);if(danger)grid.append(danger);
@@ -6664,7 +6558,7 @@ function v226ApplyChartSourceFallback(data,previous,failedSources){
   data.preservedSeries=preserved;
   return data;
 }
-v226LoadChartData = async function () {
+async function v226LoadChartData() {
   if(!state.user || !state.supabase) return;
   const ownerId=state.user.id;
   const sequence=++state.v226ChartFetchSeq;
@@ -6783,8 +6677,8 @@ function v226SetChartMode(value){
   if(card){card.dataset.chartMode=mode;}
   v226RenderDashboardChart();
   return mode;
-};
-v226RenderDashboardChart = function () {
+}
+function v226RenderDashboardChart() {
   const card=$('#v226DashboardAnalytics');
   if(!card)return;
   const data=state.v226ChartData;
@@ -7149,15 +7043,15 @@ deleteAllCloudData=async function(...args){
 /* Chart controls: all use the same Asia/Jakarta calendar range and do not touch local pending queues. */
 document.addEventListener('click',event=>{
   const period=event.target.closest('[data-v226-period]');
-  if(period){event.preventDefault();event.stopImmediatePropagation();const value=period.dataset.v226Period;if(V226_CHART_PERIODS.has(value)){state.v226ChartPeriod=value;localStorage.setItem('cloudin-chart-period-v300',value);if(state.user?.id)localStorage.setItem(`cloudin-chart-anchor-v300:${state.user.id}`,state.v226ChartAnchor);v226RenderDashboardChart();}return;}
+  if(period){event.preventDefault();event.stopImmediatePropagation();const value=period.dataset.v226Period;if(V226_CHART_PERIODS.has(value)){state.v226ChartPeriod=value;localStorage.setItem('cloudin-chart-period-v226',value);v226RenderDashboardChart();}return;}
   const group=event.target.closest('[data-v226-chart-group]');
   if(group){event.preventDefault();event.stopImmediatePropagation();v226SetChartMode(group.dataset.v226ChartGroup);return;}
   const shift=event.target.closest('[data-v226-chart-shift]');
-  if(shift){event.preventDefault();event.stopImmediatePropagation();state.v226ChartAnchor=v226ShiftDateKey(state.v226ChartAnchor,state.v226ChartPeriod,Number(shift.dataset.v226ChartShift)||0);if(state.user?.id)localStorage.setItem(`cloudin-chart-anchor-v300:${state.user.id}`,state.v226ChartAnchor);v226RenderDashboardChart();return;}
+  if(shift){event.preventDefault();event.stopImmediatePropagation();state.v226ChartAnchor=v226ShiftDateKey(state.v226ChartAnchor,state.v226ChartPeriod,Number(shift.dataset.v226ChartShift)||0);v226RenderDashboardChart();return;}
 },true);
 document.addEventListener('change',event=>{
   if(event.target?.id==='v226ChartMode'){v226SetChartMode(event.target.value);}
-  if(event.target?.id==='v226ChartDate' && /^\d{4}-\d{2}-\d{2}$/.test(event.target.value)){state.v226ChartAnchor=event.target.value;if(state.user?.id)localStorage.setItem(`cloudin-chart-anchor-v300:${state.user.id}`,state.v226ChartAnchor);v226RenderDashboardChart();}
+  if(event.target?.id==='v226ChartDate' && /^\d{4}-\d{2}-\d{2}$/.test(event.target.value)){state.v226ChartAnchor=event.target.value;v226RenderDashboardChart();}
 },true);
 document.addEventListener('keydown',event=>{
   const group=event.target.closest?.('[data-v226-chart-group]');
@@ -7355,750 +7249,3 @@ v226LoadChartData=function(...args){
   });
   return state.v229ChartLoadPromise;
 };
-
-/* ============================== CLOUD-IN v3.0.2 ==============================
-   Dashboard analytics model v3: five common-scale event-count trends. Storage
-   remaining is a separate percentage indicator; it is never added to counts.
-============================================================================= */
-const V300_CHART_CACHE_VERSION = 4;
-const V300_CHART_MODES = new Set(['overview','media','notes','storage','archive-trash','finance']);
-const V300_CHART_SOURCE_META = {
-  photos: { label: 'Foto & video' },
-  notes: { label: 'Catatan' },
-  backups: { label: 'Backup' },
-  transactions: { label: 'Keuangan' },
-  logs: { label: 'Riwayat aktivitas' }
-};
-const V300_LINE_MARKERS = ['circle','square','diamond','triangle','cross'];
-const V300_LINE_DASHES = ['', '7 4', '3 3', '10 4 2 4', '2 4'];
-
-Object.assign(state, {
-  v226ChartMode: 'overview',
-  v226ChartPeriod: localStorage.getItem('cloudin-chart-period-v300') || 'year',
-  v226ChartAnchor: dateKeyFromDate(new Date()),
-  v300ChartLoadPromise: null,
-  v300ChartSnapshotVersion: 3
-});
-if (!V226_CHART_PERIODS.has(state.v226ChartPeriod)) state.v226ChartPeriod = 'year';
-
-function v300ChartCacheKey(ownerId) { return `cloudin-dashboard-chart-v300:${ownerId}`; }
-v226ReadChartCache = function (ownerId) {
-  try {
-    const parsed = JSON.parse(localStorage.getItem(v300ChartCacheKey(ownerId)) || 'null');
-    return parsed?.schema === V300_CHART_CACHE_VERSION && parsed?.ownerId === ownerId && parsed?.events
-      ? parsed : null;
-  } catch { return null; }
-};
-function v300Number(value) {
-  return new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(Math.max(0, Number(value) || 0));
-}
-function v300EventSum(values) { return (values || []).reduce((total, value) => total + (Number(value) || 0), 0); }
-function v300SafeText(value) { return escapeHTML(String(value ?? '')); }
-function v300Mode(value) {
-  if (value === 'backup') return 'storage';
-  return V300_CHART_MODES.has(String(value || '')) ? String(value) : 'overview';
-}
-function v300GetStoragePercent(data, range) {
-  const values = v300AggregateStorage(data?.events?.storage || [], range.buckets, range.period);
-  for (let index = values.length - 1; index >= 0; index--) {
-    if (Number.isFinite(values[index])) return values[index];
-  }
-  // Only a cloud-confirmed snapshot belongs in historical charts. Never substitute
-  // the current local inventory: it may contain pending offline changes.
-  return null;
-}
-function v300StorageSubtitle(data, range) {
-  const snapshots = [...(data?.events?.storage || [])].sort((a, b) => a.key.localeCompare(b.key));
-  const finalBucket = range?.buckets?.at(-1);
-  const cutoff = !finalBucket ? '' : range.period === 'day' ? finalBucket.key : range.period === 'year' ? `${finalBucket.key}-99` : `${finalBucket.key}T23`;
-  const snapshot = snapshots.filter(item => !cutoff || item.key <= cutoff).at(-1);
-  if (!snapshot) return 'Belum ada snapshot persentase penyimpanan.';
-  const used = snapshot.usedBytes ? humanSize(snapshot.usedBytes) : '—';
-  const quota = snapshot.quotaBytes ? humanSize(snapshot.quotaBytes) : '—';
-  return `${used} digunakan dari ${quota} kapasitas aplikasi`;
-}
-function v300SummaryChip(label, value, detail = '') {
-  return `<div class="v226-chart-summary-chip v300-summary-chip"><small>${v300SafeText(label)}</small><b>${v300SafeText(value)}</b>${detail ? `<span>${v300SafeText(detail)}</span>` : ''}</div>`;
-}
-function v300StorageCardMarkup(percent, detail, values, buckets) {
-  const clean = Number.isFinite(percent) ? `${percent.toFixed(1).replace('.', ',')}%` : '—';
-  const points = (values || []).filter(value => Number.isFinite(value));
-  const min = points.length ? Math.min(...points) : 0;
-  const max = points.length ? Math.max(...points) : 100;
-  const span = Math.max(1, max - min);
-  const width = 240, height = 56, pad = 5;
-  const coords = (values || []).map((value, index) => {
-    if (!Number.isFinite(value)) return null;
-    const x = pad + (values.length <= 1 ? (width - pad * 2) / 2 : index / (values.length - 1) * (width - pad * 2));
-    const y = height - pad - ((value - min) / span) * (height - pad * 2);
-    return [x, y];
-  });
-  const path = coords.filter(Boolean).map((point, index) => `${index ? 'L' : 'M'} ${point[0].toFixed(1)} ${point[1].toFixed(1)}`).join(' ');
-  return `<button type="button" class="v300-storage-indicator" data-v226-chart-group="storage" aria-label="Buka detail persentase sisa penyimpanan dan backup">
-    <span class="v300-storage-indicator-copy"><small>SISA PENYIMPANAN</small><b>${v300SafeText(clean)}</b><em>${v300SafeText(detail || 'Berdasarkan kapasitas aplikasi')}</em></span>
-    <svg viewBox="0 0 ${width} ${height}" role="img" aria-label="Tren sisa penyimpanan"><path d="${path}" fill="none" stroke="${V300_CHART_COLORS.storage}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>${coords.filter(Boolean).slice(-1).map(([x,y]) => `<circle cx="${x}" cy="${y}" r="4" fill="${V300_CHART_COLORS.storage}"/>`).join('')}</svg>
-    <span class="v300-storage-indicator-action">Detail storage & backup <b>›</b></span>
-  </button>`;
-}
-function v300PlotAxisLabel(value, format) {
-  const number = Math.max(0, Number(value) || 0);
-  return format === 'percent' ? `${Math.round(number)}%` : v300Number(Math.round(number));
-}
-function v300Marker(shape, x, y, color, value, label) {
-  const zero = Number(value) === 0;
-  const fill = zero ? 'none' : color;
-  const stroke = color;
-  const common = `stroke="${stroke}" stroke-width="2" fill="${fill}" class="v300-chart-point"`;
-  const size = zero ? 5 : 3.8;
-  let element = '';
-  if (shape === 'square') element = `<rect x="${(x-size).toFixed(2)}" y="${(y-size).toFixed(2)}" width="${(size*2).toFixed(2)}" height="${(size*2).toFixed(2)}" rx="1" ${common}/>`;
-  else if (shape === 'diamond') element = `<polygon points="${x},${(y-size-1).toFixed(2)} ${(x+size+1).toFixed(2)},${y} ${x},${(y+size+1).toFixed(2)} ${(x-size-1).toFixed(2)},${y}" ${common}/>`;
-  else if (shape === 'triangle') element = `<polygon points="${x},${(y-size-1).toFixed(2)} ${(x+size+1).toFixed(2)},${(y+size).toFixed(2)} ${(x-size-1).toFixed(2)},${(y+size).toFixed(2)}" ${common}/>`;
-  else if (shape === 'cross') element = `<path d="M ${(x-size).toFixed(2)} ${(y-size).toFixed(2)} L ${(x+size).toFixed(2)} ${(y+size).toFixed(2)} M ${(x+size).toFixed(2)} ${(y-size).toFixed(2)} L ${(x-size).toFixed(2)} ${(y+size).toFixed(2)}" fill="none" stroke="${stroke}" stroke-width="2.7" stroke-linecap="round"/>`;
-  else element = `<circle cx="${x}" cy="${y}" r="${size}" ${common}/>`;
-  return `<g><title>${v300SafeText(label)}: ${v300SafeText(v300Number(value))}</title>${element}</g>`;
-}
-function v300RenderSvgPlot(series, buckets, format = 'count', drillable = false) {
-  const width = 1000, height = 320, left = 66, right = 22, top = 22, bottom = 52;
-  const plotWidth = width - left - right, plotHeight = height - top - bottom;
-  const allValues = series.flatMap(item => item.values.filter(value => Number.isFinite(value)).map(Number));
-  const maxValue = format === 'percent' ? 100 : Math.max(0, ...allValues);
-  const yMax = format === 'percent' ? 100 : v300NiceAxisMax(maxValue);
-  const x = index => left + (buckets.length <= 1 ? plotWidth / 2 : index / (buckets.length - 1) * plotWidth);
-  const y = value => {
-    const numeric = Math.max(0, Number(value) || 0);
-    const ratio = format === 'percent' ? numeric / yMax : v300ProjectCount(numeric, yMax);
-    return top + plotHeight - ratio * plotHeight;
-  };
-  let grid = '';
-  const tickValues = format === 'percent' ? [0,25,50,75,100] : v300CountTicks(yMax, 5);
-  for (const value of tickValues) {
-    const yy = y(value);
-    grid += `<line x1="${left}" y1="${yy.toFixed(2)}" x2="${width-right}" y2="${yy.toFixed(2)}" class="v226-chart-gridline"/><text x="${left-12}" y="${(yy+4).toFixed(2)}" text-anchor="end" class="v226-chart-y-label">${v300SafeText(v300PlotAxisLabel(value, format))}</text>`;
-  }
-  let labelIndexes;
-  if (buckets.length <= 12) labelIndexes = buckets.map((_, index) => index);
-  else labelIndexes = [...new Set([0, Math.round((buckets.length-1)*.2), Math.round((buckets.length-1)*.4), Math.round((buckets.length-1)*.6), Math.round((buckets.length-1)*.8), buckets.length-1])];
-  const xLabels = labelIndexes.map(index => `<text x="${x(index).toFixed(2)}" y="${height-16}" text-anchor="middle" class="v226-chart-x-label">${v300SafeText(buckets[index]?.label || '')}</text>`).join('');
-  // Draw zero/low-activity series first and active/high-count series last.
-  // Identical zero baselines remain truthful but cannot cover active traces.
-  const renderSeries = [...series].sort((a, b) => v300EventSum(a.values) - v300EventSum(b.values));
-  const paths = renderSeries.map(item => {
-    const itemIndex = series.indexOf(item); // stable marker shape follows the series identity
-    let path = '', started = false;
-    item.values.forEach((value, index) => {
-      if (!Number.isFinite(value)) { started = false; return; }
-      path += `${started ? ' L' : ' M'} ${x(index).toFixed(2)} ${y(value).toFixed(2)}`;
-      started = true;
-    });
-    const dash = V300_LINE_DASHES[itemIndex % V300_LINE_DASHES.length];
-    const line = `<path d="${path}" fill="none" stroke="${item.color}" stroke-width="3.2" stroke-opacity="0.82" stroke-linecap="round" stroke-linejoin="round" ${dash ? `stroke-dasharray="${dash}"` : ''}/>`;
-    const markers = item.values.map((value, index) => Number.isFinite(value)
-      ? v300Marker(V300_LINE_MARKERS[itemIndex % V300_LINE_MARKERS.length], x(index), y(value), item.color, value, `${item.label} · ${buckets[index]?.label || ''}`)
-      : '').join('');
-    const drill = drillable && item.drill ? `data-v226-chart-group="${v300SafeText(item.drill)}" role="button" tabindex="0" aria-label="Buka detail ${v300SafeText(item.label)}"` : '';
-    const hitTarget = drillable && item.drill ? `<path d="${path}" fill="none" stroke="transparent" stroke-width="24" pointer-events="stroke"/>` : '';
-    return `<g class="v300-chart-series ${drillable ? 'is-drillable' : ''}" ${drill}>${hitTarget}${line}${markers}</g>`;
-  }).join('');
-  return `<svg class="v226-chart-svg v300-chart-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="Grafik jumlah data Cloud-in dengan satu sumbu angka bersama">${grid}${paths}${xLabels}</svg>`;
-}
-function v300RenderStoragePlots(result, buckets) {
-  return `<div class="v300-split-plots">${result.panels.map((panel, index) => {
-    const format = panel.format;
-    const plot = v300RenderSvgPlot(panel.series, buckets, format, false);
-    const legend = panel.series.map(item => `<span class="v300-panel-legend"><i style="--v300-color:${item.color}"></i>${v300SafeText(item.label)}${format === 'percent' ? ' (%)' : ' · data'}</span>`).join('');
-    return `<section class="v300-plot-panel"><header><div><b>${v300SafeText(panel.title)}</b><small>${v300SafeText(panel.subtitle)}</small></div><span class="v300-plot-unit">${format === 'percent' ? 'PERSEN' : 'JUMLAH DATA'}</span></header><div class="v226-chart-canvas v300-detail-canvas">${plot}</div><div class="v300-panel-legend-row">${legend}</div></section>`;
-  }).join('')}</div>`;
-}
-function v300RenderLegend(series, mode) {
-  return series.map(item => {
-    const value = v300EventSum(item.values);
-    const clickable = mode === 'overview';
-    const button = clickable ? 'button' : 'div';
-    const attrs = clickable ? `type="button" data-v226-chart-group="${v300SafeText(item.drill || item.key)}"` : '';
-    return `<${button} class="v226-chart-legend-item ${clickable ? 'is-clickable' : ''} v300-chart-legend-item" ${attrs}><i style="--v226-chart-color:${item.color}"></i><span>${v300SafeText(item.label)}</span><b>${v300SafeText(v300Number(value))} data</b>${clickable ? '<span class="v226-legend-arrow">›</span>' : ''}</${button}>`;
-  }).join('');
-}
-function v300DashboardChartMarkup() {
-  const modes = [['overview','Ringkasan · 5 garis'],['media','Foto · Video · Enkripsi'],['notes','Catatan'],['storage','Penyimpanan · Backup'],['archive-trash','Arsip · Sampah'],['finance','Transaksi']];
-  return `<section class="v226-dashboard-analytics glass-panel v300-dashboard-analytics" id="v226DashboardAnalytics">
-    <div class="v226-chart-head"><div class="v226-chart-heading"><span class="eyebrow"><i class="live-dot"></i> CLOUD ACTIVITY INTELLIGENCE</span><h2 data-v226-chart-title>Ringkasan aktivitas</h2><p data-v226-chart-subtitle>Lima garis hitungan aktivitas dengan satu kalender dan satu sumbu angka.</p></div><label class="v226-chart-mode-wrap"><span>Detail grafik</span><select id="v226ChartMode" aria-label="Pilih kelompok grafik">${modes.map(([value,label])=>`<option value="${value}">${label}</option>`).join('')}</select><small data-v226-chart-selection aria-live="polite">Ringkasan · 5 garis</small></label></div>
-    <div class="v226-chart-toolbar"><div class="v226-period-tabs" role="group" aria-label="Periode grafik">${[['day','Hari'],['week','Minggu'],['month','Bulan'],['year','Tahun']].map(([value,label])=>`<button type="button" data-v226-period="${value}" class="${state.v226ChartPeriod===value?'is-active':''}">${label}</button>`).join('')}</div><div class="v226-chart-date-nav"><button type="button" data-v226-chart-shift="-1" aria-label="Periode sebelumnya">‹</button><span data-v226-chart-range></span><button type="button" data-v226-chart-shift="1" aria-label="Periode berikutnya">›</button><input id="v226ChartDate" type="date" aria-label="Pilih tanggal acuan grafik" value="${v300SafeText(state.v226ChartAnchor)}"></div></div>
-    <div class="v226-chart-summary" data-v226-chart-summary></div>
-    <div data-v300-storage-indicator></div>
-    <div class="v226-chart-canvas" data-v226-chart-canvas><div class="v226-chart-empty"><span>${iconMarkup('chart')}</span><b>Menyiapkan grafik...</b><small>Memuat hitungan aktivitas yang tersinkron.</small></div></div>
-    <div class="v226-chart-legend" data-v226-chart-legend></div>
-    <div class="v226-chart-foot"><span data-v226-chart-status>Memuat status data cloud...</span><span data-v300-chart-units>Lima garis memakai hitungan kejadian per periode dan satu skala logaritmik bersama. Semua seri memakai pemetaan yang sama; angka kartu dan tooltip adalah jumlah aktual. Sisa penyimpanan ditampilkan terpisah dalam persen.</span></div>
-  </section>`;
-}
-v226DashboardChartMarkup = v300DashboardChartMarkup;
-
-v226SetChartMode = function (value) {
-  const mode = v300Mode(value);
-  state.v226ChartMode = mode;
-  const card = $('#v226DashboardAnalytics');
-  if (card) card.dataset.chartMode = mode;
-  v226RenderDashboardChart();
-  return mode;
-};
-v226RenderDashboardChart = function () {
-  const card = $('#v226DashboardAnalytics');
-  if (!card) return;
-  if (!v300ChartModuleReady) {
-    const canvas = card.querySelector('[data-v226-chart-canvas]');
-    const status = card.querySelector('[data-v226-chart-status]');
-    if (canvas) canvas.innerHTML = `<div class=\"v226-chart-empty\"><span>${iconMarkup('chart')}</span><b>${v300ChartModuleError ? 'Grafik belum tersedia' : 'Menyiapkan komponen grafik...'}</b><small>${v300ChartModuleError ? 'Dashboard dan seluruh menu tetap dapat digunakan. Muat ulang setelah aset aplikasi berhasil diperbarui.' : 'Memuat komponen analitik secara terpisah dari aplikasi utama.'}</small></div>`;
-    if (status) status.textContent = v300ChartModuleError ? 'Modul analitik gagal dimuat; fitur utama tetap aktif.' : 'Menyiapkan modul analitik...';
-    return;
-  }
-  const mode = v300Mode(state.v226ChartMode);
-  state.v226ChartMode = mode;
-  const period = V226_CHART_PERIODS.has(state.v226ChartPeriod) ? state.v226ChartPeriod : 'year';
-  state.v226ChartPeriod = period;
-  const range = v226RangeBuckets(period, state.v226ChartAnchor || dateKeyFromDate(new Date()));
-  const data = state.v226ChartData;
-  const selector = $('#v226ChartMode'); if (selector) selector.value = mode;
-  card.dataset.chartMode = mode;
-  const dateInput = $('#v226ChartDate'); if (dateInput) dateInput.value = range.anchorKey;
-  card.querySelectorAll('[data-v226-period]').forEach(button => button.classList.toggle('is-active', button.dataset.v226Period === period));
-
-  const titleMap = {
-    overview: 'Ringkasan aktivitas', media: 'Foto, video & Enkripsi', notes: 'Aktivitas Catatan',
-    storage: 'Penyimpanan & Backup', 'archive-trash': 'Arsip & Sampah', finance: 'Riwayat Transaksi'
-  };
-  const subtitleMap = {
-    overview: 'Lima garis menampilkan jumlah data/kejadian pada periode yang sama. Semua garis berbagi kalender dan sumbu angka yang sama.',
-    media: 'Hitungan foto, video, dan item Enkripsi. Setiap item dihitung satu kali berdasarkan waktu masuk ke kelompoknya.',
-    notes: 'Jumlah catatan yang dibuat pada setiap bucket kalender, termasuk catatan yang kini berada di Arsip atau Sampah.',
-    storage: 'Dua metrik terpisah: persentase kapasitas yang tersisa dan jumlah backup baru. Keduanya tidak dijumlahkan karena satuannya berbeda.',
-    'archive-trash': 'Jumlah item yang masuk Arsip, dipulihkan, masuk Sampah, dan dihapus permanen pada setiap periode.',
-    finance: 'Jumlah baris riwayat transaksi berdasarkan tanggal transaksi, bukan nominal Rupiah.'
-  };
-  const selectionMap = { overview: 'Ringkasan · 5 garis', media: 'Foto · Video · Enkripsi', notes: 'Catatan', storage: 'Penyimpanan · Backup', 'archive-trash': 'Arsip · Sampah', finance: 'Keuangan · Jumlah transaksi' };
-  const heading = card.querySelector('[data-v226-chart-title]'); if (heading) heading.textContent = titleMap[mode];
-  const subtitle = card.querySelector('[data-v226-chart-subtitle]'); if (subtitle) subtitle.textContent = subtitleMap[mode];
-  const selection = card.querySelector('[data-v226-chart-selection]'); if (selection) selection.textContent = selectionMap[mode];
-  const rangeLabel = card.querySelector('[data-v226-chart-range]'); if (rangeLabel) rangeLabel.textContent = range.title;
-
-  const status = card.querySelector('[data-v226-chart-status]');
-  if (status) {
-    const stamp = data?.savedAt ? formatDate(data.savedAt, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
-    if (state.v226ChartOffline) status.textContent = `Offline · memakai snapshot cloud terakhir${stamp ? ` (${stamp})` : ''}. Data lokal yang belum sinkron tidak dihitung.`;
-    else if (state.v226ChartLoading) status.textContent = data ? `Memperbarui data cloud · snapshot ${stamp || 'tersedia'} tetap ditampilkan.` : 'Membaca sumber data cloud secara terpisah...';
-    else if (data?.failedSources?.length) {
-      const labels = data.failedSources.map(name => V300_CHART_SOURCE_META[name]?.label || name).join(', ');
-      status.textContent = `Sebagian sumber belum terbaca: ${labels}. Seri terkait memakai snapshot terakhir.`;
-      status.title = data.failedSources.map(name => `${V300_CHART_SOURCE_META[name]?.label || name}: ${data.sourceStatus?.[name]?.error || 'Gagal dibaca'}`).join('\n');
-    } else if (!data) status.textContent = 'Belum ada snapshot grafik. Hubungkan ke internet untuk mengambil data cloud.';
-    else {
-      const sourceCounts = Object.entries(data?.sourceStatus || {})
-        .filter(([, item]) => item?.ok)
-        .map(([name, item]) => `${V300_CHART_SOURCE_META[name]?.label || name}: ${v300Number(item.count || 0)}`)
-        .join(' · ');
-      status.textContent = `Data cloud tersinkron${stamp ? ` · ${stamp}` : ''}. ${sourceCounts ? `Sumber: ${sourceCounts}. ` : ''}Jumlah dihitung per bucket, bukan kumulatif.`;
-      status.title = sourceCounts || 'Jumlah data yang berhasil dibaca dari setiap sumber cloud.';
-    }
-    status.classList.toggle('is-offline', Boolean(state.v226ChartOffline || data?.failedSources?.length));
-    status.classList.toggle('is-loading', Boolean(state.v226ChartLoading));
-  }
-
-  const chartHost = card.querySelector('[data-v226-chart-canvas]');
-  const legendHost = card.querySelector('[data-v226-chart-legend]');
-  const summaryHost = card.querySelector('[data-v226-chart-summary]');
-  const storageHost = card.querySelector('[data-v300-storage-indicator]');
-  if (!data?.events) {
-    if (chartHost) chartHost.innerHTML = `<div class="v226-chart-empty"><span>${iconMarkup('chart')}</span><b>${state.v226ChartOffline ? 'Belum ada snapshot grafik offline' : state.v226ChartLoading ? 'Membaca aktivitas cloud...' : 'Belum ada data grafik'}</b><small>${state.v226ChartOffline ? 'Buka Dashboard saat online sekali untuk menyimpan snapshot cloud.' : 'Grafik akan tampil setelah pembacaan sumber selesai.'}</small></div>`;
-    if (legendHost) legendHost.innerHTML = '';
-    if (summaryHost) summaryHost.innerHTML = '';
-    if (storageHost) storageHost.innerHTML = '';
-    return;
-  }
-
-  const result = v300BuildSeries(data, range, mode);
-  if (mode === 'storage') {
-    if (chartHost) chartHost.innerHTML = v300RenderStoragePlots(result, range.buckets);
-    const panels = result.panels;
-    const storageValues = panels[0].series[0].values;
-    const lastStorage = [...storageValues].reverse().find(Number.isFinite);
-    const backupTotal = panels[1].series[0].total;
-    if (summaryHost) summaryHost.innerHTML = v300SummaryChip('Sisa penyimpanan', Number.isFinite(lastStorage) ? `${lastStorage.toFixed(1).replace('.', ',')}%` : '—', 'kapasitas tersisa') + v300SummaryChip('Backup dibuat', v300Number(backupTotal), 'dalam periode terpilih');
-    if (legendHost) legendHost.innerHTML = panels.map(panel => panel.series.map(item => `<div class="v226-chart-legend-item v300-chart-legend-item"><i style="--v226-chart-color:${item.color}"></i><span>${v300SafeText(item.label)}</span><b>${panel.format === 'percent' ? `${Number(lastStorage || 0).toFixed(1)}%` : `${v300Number(item.total)} data`}</b></div>`).join('')).join('');
-  } else {
-    const series = result;
-    series.forEach(item => { item.drill = item.key === 'media' ? 'media' : item.key === 'notes' ? 'notes' : item.key === 'backup' ? 'storage' : item.key === 'archive-trash' ? 'archive-trash' : 'finance'; });
-    if (chartHost) chartHost.innerHTML = v300RenderSvgPlot(series, range.buckets, 'count', mode === 'overview');
-    if (legendHost) legendHost.innerHTML = v300RenderLegend(series, mode);
-    if (summaryHost) summaryHost.innerHTML = series.map(item => v300SummaryChip(item.label, v300Number(item.total), 'data dalam periode')).join('');
-  }
-
-  if (storageHost) {
-    const values = v300AggregateStorage(data.events.storage || [], range.buckets, range.period);
-    const remaining = v300GetStoragePercent(data, range);
-    storageHost.innerHTML = mode === 'overview' ? v300StorageCardMarkup(remaining, v300StorageSubtitle(data, range), values, range.buckets) : '';
-  }
-};
-
-async function v300FetchChartRows(table, columns, ownerId, signal) {
-  return fetchAllCloudRows(
-    () => state.supabase.from(table).select(columns).eq('owner_id', ownerId),
-    500, 'id', signal
-  );
-}
-async function v300FetchChartLogs(ownerId, signal) {
-  return fetchAllCloudRows(
-    () => state.supabase.from('cloudin_activity_logs')
-      .select('id,action,entity_type,entity_id,metadata,created_at')
-      .eq('owner_id', ownerId)
-      .in('action', ['chart.created','chart.status','chart.lifecycle','chart.storage.snapshot','backup.export']),
-    500, 'id', signal
-  );
-}
-function v300PreserveFailedSources(next, previous, failed) {
-  return v300ApplySourceFallback(next, previous, failed);
-}
-function v300AnchorStorageKey(ownerId) { return `cloudin-chart-anchor-v300:${ownerId}`; }
-async function v300LogCreatedItems(items = []) {
-  if (!state.user || !state.supabase || !navigator.onLine || !items.length) return false;
-  const valid = items.filter(item => item?.id && ['media','note'].includes(item.type) && ['photo','video','encrypted','note'].includes(item.kind));
-  if (!valid.length) return false;
-  const rows = valid.map(item => ({
-    owner_id: state.user.id, action: 'chart.created', entity_type: item.type, entity_id: String(item.id),
-    summary: item.type === 'note' ? 'Catatan dibuat' : 'Media dibuat',
-    metadata: { chartVersion: 3, kind: item.kind, occurredAt: item.occurredAt || new Date().toISOString() }
-  }));
-  for (let index = 0; index < rows.length; index += 100) {
-    const { error } = await state.supabase.from('cloudin_activity_logs').insert(rows.slice(index, index + 100));
-    if (error) throw error;
-  }
-  v226ScheduleChartRefresh();
-  return true;
-}
-v226LoadChartData = async function () {
-  if (!state.user || !state.supabase) return;
-  if (!v300ChartModuleReady) {
-    state.v226ChartLoading = false;
-    if (state.activeView === 'dashboard') v226RenderDashboardChart();
-    return;
-  }
-  const ownerId = state.user.id;
-  const sequence = (state.v300ChartFetchSequence || 0) + 1;
-  state.v300ChartFetchSequence = sequence;
-  if (!navigator.onLine) {
-    state.v226ChartData = v226ReadChartCache(ownerId);
-    if (!localStorage.getItem(v300AnchorStorageKey(ownerId)) && state.v226ChartData?.events) { state.v226ChartAnchor = v300SelectRepresentativeYear(state.v226ChartData); localStorage.setItem(v300AnchorStorageKey(ownerId), state.v226ChartAnchor); }
-    state.v226ChartLoading = false;
-    state.v226ChartOffline = true;
-    state.v226ChartConnectionIssue = false;
-    if (state.activeView === 'dashboard') v226RenderDashboardChart();
-    return;
-  }
-  state.v226ChartLoading = true;
-  if (state.activeView === 'dashboard') v226RenderDashboardChart();
-  const tasks = [
-    ['photos', signal => v300FetchChartRows('photos', 'id,media_type,mime_type,is_encrypted,is_archived,deleted_at,created_at,taken_at', ownerId, signal)],
-    ['notes', signal => v300FetchChartRows('notes', 'id,is_archived,deleted_at,created_at,updated_at', ownerId, signal)],
-    ['backups', signal => v300FetchChartRows('cloudin_backups', 'id,created_at', ownerId, signal)],
-    ['transactions', signal => v300FetchChartRows('finance_transactions', 'id,type,transaction_at,created_at', ownerId, signal)],
-    ['logs', signal => v300FetchChartLogs(ownerId, signal)]
-  ];
-  const previous = v226ReadChartCache(ownerId);
-  const settled = await Promise.allSettled(tasks.map(([name, load]) => v229RunChartSource(name, load, 12000)));
-  if (sequence !== state.v300ChartFetchSequence || state.user?.id !== ownerId) return;
-  const raw = { photos: [], notes: [], backups: [], transactions: [], logs: [] };
-  const failed = [];
-  const sourceStatus = {};
-  settled.forEach((result, index) => {
-    const name = tasks[index][0];
-    if (result.status === 'fulfilled') {
-      raw[name] = Array.isArray(result.value) ? result.value : [];
-      sourceStatus[name] = { ok: true, count: raw[name].length, label: V300_CHART_SOURCE_META[name].label };
-    } else {
-      const message = String(result.reason?.message || result.reason || 'Gagal membaca sumber').slice(0, 200);
-      failed.push(name);
-      sourceStatus[name] = { ok: false, count: null, label: V300_CHART_SOURCE_META[name].label, error: message };
-      console.warn(`Dashboard v3 chart · ${name}:`, message);
-    }
-  });
-  let data = v300BuildChartData(raw, ownerId);
-  data = v300PreserveFailedSources(data, previous, failed);
-  if (!localStorage.getItem(v300AnchorStorageKey(ownerId))) { state.v226ChartAnchor = v300SelectRepresentativeYear(data); localStorage.setItem(v300AnchorStorageKey(ownerId), state.v226ChartAnchor); }
-  data.source = failed.length ? 'supabase-confirmed-partial' : 'supabase-confirmed';
-  data.sourceStatus = sourceStatus;
-  data.failedSources = failed;
-  data = { ...data, schema: V300_CHART_CACHE_VERSION, ownerId, appVersion: '3.0.2', savedAt: new Date().toISOString() };
-  state.v226ChartData = data;
-  state.v226ChartLoading = false;
-  state.v226ChartOffline = false;
-  state.v226ChartConnectionIssue = failed.length > 0;
-  try { localStorage.setItem(v300ChartCacheKey(ownerId), JSON.stringify(data)); }
-  catch (error) { console.warn('Dashboard v3 chart cache:', error); }
-  if (state.activeView === 'dashboard') v226RenderDashboardChart();
-};
-
-// Share a single in-flight read between Dashboard and module refreshes.
-const v300LoadChartDataUncoalesced = v226LoadChartData;
-v226LoadChartData = function (...args) {
-  if (state.v300ChartLoadPromise) return state.v300ChartLoadPromise;
-  const work = Promise.resolve().then(() => v300LoadChartDataUncoalesced(...args));
-  state.v300ChartLoadPromise = work.finally(() => { state.v300ChartLoadPromise = null; });
-  return state.v300ChartLoadPromise;
-};
-
-// Calendar filters are versioned separately so a previous v2.2 weekly preference
-// cannot silently replace the clearer year overview on the first v3.0 launch.
-// Period controls are handled by the shared v226 listener, now persisted in the v300 namespace.
-
-// Persist a cloud-confirmed storage remaining-percent snapshot. Do not snapshot offline edits.
-async function v300RecordStorageSnapshot() {
-  if (!state.user || !state.supabase || !navigator.onLine || !state.storageStats) return false;
-  const ownerId = state.user.id;
-  const quotaBytes = Number(state.storageQuotaBytes || 0);
-  const usedBytes = Math.max(0, Number(state.storageStats.used || 0));
-  if (!Number.isFinite(quotaBytes) || quotaBytes <= 0) return false;
-  const remainingPercent = Math.max(0, Math.min(100, 100 - usedBytes / quotaBytes * 100));
-  const now = new Date();
-  const day = v226HourKey(now.toISOString()).slice(0, 10);
-  const key = `cloudin-storage-snapshot-v300:${ownerId}`;
-  let previous = null;
-  try { previous = JSON.parse(localStorage.getItem(key) || 'null'); } catch {}
-  const changed = !previous || Number(previous.usedBytes) !== usedBytes || Number(previous.quotaBytes) !== quotaBytes || Math.abs(Number(previous.remainingPercent) - remainingPercent) >= 0.1 || previous.day !== day;
-  if (!changed) return false;
-  const { error } = await state.supabase.from('cloudin_activity_logs').insert({
-    owner_id: ownerId,
-    action: 'chart.storage.snapshot',
-    entity_type: 'storage',
-    entity_id: ownerId,
-    summary: 'Snapshot sisa kapasitas penyimpanan',
-    metadata: { chartVersion: 3, usedBytes, quotaBytes, remainingPercent: Number(remainingPercent.toFixed(2)) }
-  });
-  if (error) { console.warn('Dashboard storage snapshot:', error.message); return false; }
-  try { localStorage.setItem(key, JSON.stringify({ day, usedBytes, quotaBytes, remainingPercent })); } catch {}
-  v226ScheduleChartRefresh();
-  return true;
-}
-const v300RefreshStorageStatsBase = refreshStorageStats;
-refreshStorageStats = async function (...args) {
-  const before = state.storageStats;
-  const result = await v300RefreshStorageStatsBase(...args);
-  if (state.storageStats && state.storageStats !== before) await v300RecordStorageSnapshot().catch(error => console.warn('Dashboard storage snapshot:', error));
-  return result;
-};
-
-async function v300LogLifecycle(entityType, ids, status) {
-  if (!state.user || !state.supabase || !navigator.onLine || !Array.isArray(ids) || !ids.length) return;
-  const rows = [...new Set(ids.filter(Boolean).map(String))].map(id => ({
-    owner_id: state.user.id,
-    action: 'chart.lifecycle',
-    entity_type: entityType,
-    entity_id: id,
-    summary: status === 'trash_purged' ? 'Item dihapus permanen dari Sampah' : 'Item dihapus permanen dari Arsip',
-    metadata: { chartVersion: 3, status }
-  }));
-  for (let index = 0; index < rows.length; index += 100) {
-    const { error } = await state.supabase.from('cloudin_activity_logs').insert(rows.slice(index, index + 100));
-    if (error) { console.warn('Dashboard lifecycle history:', error.message); return; }
-  }
-  v226ScheduleChartRefresh();
-}
-
-// Capture successful permanent removal from the Trash (never log cancelled/failed actions).
-const v300HandleCloudActionBase = handleCloudInAction;
-handleCloudInAction = async function (action, id, element, event) {
-  let before = null;
-  if (action === 'context-note-permanent') {
-    const row = state.notes.find(item => item.id === id);
-    if (row?.deleted_at) before = { type: 'note', ids: [id] };
-  } else if (action === 'context-media-permanent') {
-    const row = state.allMedia.find(item => item.id === id);
-    if (row?.deleted_at && !row.is_encrypted) before = { type: 'media', ids: [id] };
-  } else if (action === 'context-album-permanent') {
-    const album = state.albums.find(item => item.id === id);
-    if (album?.deleted_at && !album.is_encrypted) {
-      before = { type: 'media', ids: state.allMedia.filter(item => item.album_id === id && !item.is_encrypted).map(item => item.id) };
-      before.albumId = id;
-    }
-  }
-  const result = await v300HandleCloudActionBase(action, id, element, event);
-  if (before?.ids?.length) {
-    const remaining = before.type === 'note' ? new Set(state.notes.map(item => item.id)) : new Set(state.allMedia.map(item => item.id));
-    const removed = before.ids.filter(itemId => !remaining.has(itemId));
-    if (removed.length) await v300LogLifecycle(before.type, removed, 'trash_purged');
-  }
-  return result;
-};
-
-const v300EmptyTrashBase = emptyTrashPermanently;
-emptyTrashPermanently = async function (...args) {
-  const albumIds = new Set((state.albums || []).filter(item => item.deleted_at && !item.is_encrypted).map(item => item.id));
-  const photoIds = (state.allMedia || []).filter(item => !item.is_encrypted && (item.deleted_at || albumIds.has(item.album_id))).map(item => item.id);
-  const noteIds = (state.notes || []).filter(item => item.deleted_at).map(item => item.id);
-  await v300EmptyTrashBase(...args);
-  const remainingPhotos = new Set((state.allMedia || []).map(item => item.id));
-  const remainingNotes = new Set((state.notes || []).map(item => item.id));
-  const removedPhotos = photoIds.filter(id => !remainingPhotos.has(id));
-  const removedNotes = noteIds.filter(id => !remainingNotes.has(id));
-  if (removedPhotos.length) await v300LogLifecycle('media', removedPhotos, 'trash_purged');
-  if (removedNotes.length) await v300LogLifecycle('note', removedNotes, 'trash_purged');
-};
-
-const v300SetNoteByIdBase = setNoteById;
-setNoteById = async function (id, changes, message) {
-  const previous = state.notes.find(item => item.id === id);
-  const beforeStatus = previous?.deleted_at ? 'trash' : previous?.is_archived ? 'archive' : 'active';
-  await v300SetNoteByIdBase(id, changes, message);
-  const current = state.notes.find(item => item.id === id);
-  const afterStatus = current?.deleted_at ? 'trash' : current?.is_archived ? 'archive' : 'active';
-  if (current && beforeStatus !== afterStatus && afterStatus !== 'active') await v226LogChartStatus('note', [id], afterStatus);
-  else if (current && beforeStatus !== afterStatus && afterStatus === 'active') await v226LogChartStatus('note', [id], 'active');
-};
-
-const v300TrashCurrentNoteBase = trashCurrentNote;
-trashCurrentNote = async function (...args) {
-  const id = state.editor?.id;
-  const wasInTrash = Boolean(state.editor?.deleted_at);
-  await v300TrashCurrentNoteBase(...args);
-  if (id && wasInTrash && !state.notes.some(row => row.id === id)) await v300LogLifecycle('note', [id], 'trash_purged');
-};
-
-const v300RestoreAllArchivedBase = restoreAllArchived;
-restoreAllArchived = async function (...args) {
-  const noteIds = (state.notes || []).filter(row => row.is_archived && !row.deleted_at).map(row => row.id);
-  const mediaIds = (state.allMedia || []).filter(row => row.is_archived && !row.deleted_at && !row.is_encrypted).map(row => row.id);
-  await v300RestoreAllArchivedBase(...args);
-  const restoredNotes = new Set((state.notes || []).filter(row => !row.is_archived && !row.deleted_at).map(row => row.id));
-  const restoredMedia = new Set((state.allMedia || []).filter(row => !row.is_archived && !row.deleted_at && !row.is_encrypted).map(row => row.id));
-  await v226LogChartStatus('note', noteIds.filter(id => restoredNotes.has(id)), 'active');
-  await v226LogChartStatus('media', mediaIds.filter(id => restoredMedia.has(id)), 'active');
-};
-
-// Fresh cloud hydration also writes an initial storage sample on the current device.
-if (navigator.onLine && state.user && state.storageStats) void v300RecordStorageSnapshot();
-
-
-/* ============================== CLOUD-IN v3.0.2 STARTUP SAFETY ==============================
-   Protect core app startup from optional chart/render failures. The dashboard content
-   must never remain on the initial 'Menyiapkan dashboard...' placeholder after auth.
-============================================================================================== */
-function v302WithDeadline(promise, timeoutMs, label) {
-  let timer = null;
-  const deadline = new Promise((_, reject) => {
-    timer = window.setTimeout(() => reject(new Error(`${label} melewati batas waktu ${Math.round(timeoutMs / 1000)} detik.`)), timeoutMs);
-  });
-  return Promise.race([Promise.resolve(promise), deadline]).finally(() => { if (timer !== null) window.clearTimeout(timer); });
-}
-
-function v302EmergencyDashboardMarkup(error = null) {
-  const notes = Array.isArray(state.notes) ? state.notes.filter(item => !item.deleted_at && !item.is_archived).length : 0;
-  const media = Array.isArray(state.allMedia) ? state.allMedia.filter(item => !item.deleted_at && !item.is_archived && !item.is_encrypted).length : 0;
-  const detail = error ? 'Sebagian komponen belum berhasil dimuat. Data akan dicoba kembali di latar belakang.' : 'Ruang kerjamu siap digunakan.';
-  return `<section class=\"dashboard-hero glass-panel\"><div class=\"dashboard-hero-copy\"><span class=\"eyebrow\"><i class=\"live-dot\"></i> CLOUD-IN WORKSPACE</span><h2>Dashboard siap digunakan.</h2><p>${escapeHTML(detail)}</p></div><div class=\"dashboard-hero-art\" aria-hidden=\"true\"><img src=\"/assets/icons/cloudin-512.png\" alt=\"\"></div></section><section class=\"dashboard-stat-grid\"><button class=\"dashboard-stat-card glass-panel liquid\" data-view=\"notes\"><small>Catatan aktif</small><strong>${notes}</strong><span class=\"dashboard-stat-foot\">Buka Catatan</span></button><button class=\"dashboard-stat-card glass-panel liquid\" data-view=\"gallery\"><small>Foto &amp; video</small><strong>${media}</strong><span class=\"dashboard-stat-foot\">Buka Galeri</span></button><button class=\"dashboard-stat-card glass-panel liquid\" data-view=\"finance\"><small>Keuangan</small><strong>Buka</strong><span class=\"dashboard-stat-foot\">Dompet dan transaksi</span></button></section><section class=\"dashboard-shortcuts\"><div class=\"dashboard-section-head\"><div><span class=\"eyebrow\">QUICK ACCESS</span><h2>Pintasan</h2></div></div><div class=\"dashboard-shortcut-grid\"><button class=\"dashboard-shortcut glass-panel liquid\" data-view=\"notes\"><b>Catatan</b><small>Ide dan hal penting</small></button><button class=\"dashboard-shortcut glass-panel liquid\" data-view=\"gallery\"><b>Foto &amp; video</b><small>Album kenangan</small></button><button class=\"dashboard-shortcut glass-panel liquid\" data-view=\"storage\"><b>Penyimpanan</b><small>Kelola ruang cloud</small></button><button class=\"dashboard-shortcut glass-panel liquid\" data-view=\"settings\"><b>Pengaturan</b><small>Preferensi aplikasi</small></button></div></section>${error ? `<p class=\"muted v302-startup-notice\" role=\"status\">Dashboard dibuka dalam mode pemulihan. Detail teknis: ${escapeHTML(String(error.message || error).slice(0, 180))}</p>` : ''}`;
-}
-
-function v302RenderEmergencyDashboard(error = null) {
-  const root = $('#dashboardContent');
-  if (!root) return false;
-  root.innerHTML = v302EmergencyDashboardMarkup(error);
-  try { hydrateIcons(root); } catch {}
-  return true;
-}
-
-// A broken analytics renderer is downgraded to an analytics-only notice, never a failed app render.
-const v302RenderChartBase = v226RenderDashboardChart;
-v226RenderDashboardChart = function (...args) {
-  try { return v302RenderChartBase(...args); }
-  catch (error) {
-    console.error('Cloud-in Dashboard analytics renderer:', error);
-    const card = $('#v226DashboardAnalytics');
-    const canvas = card?.querySelector('[data-v226-chart-canvas]');
-    const status = card?.querySelector('[data-v226-chart-status]');
-    if (canvas) canvas.innerHTML = `<div class=\"v226-chart-empty\"><span>${iconMarkup('chart')}</span><b>Grafik belum dapat ditampilkan</b><small>Dashboard dan menu lainnya tetap bisa digunakan. Coba muat ulang bagian analitik.</small></div>`;
-    if (status) status.textContent = 'Komponen grafik mengalami kendala.';
-    return false;
-  }
-};
-
-// Guard the whole dashboard render too. A component exception must not preserve the HTML placeholder.
-const v302RenderDashboardBase = renderDashboardV190;
-renderDashboardV190 = function (...args) {
-  try {
-    const result = v302RenderDashboardBase(...args);
-    const root = $('#dashboardContent');
-    if (root && root.querySelector('.loading-state')) v302RenderEmergencyDashboard();
-    return result;
-  } catch (error) {
-    console.error('Cloud-in Dashboard render recovered:', error);
-    v302RenderEmergencyDashboard(error);
-    return false;
-  }
-};
-
-function v302RecoverWorkspaceStartup(user, error) {
-  if (!user?.id) { console.error('Cloud-in could not recover unauthenticated startup:', error); return false; }
-  console.error('Cloud-in workspace startup recovered into Dashboard:', error);
-  state.user = user;
-  state.activeView = 'dashboard';
-  state._v226NavigationReset = false;
-  state.v229WorkspaceHydrationPending = true;
-  state.v229HydrationSequence = (state.v229HydrationSequence || 0) + 1;
-  const sequence = state.v229HydrationSequence;
-  try {
-    $('#loginScreen')?.classList.add('is-hidden');
-    $('#appShell')?.classList.remove('is-hidden');
-    $$('.view-panel').forEach(panel => panel.classList.toggle('is-hidden', panel.id !== 'dashboardView'));
-    $$('.nav-link[data-view], .dock-btn[data-view]').forEach(button => button.classList.toggle('is-active', button.dataset.view === 'dashboard'));
-    const title = $('#breadcrumbTitle'); if (title) title.textContent = 'Dashboard';
-    localStorage.setItem('cloudin-last-view', 'dashboard');
-    localStorage.setItem('cloudin-last-active-at', String(Date.now()));
-    localStorage.setItem('cloudin-force-dashboard', '0');
-  } catch (uiError) { console.error('Cloud-in emergency navigation:', uiError); }
-  try { v226ResetNestedNavigationState(); } catch {}
-  try { v226StartFreshNavigationRoot('dashboard', true); } catch {}
-  v302RenderEmergencyDashboard(error);
-  try { updateTopbarControls(); } catch {}
-  state.v229WorkspaceHydration = Promise.resolve().then(() => v229HydrateWorkspace(user.id, sequence)).catch(hydrationError => {
-    if (state.user?.id === user.id && state.v229HydrationSequence === sequence) {
-      state.v229WorkspaceHydrationPending = false;
-      console.warn('Cloud-in recovered workspace hydration:', hydrationError);
-    }
-  });
-  return true;
-}
-
-// Dashboard placeholder watchdog. It only intervenes when the exact initial placeholder
-// is still present; it never replaces a successfully rendered page or chart loading state.
-function v302ScheduleDashboardWatchdog(userId, sequence, delay = 2400) {
-  if (state.v302DashboardWatchdog) window.clearTimeout(state.v302DashboardWatchdog);
-  state.v302DashboardWatchdog = window.setTimeout(() => {
-    state.v302DashboardWatchdog = null;
-    if (state.user?.id !== userId || state.v229HydrationSequence !== sequence || state.activeView !== 'dashboard') return;
-    const root = $('#dashboardContent');
-    if (!root) return;
-    const stillInitial = /menyiapkan dashboard/i.test(root.textContent || '') && Boolean(root.querySelector('.loading-state'));
-    if (stillInitial) {
-      console.error('Cloud-in Dashboard watchdog: initial dashboard placeholder did not render in time.');
-      v302RenderEmergencyDashboard(new Error('Dashboard utama dipulihkan karena renderer belum menyelesaikan tampilan awal.'));
-    }
-  }, delay);
-}
-
-// The final workspace entry no longer calls any legacy enterWorkspace wrapper. It owns
-// route restoration, first paint, and background hydration in one predictable sequence.
-enterWorkspace = async function (user) {
-  if (!user?.id) throw new Error('Sesi akun tidak valid. Silakan login kembali.');
-
-  const now = Date.now();
-  const decision = v226ResolveWorkspaceRoot(
-    localStorage.getItem('cloudin-last-active-at'),
-    now,
-    localStorage.getItem('cloudin-force-dashboard') === '1',
-    localStorage.getItem('cloudin-last-view')
-  );
-  const rootView = decision.view;
-  const sequence = (state.v229HydrationSequence || 0) + 1;
-
-  state.v229HydrationSequence = sequence;
-  state.v229WorkspaceHydrationPending = true;
-  state.v229ChartReloadQueued = false;
-  state.v229WorkspaceDiagnostics = null;
-  state._v226NavigationReset = true;
-  state.v226NavigationEpoch = v226NewNavigationEpoch();
-  state.v221NavDepth = 0;
-  state.v226LoggedOutRootSet = false;
-  state.user = user;
-  state.activeView = rootView;
-  state.v226ChartMode = 'overview';
-  try { state.v226ChartData = v226ReadChartCache(user.id); }
-  catch (error) { state.v226ChartData = null; console.warn('Cloud-in chart cache could not be read:', error); }
-  state.v226ChartOffline = !navigator.onLine;
-
-  const email = user.email || 'Admin';
-  const display = email.includes('@') ? email.split('@')[0] : 'Admin';
-  const name = display.replace(/[._-]+/g, ' ').replace(/\b\w/g, char => char.toUpperCase());
-
-  try {
-    const userName = $('#userName'); if (userName) userName.textContent = name;
-    const userAvatar = $('#userAvatar'); if (userAvatar) userAvatar.textContent = (name[0] || 'A').toUpperCase();
-    const topAvatar = $('#topAvatar'); if (topAvatar) topAvatar.textContent = (name[0] || 'A').toUpperCase();
-    const storageLabel = $('#storageLabel'); if (storageLabel) storageLabel.textContent = 'Private';
-    $('#loginScreen')?.classList.add('is-hidden');
-    $('#appShell')?.classList.remove('is-hidden');
-    applyDeviceMode(state.deviceMode);
-
-    localStorage.setItem('cloudin-last-view', rootView);
-    localStorage.removeItem('cloudin-force-dashboard');
-    localStorage.setItem('cloudin-last-active-at', String(now));
-
-    // Render synchronously from the local snapshot. `load=false` prevents this
-    // first paint from waiting on any module-specific cloud request.
-    switchView(rootView, false);
-    if (rootView === 'dashboard') {
-      const dashboard = $('#dashboardContent');
-      if (!dashboard || /menyiapkan dashboard/i.test(dashboard.textContent || '')) {
-        v302RenderEmergencyDashboard(new Error('Dashboard renderer belum menghasilkan konten awal.'));
-      }
-      v302ScheduleDashboardWatchdog(user.id, sequence);
-    }
-  } catch (renderError) {
-    console.error('Cloud-in first workspace paint:', renderError);
-    state.activeView = 'dashboard';
-    try {
-      $$('.view-panel').forEach(panel => panel.classList.toggle('is-hidden', panel.id !== 'dashboardView'));
-      $('#appShell')?.classList.remove('is-hidden');
-      $('#loginScreen')?.classList.add('is-hidden');
-      $('#breadcrumbTitle').textContent = 'Dashboard';
-    } catch {}
-    v302RenderEmergencyDashboard(renderError);
-    v302ScheduleDashboardWatchdog(user.id, sequence);
-  } finally {
-    state._v226NavigationReset = false;
-    try { v226StoreNavigationRoot(); } catch (historyError) { console.warn('Cloud-in navigation root:', historyError); }
-  }
-
-  // Cloud reads, sync, and maintenance are always detached from first paint.
-  const hydrationTasks = [Promise.resolve().then(() => v229HydrateWorkspace(user.id, sequence))];
-  // Finance is a separate module and is not part of the shared media/note hydration.
-  // Start it after the first paint only when Finance is the restored route.
-  if (rootView === 'finance') {
-    hydrationTasks.push(v229RunWorkspaceTask('Data Keuangan', async () => {
-      await loadFinanceData();
-      if (state.user?.id === user.id && state.activeView === 'finance') renderFinance();
-    }, 15000));
-  }
-  state.v229WorkspaceHydration = Promise.all(hydrationTasks).catch(error => {
-    if (state.user?.id !== user.id || state.v229HydrationSequence !== sequence) return;
-    state.v229WorkspaceHydrationPending = false;
-    state.v229WorkspaceDiagnostics = {
-      ownerId: user.id,
-      finishedAt: new Date().toISOString(),
-      failed: [{ name: 'Inisialisasi cloud', message: String(error?.message || error) }]
-    };
-    console.error('Cloud-in background workspace hydration:', error);
-    if (state.activeView === 'dashboard') {
-      const root = $('#dashboardContent');
-      if (root && /menyiapkan dashboard/i.test(root.textContent || '')) v302RenderEmergencyDashboard(error);
-    }
-  });
-  return true;
-};
-
-// Boot wrapper guarantees the splash is dismissed even when auth listener setup or
-// a future startup extension throws unexpectedly. The login form remains available.
-const v302BootBase = boot;
-boot = async function (...args) {
-  try {
-    return await v302BootBase(...args);
-  } catch (error) {
-    console.error('Cloud-in boot recovered:', error);
-    if (state.user?.id) v302RecoverWorkspaceStartup(state.user, error);
-    else {
-      try { setLoginMessage('Cloud-in belum dapat menyelesaikan pemeriksaan awal. Periksa koneksi lalu coba masuk kembali.'); } catch {}
-      try { if ($('#loginButton')) $('#loginButton').disabled = false; } catch {}
-    }
-    return false;
-  } finally {
-    hideSplash();
-  }
-};
-
-// Invoke boot only after every module, event handler, and safety wrapper has been defined.
-void boot();
